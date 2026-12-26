@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>山手線逃走中 ｜ 6つの操作画面</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#202526;background:#eeefeb;font:15px/1.55 -apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP","Noto Sans CJK JP",sans-serif}
+button,select{font:inherit;color:inherit;cursor:pointer;background:none;border:0;font-weight:700;min-height:44px;padding:0 12px}
+button:hover{filter:brightness(.94);text-decoration:underline}
+a{color:#184aa9;text-underline-offset:3px}
+body>header,main,.controls,details.guide{width:min(1160px,94%);margin:auto}
+body>header{padding:32px 0 16px}
+.brand{font:bold 14px Arial;letter-spacing:2px}
+.brand:before{content:"";display:inline-block;width:17px;height:12px;border:4px solid #21594e;transform:skew(-18deg);border-radius:50%;vertical-align:middle;margin-right:12px}
+h1{font-size:clamp(26px,4vw,44px);letter-spacing:-.04em;margin:10px 0 2px}
+p{margin:6px 0 12px}
+.controls,.tabs,.row,nav,.actions,.title,.top,.scores,.line{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.controls{background:#eeefeb;position:sticky;top:0;z-index:8;flex-wrap:wrap;border-block:1px solid #b6bcb8;padding:7px 0}
+.tabs{gap:0}.tabs button[aria-pressed=true],.active{background:#202526;color:white}
+.controls select{border:1px solid #b6bcb8;background:white;max-width:190px}
+main{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:32px 24px;padding:18px 0 48px}
+article{min-width:0}
+.title{margin-bottom:10px}
+.title b{font-size:19px}
+.title button{padding:0 6px;color:#21594e}
+.frame{position:relative;margin:auto;width:100%;overflow:hidden;border-radius:10px;box-shadow:0 2px 7px #10251b1e;outline:1px solid #1429201a}
+.phone{width:360px;height:690px;transform-origin:0 0;position:relative;isolation:isolate;display:flex;flex-direction:column;overflow:hidden;background:var(--bg);color:var(--fg);font-size:15px;font-variant-numeric:tabular-nums;--rule:color-mix(in srgb,currentColor 21%,transparent)}
+.phone svg{display:block}
+.phone button{font-size:15px}
+.top{padding:12px 18px;height:54px;font-weight:800;border-bottom:1px solid var(--rule)}
+.logo{font:900 16px/1 Arial;letter-spacing:-.5px}
+.contents{flex:1;display:flex;flex-direction:column;min-height:0;padding:18px;gap:13px}
+.line{width:100%;border-bottom:1px solid var(--rule);min-height:52px;padding:0;text-align:left}
+.line span:nth-child(2){flex:1}
+small{font-size:13px;font-weight:500}
+.huge{font:bold 68px/1.1 Arial;letter-spacing:-3px}
+h2,h3{margin:0;line-height:1.28}
+h2{font-size:26px}h3{font-size:19px}
+strong{color:var(--ac)}
+.push{margin-top:auto}
+.scores{font-size:17px;padding:12px 0;border-block:2px solid}
+.scores b{font-size:23px}
+.actions{padding:8px 14px 14px;gap:10px}
+.actions button,.cta{background:var(--ac);color:var(--on);height:52px;border-radius:5px;flex:1}
+.actions button:first-child{background:transparent;color:inherit;border:1.5px solid;flex:0 0 100px}
+.actions button:disabled{opacity:.57;cursor:default}
+nav{padding:0 10px;border-top:1px solid var(--rule)}
+nav button{flex:1;height:56px;padding:0;display:flex;align-items:center;justify-content:center;gap:6px}
+nav button[aria-current=true]{color:var(--ac);box-shadow:inset 0 3px}
+.badge,.pin{display:inline-grid;place-items:center;width:34px;height:34px;color:var(--on);background:var(--ac);border-radius:50%;font:bold 18px Arial;margin-right:5px}
+.hunt{background:var(--fg);color:var(--bg);border-radius:4px}
+.map{position:relative;margin:0 -18px;flex:1;min-height:0;overflow:hidden;background:var(--land,#e5e9ee)}
+.map>svg{width:100%;height:100%}
+.map button{position:absolute;transform:translate(-50%,-50%);width:50px;height:50px;padding:0;display:grid;place-items:center}
+.pin{margin:0;outline:2px solid var(--bg);box-shadow:0 1px 6px #0004}
+.map button[aria-pressed=true] .pin{outline:3px solid var(--bg);box-shadow:0 0 0 6px var(--ac),0 0 0 13px color-mix(in srgb,var(--ac) 18%,transparent)}
+.map>small{position:absolute;bottom:5px;left:10px;color:var(--fg);background:var(--bg);padding:2px 5px;font-size:11px}
+.focus{border-left:4px solid var(--ac);padding-left:12px}
+.focus b{font-size:23px}
+.events>div{padding:10px 0;display:flex;gap:16px;align-items:center;border-bottom:1px solid var(--rule)}
+time{font:bold 15px monospace;color:var(--ac)}
+.sheet{position:absolute;inset:0;z-index:5;background:#080f2077;display:flex;align-items:end}
+.sheet>div{background:var(--bg);width:100%;padding:24px}
+.sheet button{width:100%}
+.sheet p{margin:16px 0}
+.a{--bg:white;--fg:#111419;--ac:#134bde;--on:white}
+.a .top{height:68px}
+.a .logo{font-size:21px;width:116px}
+.a .huge{font-size:78px;letter-spacing:-5px}
+.ruler{display:flex;gap:3px;height:18px;margin:12px 0 7px}
+.ruler i{flex:1;background:var(--rule)}
+.ruler i:nth-child(-n+19){background:var(--ac)}
+.a .line{min-height:60px}
+.b{--bg:#fff9e9;--fg:#102449;--ac:#a43d06;--on:white;--land:#fff9e9;font-family:"Hiragino Kaku Gothic ProN","Noto Sans CJK JP",sans-serif}
+.b .top,.b nav{background:var(--fg);color:var(--bg)}
+.b .top{border-bottom:6px solid #fa8329;height:62px}
+.b nav button[aria-current=true]{box-shadow:none;color:#ffc380}
+.b .line{padding-left:20px;position:relative;border:0;min-height:54px}
+.b .line:before{content:'';position:absolute;left:4px;width:4px;height:100%;background:var(--ac)}
+.b .line:after{content:'';position:absolute;left:-2px;width:10px;height:10px;border:3px solid var(--ac);border-radius:50%;background:var(--bg)}
+.board{background:var(--fg);color:var(--bg);padding:7px 12px;font-size:14px}
+.b .huge{font:700 51px monospace}
+.c{--bg:#fff;--fg:#103732;--ac:#00695c;--on:white;--land:#e7ece5}
+.c .contents{padding:0 18px 12px}
+.c .map{--ac:#0b58bf;--fg:#af3421}
+.c .top{justify-content:space-around;height:56px}
+.c nav button[aria-current=true]{border-radius:30px;background:#e1f5ee;box-shadow:none;height:44px}
+.c .actions button{border-radius:25px}
+.c .scores{border:0;padding:0}
+.c .events{background:#eff8f4;margin:0 -18px;padding:8px 18px}
+.d{--bg:#0e1616;--fg:#f0f9ec;--ac:#beff43;--on:#121c13;--land:#101f1c;font-family:monospace,sans-serif}
+.d .top,.d .huge,.d .logo{font-family:monospace;color:var(--ac)}
+.d .huge{font-size:55px}
+.d .map{border-block:1px solid #456043}
+.d .badge,.d .actions button{border-radius:0}
+.d .hunt{background:#ff946f;color:black}
+.d nav button{border:1px solid var(--rule);height:46px}
+.d nav{gap:4px;border:0}
+.d .line{border-bottom:1px dashed #486256}
+.e{--bg:#fff2d4;--fg:#392a22;--ac:#b52c11;--on:white;--land:#fee9bc;font-family:"Hiragino Maru Gothic ProN","Noto Sans CJK JP",sans-serif}
+.e .top{color:var(--ac);border-bottom:2px dashed}
+.e .huge{font:bold italic 62px Georgia;color:var(--ac);text-align:center}
+.e .logo{font:bold italic 21px Georgia}
+.e .actions button{border-radius:22px;border:2px solid var(--fg);box-shadow:0 3px var(--fg)}
+.e .actions button:last-child{background:#ffd455;color:var(--fg)}
+.e .line,.e .scores{border-bottom:2px dashed #ae815b}
+.e nav button[aria-current=true]{box-shadow:none;text-decoration:underline;text-underline-offset:6px}
+.f{--bg:#f6f7ff;--fg:#191d42;--ac:#3e3aa5;--on:white;--land:#e8e9f8}
+.f .contents{gap:11px}
+.f .top{height:45px}
+.f .events>div{align-items:start;position:relative;padding:14px 0;border:0}
+.f .events>div:before{content:"";width:9px;height:9px;background:var(--ac);border-radius:100%;margin:5px 0}
+.f .events>div:not(:last-child):after{content:"";position:absolute;width:1px;top:24px;bottom:-20px;background:#8586bf;left:4px}
+.f .events time{line-height:22px}
+.f nav{background:#e3e6fc;padding:5px}
+.f nav button{height:44px}
+.f nav button[aria-current=true]{background:white;box-shadow:0 1px 4px #30378024}
+.f .scores{padding:4px 0}
+.f .huge{font-size:48px}
+.desc{font-size:14px;margin:12px 0}
+details,summary{line-height:1.7}
+summary{font-weight:bold;cursor:pointer;padding:10px 0}
+details{border-top:1px solid #bac1bb}
+dl{margin:0}dt{margin-top:12px;font-weight:bold}dd{margin:2px 0}
+.swatch{display:inline-flex;align-items:center;gap:4px;margin-right:12px;font:13px monospace}
+.swatch i{width:18px;height:18px;border:1px solid #8886}
+.guide{padding-bottom:16px}
+@media(max-width:980px){main{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:660px){main{grid-template-columns:1fr;max-width:390px}.controls{justify-content:center;font-size:13px}.controls button,.controls select{padding:0 8px}.controls select{max-width:143px}.controls{position:sticky}body>header{padding-top:18px}.title{scroll-margin-top:12px}}
+
+.b .contents{gap:9px;padding-block:12px}
+.b .line{min-height:49px}
+.a .line{min-height:49px}
+.a .contents{gap:10px;padding-block:13px}
+.phone .events>div{padding-block:8px}
+.f .events>div{padding-block:14px}
+.e .contents{gap:9px}
+.e .contents>svg{min-height:87px}
+.e .contents center{font-weight:bold}
+.e .contents .scores{padding:4px 0}
+.c .map>small{color:#103732}
+.e .pin{outline:2px dashed var(--fg);outline-offset:2px}
+.b .map button[aria-pressed=true] .pin{border:2px solid #fff}
+@media(max-width:660px){.title{scroll-margin-top:110px}}
+</style>
+<header><div class="brand">YAMANOTE ESCAPE</div>
+<h1>山手線逃走中　画面比較</h1>
+<p>6案 × 3画面　｜　鬼のチームAとして、最後に本郷で確認されたBを探します。</p>
+<details><summary>比較条件と試し方</summary>
+<p>12:17:45時点で固定。10時開始、16時終了。鬼はA・E、逃走はB・C・D。13時に次のログアップ。位置はすべて架空、地図は概略です。公開範囲や頻度は未決定です。</p>
+<p>上の切替で全案を同期。「3画面」で1案を横断比較。画面内の地図・一覧から対象を選び、捕獲報告を模擬できます。緊急を押しても通報・送信されません。通信遅延を試すとBの位置が古くなります。採点は屋外実測前の仮説です。</p>
+</details></header>
+<div class="controls"><div class="tabs" id="switch"></div>
+<select id="choose" aria-label="比較する案"></select>
+<div class="row"><button id="delay" aria-pressed="false">通信遅延を試す</button><button id="reset">初期化</button></div></div>
+<main></main>
+<details class="guide"><summary>調査した実装と出典</summary><div id="refs"></div></details>
+<script>
+const sources=[
+['Apple Human Interface Guidelines','developer.apple.com/design/human-interface-guidelines/','apple/sample-food-truck/blob/main/App/Orders/OrderRow.swift','Food Truckの行はアイコンと識別子を横に並べる。チームも記号と名称を隣接させる。'],
+['Material Design 3','m3.material.io/components/extended-fab/overview','material-components/material-web/blob/main/docs/components/fab.md','主要操作にラベルを持たせ、地図上の記号と実行ボタンを区別する。'],
+['Vercel Geist','vercel.com/geist','vercel/geist-font','見出しのサンセリフと等幅数字の役割を分け、時刻の桁を追いやすくする。'],
+['Uber Base Web','baseweb.design/','uber/baseweb/blob/main/src/drawer/drawer.tsx','Drawerの表示位置と閉じ方を参考に、確認は下から開き、戻る手段を残す。'],
+['IBM Carbon','carbondesignsystem.com/','carbon-design-system/carbon/blob/main/packages/react/src/components/Notification/Notification.mdx','通知と操作を分離。再確認が必要な測位遅延は履歴や対象行に残す。'],
+['GitHub Primer','primer.style/','primer/react/blob/main/packages/react/src/ActionList/Item.tsx','先頭の識別子と末尾の補足の間に主情報を置き、複数行を上下比較できるようにする。'],
+['Microsoft Fluent 2','fluent2.microsoft.design/','microsoft/fluentui/blob/master/packages/react-components/react-toast/library/src/components/Toast/useToast.ts','Toastのintentを参考に、捕獲の完了通知と未解消の警告を区別する。'],
+['デジタル庁デザインシステム','design.digital.go.jp/dads/','digital-go-jp/design-system-example-components-react/blob/main/src/components/ModalDialog/ModalDialog.tsx','ダイアログに明示的な閉じる操作を置き、色だけに頼らず行為を記す。'],
+['OneBusAway','onebusaway.org/','OneBusAway/onebusaway-android/blob/main/docs/images/arrival-row-chronological.png','到着案内の系統番号・目的地・遅延・残り分の視覚的分離を、チーム・地域・更新経過に応用。'],
+['Organic Maps','organicmaps.app/','organicmaps/organicmaps/blob/master/iphone/Maps/Tests/UI/PlacePageTests/ActionBarViewControllerTests.swift','選択した地点や経路の状態で操作が変わる。既に鬼なら捕獲できない設計に応用。']
+];
+const link=i=>'<a href="https://github.com/'+sources[i][2]+'" target="_blank" rel="noopener">'+sources[i][0]+'</a>';
+const $=id=>document.getElementById(id);
+$('refs').innerHTML='<p>公式サイトの本文はネットワーク制限で未確認。以下は公式GitHubのコード・資料・画面例を確認した上での応用案です。AppleはSwiftUI作例、Geistは書体資料、Fluentは実装を参照しました。</p>'+sources.map(([name,url,path,note],i)=>'<p>'+link(i)+' ／ <a href="https://'+url+'">公式サイト</a><br>'+note+'</p>').join('');
+const concepts=[
+['秒針','残り時間から判断し、必要なときだけ地図を開く。','FFFFFF 111419 134BDE','太い欧文数字と角ゴシック。秒を含めて桁幅を固定。','分割目盛り、全面タップ行、階層を戻る下部ボタン。','白地と黒の大きな数字は日なたでも読み取りやすい。地図の比較には一手増える。','低め。長丁場で時計代わりに見る用途向き。','低。既存の状態を行と目盛りへ変換。','左下に独立。余白が広く捕獲と見分けやすい。',[0,2,5]],
+['環状案内','チームの最終確認地を駅の発車標のように縦に追う。','FFF9E9 102449 A43D06','角ゴシックの太字と等幅の時刻、揃えた列。','路線記号、停車駅風の一覧、下端の案内帯。','屋外で濃紺の帯が目印。行から直接選べるが、列数が多く地図との混同に注意。','高め。鉄道移動の雰囲気が出る。駅順や運行情報とは区別が必要。','中。路線図の文字衝突を調整する。','下の枠線ボタン。駅の案内表示と誤認しない文言を検証。',[8,7,5]],
+['街の俯瞰','地図を開いたまま対象と更新時刻を下部で確認。','FFFFFF 103732 00695C','地名は縁取りしたゴシック、地域名は大きな太字。','全面地図、選択リング、下部の対象切替。','地理関係をすぐ読める。明るい路面では細い道路が消えやすく、上側のピンには下の送り操作を併用。','中。徒歩と乗換を繰り返し、相手の方向を比べる場面向き。','高。地図描画、選択同期、電力対策が必要。','地図の外に固定し、ピンとの重なりを防ぐ。',[9,3,1]],
+['追跡レーダー','ひと組ずつ照準を合わせ、観測の古さを見極める。','0E1616 F0F9EC BEFF43','等幅数字と小見出し。追跡対象は角形の記号。','同心円の概略図、対象送り、角形の操作キー。','夜や車内で高コントラスト。直射日光では暗部が潰れ、距離を正確だと思わせる恐れ。','高い。追跡感は強いが、古い座標を現在地と誤認させない工夫が重要。','高。照準と座標の整合、状態別の再描画。','常に白枠。蛍光色の捕獲に目を奪われないか要検証。',[2,4,9]],
+['まち歩き手帳','仲間と進み具合を共有する、イラスト入りの記録帳。','FFF2D4 392A22 B52C11','丸ゴシック系の本文と斜体セリフの時計。','街の挿絵、役割スタンプ、手帳の見出しを使う移動。','地色と太い輪郭で区別しやすい。大きな絵の分、同時に読める情報が減る。','親しみやすく交流中心のレクリエーション向き。緊張感は控えめ。','中。挿絵とスタンプのサイズ調整。','文字と濃色の枠を使い、遊びの操作から分ける。',[0,1,7]],
+['速報デスク','新しい出来事から、地図やチームの状態をたどる。','F6F7FF 191D42 3E3AA5','時刻は等幅、本文はゴシック。段落間の余白で区切る。','時系列ログ、絞り込み、時刻付きの選択行。','中断後の復帰が速い。上部タブは片手で遠く、日なたでは細い区切りが弱い。','中。鬼同士で最新の動きを共有する場面向き。','中〜高。履歴の並び順、重複排除、未受信時の復元。','緊急操作を履歴から独立。速報が増えても同じ位置に残る。',[4,6,5]]
+];
+const labels=['メイン','地図','チーム'];
+const names=['四ツ谷','本郷','目白','表参道','芝公園'], ids='ABCDE';
+const initial=()=>({page:0,t:1,got:[],filter:false});
+let state=concepts.map(initial),single=-1,page=0,late=false;
+const btn=(action,label,cls='',props='')=>'<button class="'+cls+'" data-do="'+action+'" '+props+'>'+label+'</button>';
+const isOni=(s,t)=>t===0||t===4||s.got.includes(t);
+const age=t=>[0,late?18:3,5,7,2][t];
+const fresh=t=>age(t)?age(t)+'分前'+(late&&t===1?'・遅延':''):'自分';
+const badge=(s,t)=>'<i class="badge '+(isOni(s,t)?'hunt':'')+'">'+ids[t]+'</i>';
+const icon=(i)=>'<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="'+['M3 10L12 3L21 10V21H15V14H9V21H3Z','M2 6L9 3L15 6L22 3V18L15 21L9 18L2 21ZM9 3V18M15 6V21','M3 21V18Q3 14 8 14Q13 14 13 18V21ZM5 8a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M15 5a3 3 0 0 1 0 6M16 14Q21 14 21 18V21H16'][i]+'"/></svg>';
+function drawing(){
+return '<svg viewBox="0 0 360 164" aria-hidden="true"><circle cx="245" cy="49" r="36" fill="#ffb639"/><path fill="#ef6942" d="M0 113V83H18V66H36V99H58V72H80V112H106V53H131V94H156V78H199V110H220V82H252V116Z"/><path stroke="#b52c11" stroke-width="4" fill="none" d="M135 120L163 21L188 120M163 21V3M144 78H182M152 51H174M144 86L174 58M177 86L153 58"/><path fill="#456d52" d="M0 110Q67 103 155 115T360 90V164H0Z"/><g transform="rotate(-5 150 100)"><rect x="-10" y="89" width="233" height="47" rx="8" fill="#fffdf2" stroke="#382d24" stroke-width="3"/><path stroke="#6d993a" stroke-width="7" d="M0 124H222"/>'+Array.from({length:9},(_,i)=>'<rect x="'+(i*24)+'" y="95" width="17" height="19" rx="2" fill="#344448"/>').join('')+'</g><path d="M253 160Q243 148 269 126Q236 108 258 49L282 70Q298 66 314 71L341 51Q351 105 329 123Q348 146 344 164" fill="white" stroke="#392a22" stroke-width="4"/><path fill="#392a22" d="M251 95L258 49L283 70L297 69Q280 104 251 95M315 71L341 51L344 98Q324 94 315 71"/><path d="M267 131Q295 145 331 125L325 140L278 155Z" fill="#c73319"/><path stroke="#392a22" fill="none" stroke-width="3" d="M279 95v8M316 95v8M286 109q5 8 11 0q5 8 11 0M297 109v-4"/></svg>'
+}
+function map(i,s,radar=false){
+ const rail=i===1,dark=i===3;
+ const outline=rail?'M70 262V96L130 36H223L290 103V252L219 323H131Z':'M70 170L80 104L130 52L185 34L229 53L281 107L285 160L267 210L224 287L183 323L132 294L82 247Z';
+ const road=dark?'#24403b':i===4?'#fff9e6':'#fff';
+ const points=[[136,171],[224,115],[137,93],[130,235],[211,249]];
+ let streets='';
+ for(let j=-14;j<=14;j++)streets+='<path d="M-120 '+(180+j*17)+'l600 '+(j%3?89:80)+' M'+(180+j*19)+' -180l-118 730" stroke="'+road+'" stroke-width="'+(j%4?1.5:4)+'"/>';
+ let drawing=radar?[45,85,126,159].map(r=>'<circle cx="180" cy="180" r="'+r+'" fill="none" stroke="#517343"/>').join('')+'<path stroke="#517343" d="M0 180H360M180 0V360M65 65L295 295M295 65L65 295"/><path d="M180 180L180 21A159 159 0 0 1 305 82Z" fill="#baff4422"/>':rail?'':'<g transform="rotate(14 180 180)">'+streets+'</g><path stroke="'+(dark?'#27444a':'#aad8ec')+'" stroke-width="12" fill="none" d="M306 -100L329 63L311 121L336 192L303 226L311 260L243 307L244 460"/><path fill="'+(dark?'#233c28':'#bcd8b2')+'" d="M177 156L205 146L234 171L209 208L173 196L165 178ZM85 190L114 184L120 211L93 220Z"/><path stroke="'+road+'" stroke-width="6" fill="none" d="M-5 135L134 173L270 164L352 116M5 300L98 242L220 135L354 69M41 -50L88 97L172 189L278 296L310 440"/>';
+ const stops=rail?[[70,170],[130,36],[290,103],[290,210],[219,323],[70,247]]:[[70,170],[130,52],[281,107],[267,210],[224,287],[82,247]];
+ return '<div class="map"><svg viewBox="0 0 360 360" preserveAspectRatio="none" aria-label="山手線内の概略図">'+drawing+'<path d="'+outline+'" fill="none" stroke="'+(rail?'#142952':dark?'#afef61':i===4?'#b52c11':'#387760')+'" stroke-width="'+(rail?9:3.5)+'" '+(radar?'stroke-dasharray="4 5"':'')+'/>'+stops.map(([x,y],j)=>'<circle cx="'+x+'" cy="'+y+'" r="4" fill="white" stroke="#456050" stroke-width="2"/><text x="'+(x+(j===1?-12:x<160?-39:10))+'" y="'+(y+(j===1?-11:5))+'" fill="'+(dark?'white':'#1e3339')+'" font-size="14" font-weight="700" stroke="var(--land)" stroke-width="4" paint-order="stroke">'+['新宿','池袋','上野','東京','品川','渋谷'][j]+'</text>').join('')+'</svg>'+points.map(([x,y],t)=>btn('p'+t,'<span class="pin '+(isOni(s,t)?'hunt':'')+'">'+ids[t]+(late&&t===1?'!':'')+'</span>','','aria-label="'+ids[t]+' '+names[t]+' '+fresh(t)+'" aria-pressed="'+(t===s.t)+'" style="left:'+x/3.6+'%;top:'+y/3.6+'%"')).join('')+'<small>概略図　■ 鬼　● 逃走</small></div>'
+}
+function phone(i,s,p){
+ const t=s.t, n=2+s.got.length,role=t=>isOni(s,t)?'鬼':'逃走中';
+ const team='チーム A　鬼',clock='03:42:15';
+ const scores='<div class="scores"><span>鬼　<b>'+n+'</b> 組</span><span>逃走　<b>'+(5-n)+'</b> 組</span></div>';
+ const stamp='<small>ログアップ 13:00 ・あと42分15秒</small>';
+ const timer='<div><small>ゲーム残り時間</small><div class="huge">'+clock+'</div></div>';
+ const focus='<div class="focus row"><div><small>'+role(t)+'　'+fresh(t)+'</small><br><b>'+ids[t]+'　'+names[t]+'周辺</b></div>'+btn(p===1?'next':'go1',p===1?'次の組 ›':'地図へ ›')+'</div>';
+ const list=(who=[0,1,2,3,4])=>'<div>'+who.map(j=>btn('target'+j,badge(s,j)+'<span>'+names[j]+'　<small>'+role(j)+'</small></span><small>'+fresh(j)+'</small>　›','line')).join('')+'</div>';
+ const events=[...s.got.slice().reverse().map(j=>['12:17',ids[j]+' が鬼に転換']),[late?'11:59':'12:14','B　 本郷で測位'+(late?'（遅延）':'')],['12:08','E が捕獲され、鬼に転換'],['12:00','ログアップ時刻'],['10:00','ゲーム開始']].sort((a,b)=>b[0].localeCompare(a[0]));
+ const feed=(count=3)=>'<div class="events">'+events.slice(0,count).map(([x,y])=>'<div><time>'+x+'</time>'+y+'</div>').join('')+'</div>';
+ const band='<div class="row"><b>残り '+clock+'</b><small>鬼 '+n+' ／ 逃走 '+(5-n)+'</small></div>';
+ const ruler='<div><div class="ruler">'+'<i></i>'.repeat(30)+'</div><div class="row"><small>10:00 開始</small><small>16:00 終了</small></div></div>';
+ const menu=[['現在','地図','チーム'],['案内','路線図','編成'],['周辺','全域','チーム'],['追跡','全域','状況'],['手帳','まち','仲間'],['速報','地図','チーム']][i];
+ const nav='<nav>'+menu.map((text,j)=>btn('go'+j,(i===1?'0'+(j+1)+' ':i===2||i===4?icon(j):i===3?' / ':'')+text,'','aria-current="'+(j===p)+'"')).join('')+'</nav>';
+ const header='<div class="top"><span class="logo">'+['YAMANOTE ESCAPE','▣　山手線逃走中','山手線内　／　'+menu[p],'[ YE ]　'+menu[p],'山手線 逃走手帳','山手線速報'][i]+'</span><span>'+team+'</span></div>';
+ const rowLink=(j,l)=>btn('go'+j,icon(j)+'<span>　'+l+'</span>›','line');
+ const heading=(text)=>'<div class="board row"><b>'+text+'</b><span>12:17 現在</span></div>';
+ const stampList='<div style="display:flex;justify-content:space-between">'+[0,1,2,3,4].map(j=>btn('target'+j,'<b style="font:italic bold 23px Georgia">'+ids[j]+'</b><br><small>'+role(j)+'</small>','','style="border:2px '+(isOni(s,j)?'solid':'dashed')+';border-radius:50%;width:59px;height:59px;padding:0;color:'+(isOni(s,j)?'var(--ac)':'inherit')+'"')).join('')+'</div>';
+ let body;
+ if(p===0){
+ switch(i){
+ case 0: body=timer+ruler+scores+focus+'<div>'+rowLink(1,'位置を比較')+rowLink(2,'チームと履歴')+'</div><div class="push">'+stamp+'</div>';break;
+ case 1: body=timer+scores+heading('最終確認地　／　組別')+list([1,2,3,4])+stamp;break;
+ case 2: body=map(i,s)+band+focus+list([1,2,3].filter(j=>j!==t).slice(0,2))+stamp;break;
+ case 3: body=band+map(i,s,true)+focus+'<div class="row">'+stamp+btn('next','次の組 ›')+'</div>';break;
+ case 4: body=drawing()+'<center>残り時間</center><div class="huge">'+clock+'</div>'+stampList+scores+focus+stamp;break;
+ case 5: body=timer+scores+'<div class="row"><h3>進行ログ</h3>'+btn('filter',s.filter?'すべて表示':'最新のみ')+'</div>'+feed(s.filter?1:3)+'<div class="push">'+focus+'</div>'+stamp;break;
+ }
+ }else if(p===1){
+ const bar=[band,heading('山手線　／　模式図'),'',band,band,band][i];
+ const note='<small>最終確認地　／　現在地とは異なる場合があります</small>';
+ body=bar+map(i,s)+(i===2?band:'')+focus+(i===5?feed(1):i===4?stampList:i===1?heading('組 '+ids[t]+'　／　'+role(t)+'　'+fresh(t)):i===3?'<div class="row"><strong>最終測位</strong><b>'+fresh(t)+'</b></div>':note);
+ }else{
+ const own='<div class="row"><h3>チーム A　／　2人</h3><strong>鬼・四ツ谷</strong></div>';
+ switch(i){
+ case 0:body=own+scores+list()+feed(2);break;
+ case 1:body=heading('チーム編成')+own+list()+heading('直近の記録')+feed(2);break;
+ case 2:body='<div></div>'+own+scores+list()+feed(2);break;
+ case 3:body=band+own+'<strong>追跡対象　／　逃走中</strong>'+list([1,2,3].filter(j=>!isOni(s,j)))+'<strong>鬼チーム</strong>'+list([0,1,2,3,4].filter(j=>isOni(s,j)))+stamp;break;
+ case 4:body=drawing()+own+stampList+scores+feed(2)+stamp;break;
+ case 5:body=own+scores+'<h3>組別の最終確認地</h3>'+list()+feed(1);break;
+ }
+ }
+ const can=!isOni(s,t);
+ const actions='<div class="actions">'+btn('help','！ 緊急')+btn('capture',can?ids[t]+' の捕獲報告':'鬼 '+ids[t]+' は捕獲対象外','',can?'':'disabled')+'</div>';
+ const lower=i===0? (p?'<nav>'+btn('go0','‹ メインに戻る')+btn(p===1?'go2':'go1',p===1?'チームへ':'地図へ')+'</nav>':''):i===5?'':nav;
+ return header+(i===5?nav:'')+'<div class="contents">'+body+'</div>'+(i===2||i===4?actions+lower:lower+actions)
+}
+function info(c){
+const [name,desc,palette,typo,feature,use,fit,cost,sos,refs]=c;
+return '<p class="desc">'+desc+'</p><details><summary>設計の詳細・長所と課題</summary><dl>'+[
+['配色',palette.split(' ').map(hex=>'<span class="swatch"><i style="background:#'+hex+'"></i>#'+hex+'</span>').join('')],
+['書体',typo],['主な部品と操作',feature],['屋外・片手・即読性',use],['緊急時',sos],['没入感と企画との相性',fit],['実装難易度',cost],['参考にした実装',refs.map(link).join(' ／ ')]
+].map(([k,v])=>'<dt>'+k+'</dt><dd>'+v+'</dd>').join('')+'</dl></details>';
+}
+const root=document.querySelector('main');
+$('choose').innerHTML='<option value="-1">全6案を比較</option>'+concepts.map(([name],i)=>'<option value="'+i+'">'+('ABCDEF'[i])+'　'+name+'</option>').join('');
+function size(){
+ document.querySelectorAll('.frame').forEach(f=>{
+ const k=f.clientWidth/360;
+ f.firstElementChild.style.transform='scale('+k+')';
+ f.style.height=690*k+'px';
+ })
+}
+function render(){
+ $('choose').value=single;
+ $('switch').innerHTML=labels.map((label,j)=>btn('all'+j,label,'','aria-pressed="'+(single<0&&state.every(st=>st.page===j))+'"')).join('');
+ $('delay').classList.toggle('active',late);
+ $('delay').setAttribute('aria-pressed',late);
+ $('delay').textContent=late?'遅延を解除':'通信遅延を試す';
+ root.innerHTML=(single<0?concepts.map((_,i)=>i):[single,single,single]).map((i,j)=>{
+ const p=single<0?state[i].page:j;
+ return '<article data-i="'+i+'" data-p="'+p+'"><div class="title" id="screen'+j+'"><b>'+('ABCDEF'[i])+'　'+concepts[i][0]+(single<0?'':' ・ '+labels[p])+'</b>'+btn(single<0?'detail':'all'+p,single<0?'3画面 ↗':'全案へ')+'</div><div class="frame"><div class="phone '+('abcdef'[i])+'">'+phone(i,state[i],p)+'</div></div>'+(single<0||j===0?info(concepts[i]):'')+'</article>'
+ }).join('');
+ size();
+}
+function update(i,next){
+ const s=state[i];
+ if(next!==undefined)s.page=next;
+ if(single<0)document.querySelectorAll('#switch button').forEach((b,k)=>b.setAttribute('aria-pressed',state.every(st=>st.page===k)));
+ root.querySelectorAll('article[data-i="'+i+'"]').forEach(article=>{
+ const p=single<0?s.page:Number(article.dataset.p);
+ article.dataset.p=p;
+ article.querySelector('.phone').innerHTML=phone(i,s,p);
+ });
+ if(single>=0&&next!==undefined)$('screen'+next).scrollIntoView({block:'start'});
+}
+function sheet(f,help,s){
+ f.querySelectorAll('button').forEach(b=>b.inert=true);
+ f.insertAdjacentHTML('beforeend','<div class="sheet" role="dialog" aria-label="'+(help?'緊急案内':'捕獲確認')+'"><div>'+(help?'<h2>緊急時の案内</h2><p>安全な場所で立ち止まってください。けがや急病は119、事件・事故は110へ。安全を確保してから運営に連絡してください。</p><p>比較用の画面です。通報や運営への送信は行いません。</p>':'<h2>'+ids[s.t]+' の捕獲を報告しますか？</h2><p>声をかけ、安全な場所でQRを確認した後の操作です。この案だけで鬼への転換を試します。</p>'+btn('confirm','捕獲を確定（体験）','cta'))+btn('close','閉じる')+'</div></div>');
+ f.querySelector('[data-do=close]').focus({preventScroll:true});
+}
+document.addEventListener('click',e=>{
+ const b=e.target.closest('[data-do]');if(!b)return;
+ const a=b.dataset.do, j=Number(a.slice(-1));
+ if(a.startsWith('all')){
+ page=j;single=-1;state.forEach(s=>s.page=j);render();scrollTo(0,0);return;
+ }
+ const article=b.closest('article'), i=Number(article.dataset.i),s=state[i];
+ if(a==='detail'){single=i;render();scrollTo(0,0);return}
+ if(a==='help'||a==='capture')return sheet(b.closest('.phone'),a==='help',s);
+ if(a==='confirm'&&!isOni(s,s.t))s.got.push(s.t);
+ if(a==='filter')s.filter=!s.filter;
+ if(a==='next')s.t=(s.t+1)%5;
+ if(a.startsWith('target')||a.startsWith('p'))s.t=j;
+ update(i,a.startsWith('go')?j:a.startsWith('target')?1:undefined);
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelectorAll('.sheet button[data-do=close]').forEach(b=>b.click())});
+$('choose').onchange=e=>{single=Number(e.target.value);state.forEach(s=>s.page=page);render();scrollTo(0,0)};
+$('delay').onclick=()=>{late=!late;render()};
+$('reset').onclick=()=>{late=false;state=concepts.map(()=>({...initial(),page}));render()};
+window.addEventListener('resize',size);
+render();
+</script>
+</html>
