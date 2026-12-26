@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>YAMANOTE ESCAPE | ゲーム体験版</title>
+<style>
+*{box-sizing:border-box}
+:root{--green:#b6fc58;--red:#ff826e;--ink:#10171c;--sub:#abbcbf;color-scheme:dark}
+body{margin:0;background:#0a1014;color:#fff;font:14px system-ui,sans-serif}
+main{max-width:520px;margin:auto;padding:0 16px 22px}
+header,.line,footer{display:flex;align-items:center;justify-content:space-between;gap:8px}
+header{padding:18px 0;font:bold italic 17px Arial;letter-spacing:-.6px}
+header b{color:var(--green)}
+mark{font:700 11px system-ui;color:var(--green);border:1px solid #536744;border-radius:5px;padding:3px 7px;background:#1b281c}
+small,footer{font-size:12px;color:var(--sub)}
+strong{font:700 clamp(30px,9vw,44px)/1.2 monospace;display:block;letter-spacing:-1px}
+.stats{padding:8px 0 16px}
+.count{display:grid;grid-template-columns:auto auto;gap:0 18px;text-align:center}
+.count b{font-size:26px}
+.hunter{color:var(--red)}
+.runner{color:var(--green)}
+section{border-radius:20px;background:#172328;border:1px solid #314146;overflow:hidden}
+.map{display:block;width:100%;max-height:48svh;min-height:285px}
+text{fill:#d5dedc;font:600 12px system-ui;paint-order:stroke;stroke:#172328;stroke-width:4px}
+.team{cursor:pointer;touch-action:manipulation}
+.team text{fill:var(--ink);font:bold 16px Arial;stroke:none}
+.team:focus-visible circle{stroke:white;stroke-width:3}
+.info{padding:14px;background:#1e2c31;border-top:1px solid #36474c}
+h2{margin:0 0 4px;font-size:18px}
+button{cursor:pointer;background:#314249;border:0;color:white;border-radius:12px;font:700 14px system-ui;padding:13px 15px;min-height:46px}
+.primary{background:var(--green);color:var(--ink)}
+button:disabled{color:#c1cdd2;background:#34434b;cursor:default}
+footer{margin:6px 0}
+footer button{padding:8px;background:none;font-size:12px}
+dialog{background:#1e2c31;color:white;width:min(90%,400px);padding:22px;border-radius:20px;border:1px solid #52646b}
+dialog::backdrop{background:#000b}
+p{line-height:1.7}
+#log{padding-left:0;list-style:none;color:#ccdbde;font-size:13px;margin-top:6px}
+li{padding:9px 0;border-top:1px solid #273339}
+li time{color:var(--sub);margin-right:14px;font-family:monospace}
+</style>
+<main>
+<header><span><b>◉ YAMANOTE</b> ESCAPE</span><mark>体験版</mark></header>
+<div class="line stats">
+<div><small>ゲーム残り時間</small><strong id="clock"></strong></div>
+<div class="count"><small>鬼</small><small>逃走</small><b class="hunter" id="oni"></b><b class="runner" id="run"></b></div>
+</div>
+<section>
+<svg class="map" viewBox="0 0 360 340" aria-label="山手線の模式図。チームを選択できます">
+<defs>
+<pattern id="grid" width="34" height="34" patternUnits="userSpaceOnUse" patternTransform="rotate(24)">
+<path d="M0 0H34V34H0ZM12 0V34M0 19H34" fill="none" stroke="#243237" stroke-width="1"/>
+</pattern>
+</defs>
+<path fill="url(#grid)" d="M0 0H360V340H0Z"/>
+<g stroke-linejoin="round" fill="none">
+<path stroke="#244451" stroke-width="11" d="M309 -10L318 62L307 79V141L331 173V199L299 222L313 245L277 266V350"/>
+<path fill="#244451" d="M360 238L312 270L281 254L241 283V340H360"/>
+<path stroke="#39494c" stroke-width="3" d="M5 144H96L158 184H270L364 91M25 335L123 233L138 111L178 0M0 196H71L243 6M46 0L219 231L354 275M0 87L360 215"/>
+<path fill="#304b3b" d="M176 151L204 139L224 155L213 186L186 194L169 180ZM83 175L109 186L99 205L78 198Z"/>
+<path stroke="#83b98b" stroke-width="5" fill="#9ce67408" d="M68 144L74 98L112 54L177 30L222 42L263 82L269 135L254 185L216 276L177 307L126 284L78 223Z"/>
+</g>
+<g id="stations"></g>
+<g id="markers"></g>
+</svg>
+<div class="line info">
+<div aria-live="polite"><h2 id="selected"></h2><small id="place"></small></div>
+<button id="capture" class="primary">捕獲を試す</button>
+</div>
+</section>
+<footer><span>模式図・架空の位置　／　自分は鬼 A</span><button id="reset">↺ リセット</button></footer>
+<div class="line"><b>ゲーム履歴</b><small>開始からの経過時間</small></div>
+<ul id="log" aria-live="polite"></ul>
+</main>
+<dialog id="modal" aria-labelledby="question">
+<h2 id="question"></h2>
+<p id="detail"></p>
+<form method="dialog" class="line">
+<button value="cancel">戻る</button><button value="ok" class="primary" id="ok"></button>
+</form>
+</dialog>
+<script>
+const el = id => document.getElementById(id);
+const stations = [[68,144,'新宿',-37,4],[74,98,'高田馬場',-62,-6],[112,54,'池袋',-30,-12],
+  [177,30,'巣鴨',-12,-12],[222,42,'田端',8,-8],[263,82,'上野',10,3],[269,135,'秋葉原',10,4],
+  [254,185,'東京',10,5],[216,276,'品川',12,7],[177,307,'大崎',-12,21],[126,284,'目黒',-38,7],[78,223,'渋谷',-38,6]];
+el('stations').innerHTML = stations.map(([x,y,name,dx,dy]) =>
+  `<circle cx="${x}" cy="${y}" r="4" fill="white"/><text x="${x+dx}" y="${y+dy}">${name}</text>`).join('');
+const teams = [
+  {id:'A', x:124, y:153, area:'四ツ谷'},
+  {id:'B', x:211, y:108, area:'本郷'},
+  {id:'C', x:126, y:86, area:'目白'},
+  {id:'D', x:129, y:218, area:'表参道'},
+  {id:'E', x:207, y:229, area:'芝公園'}
+];
+const player = teams[0];
+const duration = 6 * 3600;
+let start, selected, hunters, pending;
+const pad = n => String(n).padStart(2,'0');
+const format = n => [Math.floor(n/3600), Math.floor(n/60)%60, n%60].map(pad).join(':');
+const elapsed = () => Math.min(duration, Math.max(0, Math.floor((Date.now()-start)/1000)));
+function record(message) {
+  const entry = document.createElement('li');
+  entry.innerHTML = '<time>'+format(elapsed())+'</time>'+message;
+  el('log').prepend(entry);
+}
+function tick() {
+  const left = duration - elapsed();
+  el('clock').textContent = format(left);
+  const end = !left || hunters.size === teams.length;
+  el('capture').disabled = end || hunters.has(selected);
+  el('capture').textContent = !left ? '時間終了' : end ? '全組捕獲' :
+    hunters.has(selected) ? '鬼チーム' : '捕獲を試す';
+}
+function render() {
+  el('oni').textContent = hunters.size;
+  el('run').textContent = teams.length - hunters.size;
+  el('markers').innerHTML = teams.map(t => {
+    const color = hunters.has(t) ? 'var(--red)' : 'var(--green)';
+    const label = t.id + (hunters.has(t) ? ' 鬼' : ' 逃走中') + '・' + t.area;
+    return `<g class="team" role="button" tabindex="0" aria-label="${label}" aria-pressed="${selected===t}" transform="translate(${t.x} ${t.y})">
+      <circle r="24" fill="${color}" fill-opacity=".16" stroke="${selected===t?'white':'none'}" stroke-width="2"/>
+      <circle r="16" fill="${color}"/><text text-anchor="middle" y="6">${t.id}</text></g>`;
+  }).join('');
+  document.querySelectorAll('.team').forEach((node,i) => {
+    node.onclick = () => { selected=teams[i]; render(); };
+    node.onkeydown = e => {
+      if (e.key==='Enter' || e.key===' ') {
+        e.preventDefault(); node.onclick(); el('markers').children[i].focus();
+      }
+    };
+  });
+  const isHunter = hunters.has(selected);
+  el('selected').textContent = 'TEAM '+selected.id+' · '+(isHunter?'鬼':'逃走中');
+  el('selected').className = isHunter ? 'hunter' : 'runner';
+  el('place').textContent = selected.area+' 周辺'+(selected===player?'（自分）':'');
+  tick();
+}
+function reset() {
+  start=Date.now();
+  hunters=new Set([player]);
+  selected=teams[1];
+  el('log').replaceChildren();
+  record('ゲーム開始　地図の A〜E をタップして選択');
+  render();
+}
+function confirmAction(target) {
+  pending=target;
+  el('question').textContent = target ? 'TEAM '+target.id+' を捕獲しますか？' : '最初から試しますか？';
+  el('detail').textContent = target ? '声をかけてQRを読み取った場面を再現します。確定すると、このチームも鬼になります。' : '捕獲履歴を消し、残り時間を6時間に戻します。';
+  el('ok').textContent = target ? '捕獲を確定' : 'リセット';
+  el('modal').returnValue='';
+  el('modal').showModal();
+}
+el('capture').onclick=()=>confirmAction(selected);
+el('reset').onclick=()=>confirmAction(null);
+el('modal').onclose=()=>{
+  if(el('modal').returnValue!=='ok') return;
+  if(!pending) return reset();
+  if(elapsed()===duration || hunters.has(pending)) return tick();
+  hunters.add(pending);
+  record('A が '+pending.id+' を捕獲　TEAM '+pending.id+' が鬼に転換');
+  render();
+};
+reset();
+setInterval(tick, 1000);
+</script>
+</html>

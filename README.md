@@ -6,6 +6,8 @@
 
 [企画紹介サイト](https://yamanote-escape-it.ryota-shiohara.chatgpt.site/)
 
+[スマホ向けゲーム進行の体験版と画面例](prototypes/session/README.md)
+
 ## 開発資料
 
 | 知りたいこと | 資料 |
