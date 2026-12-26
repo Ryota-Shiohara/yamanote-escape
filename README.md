@@ -10,7 +10,7 @@
 
 | 知りたいこと | 資料 |
 | --- | --- |
-| 参加者画面の配色・地図・操作基準 | [デザインガイド](DESIGN.md) |
+| 参加者画面の配色・地図・今後の検討事項 | [デザインガイド](DESIGN.md) |
 | 当日の流れと必要な機能 | [企画概要](docs/planning/overview.md) |
 | 捕獲・勝利条件・ログアップ | [ゲームルールと未決事項](docs/planning/game-rules.md) |
 | 誰がどの情報を見られるか | [システム構成案](docs/design/architecture.md) |
