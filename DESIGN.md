@@ -8,7 +8,7 @@
 
 [操作できる試作（本人限定）](https://yamanote-escape-gallery.ryota-shiohara.chatgpt.site/#ac) ・ [参照コード](https://github.com/Ryota-Shiohara/yamanote-escape/blob/4603fc1886296c5575d399d92676984bbd6a3585/prototypes/gallery/index.html) ・ [比較した6案](https://github.com/Ryota-Shiohara/yamanote-escape/pull/2)
 
-画像は鬼側の架空データ。以下の寸法は試作を基準とした初期値で、文字拡大や実機検証に応じて調整する。公開範囲・遅延のしきい値・ログアップの内容・捕獲成立時点は[ゲームルール](docs/planning/game-rules.md)で別途決める。
+画像は鬼側の架空データ。以下の寸法は試作を基準とした初期値で、文字拡大や実機検証に応じて調整する。位置情報の公開方針、LOG UPの暫定仕様、捕獲条件と未決事項は[ゲームルール](docs/planning/game-rules.md)を参照。
 
 ## 1. 地図を中心にした情報設計
 
