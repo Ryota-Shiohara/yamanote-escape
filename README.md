@@ -13,6 +13,7 @@
 | 参加者画面の配色・地図・今後の検討事項 | [デザインガイド](DESIGN.md) |
 | 当日の流れと必要な機能 | [企画概要](docs/planning/overview.md) |
 | 捕獲・勝利条件・ログアップ | [ゲームルールと未決事項](docs/planning/game-rules.md) |
+| 範囲内の駅・バス停と行き方 | [交通機関ページの要件](docs/planning/transport.md) |
 | 誰がどの情報を見られるか | [システム構成案](docs/design/architecture.md) |
 | 開発費・運用負担をどう比べるか | [技術選定メモ](docs/research/tech-stack.md) |
 | 地下鉄や画面ロック中の動作 | [OwnTracksの検証計画](docs/research/owntracks.md) |
