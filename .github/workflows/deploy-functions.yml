@@ -1,0 +1,46 @@
+name: Deploy Functions
+on:
+  workflow_dispatch:
+    inputs:
+      approved_sha:
+        description: 確認済み main の完全なコミット SHA
+        type: string
+        required: true
+
+permissions: {}
+concurrency:
+  group: deploy-functions
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.repository_id == '1513087399' && github.actor_id == '169583185' && github.ref == 'refs/heads/main' && github.run_attempt == 1
+    environment: production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      APPROVED_SHA: ${{ inputs.approved_sha }}
+    steps:
+      - name: 承認対象を確認
+        run: '[[ "$APPROVED_SHA" == "$GITHUB_SHA" ]]'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: 公開対象の実装と有効化を確認
+        run: bash infra/ready.sh functions
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77
+        id: auth
+        with:
+          project_id: yamanote-escape
+          workload_identity_provider: projects/329501088756/locations/global/workloadIdentityPools/yamanote-functions/providers/actions
+          service_account: github-functions@yamanote-escape.iam.gserviceaccount.com
+      - name: 非公開の HTTP 関数だけをデプロイ
+        run: |
+          gcloud functions deploy owntracks --project=yamanote-escape \
+            --gen2 --runtime=nodejs24 --region=asia-northeast1 \
+            --source=services/owntracks --entry-point=owntracks --trigger-http \
+            --service-account=owntracks-runtime@yamanote-escape.iam.gserviceaccount.com \
+            --min-instances=0 --max-instances=2 --quiet

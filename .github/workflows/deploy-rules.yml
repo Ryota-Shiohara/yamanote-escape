@@ -1,0 +1,48 @@
+name: Deploy Rules
+on:
+  workflow_dispatch:
+    inputs:
+      approved_sha:
+        description: 空欄で確認のみ。全拒否に変更する場合は main の完全なコミット SHA
+        type: string
+        required: false
+
+permissions: {}
+concurrency:
+  group: deploy-rules
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.repository_id == '1513087399' && github.actor_id == '169583185' && github.ref == 'refs/heads/main' && github.run_attempt == 1
+    environment: production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      APPROVED_SHA: ${{ inputs.approved_sha }}
+    steps:
+      - name: 承認対象を確認
+        run: '[[ -z "$APPROVED_SHA" || "$APPROVED_SHA" == "$GITHUB_SHA" ]]'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77
+        id: auth
+        with:
+          project_id: yamanote-escape
+          workload_identity_provider: projects/329501088756/locations/global/workloadIdentityPools/yamanote-rules/providers/actions
+          service_account: github-rules@yamanote-escape.iam.gserviceaccount.com
+          token_format: access_token
+          access_token_lifetime: 300s
+          create_credentials_file: false
+      - name: 既定 DB の全拒否ルールを確認・反映
+        env:
+          RULES_TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: node infra/publish-rules.mjs

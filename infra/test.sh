@@ -75,3 +75,33 @@ if OWNER=456 bash setup.sh <<< yamanote-escape; then exit 1; fi
 compgen -G "$tmp/.yamanote-incomplete.*/original/backend.tf" >/dev/null
 bash setup.sh <<< yamanote-escape
 [[ -e "$tmp/iam" ]]
+
+# 既存環境の更新では Rules の追加だけを許可する。
+cat > "$tmp/gcloud" <<'MOCK'
+#!/usr/bin/env bash
+case "$1" in
+  config) echo yamanote-escape ;;
+  storage) echo 329501088756 ;;
+  auth) echo fixture ;;
+esac
+MOCK
+cat > "$tmp/terraform" <<'MOCK'
+#!/usr/bin/env bash
+case "$1" in
+  version) echo '{"terraform_version":"1.13.5"}'; exit 0 ;;
+esac
+case "$2" in
+  show) echo "$CHANGES" ;;
+  apply) touch "$HOME/access-applied" ;;
+esac
+MOCK
+export CHANGES='{"resource_changes":[{"address":"google_service_account.publisher[\"rules\"]","change":{"actions":["create"]}}]}'
+if bash update-access.sh <<< cancel; then exit 1; fi
+if CHANGES=$(jq '.resource_changes[0].change.actions=["delete","create"]' <<< "$CHANGES") bash update-access.sh <<< deploy-rules; then exit 1; fi
+if CHANGES=$(jq '.resource_changes[0].address="google_project_iam_member.database"' <<< "$CHANGES") bash update-access.sh <<< deploy-rules; then exit 1; fi
+[[ ! -e "$tmp/access-applied" ]]
+bash update-access.sh <<< deploy-rules
+[[ -e "$tmp/access-applied" ]]
+for target in functions hosting; do
+  if bash ready.sh "$target"; then exit 1; fi
+done
