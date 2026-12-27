@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Field } from "./Field";
-import { clock, Outcome } from "./Game";
+import { clock, GameFrame } from "./Game";
 import { demoCacheKey, roster } from "./session";
 import {
   hunter, parseSnapshot, prepare, preview, scenarios, simulate, skip, speeds, stations, teamName,
@@ -146,9 +146,11 @@ function sessionStorageSafe(key:string) {
 
 function Play({initial,cache,leave}:{initial:Saved;cache:string;leave:()=>void}) {
   const [s,display] = useState(initial.snapshot);
-  const [view,setView] = useState(-1);
-  const [target,choose] = useState(0);
-  const [panel,show] = useState(false);
+  const [view,setView] = useState(()=>initial.snapshot.starts.findIndex((_,i)=>!hunter(initial.snapshot,i)));
+  const sheet = useRef<HTMLDialogElement>(null);
+  const [placing,place] = useState(false);
+  const [target,choose] = useState(view<0?0:view);
+  const [tab,select] = useState(0);
   const [status,notify] = useState(()=>sessionStorageSafe(cache)?"端末から復元・未保存":"共有保存 "+date(initial.updated));
   const [busy,lock] = useState(false);
   const [conflict,block] = useState(false);
@@ -222,68 +224,88 @@ function Play({initial,cache,leave}:{initial:Saved;cache:string;leave:()=>void})
   const running = !!g && g.runningSince!==null;
   const done = !!g?.end;
   const sides = s.positions.map((_,i)=>({...preview(s,view,i),name:teamName(i),hunter:hunter(s,i),selected:i===(view<0?target:view)}));
-  const runners = sides.filter(t=>!t.hunter);
+
   function move(station:number) {
     if (done || busy) return;
+    place(false);
     change({...s,auto:false,positions:s.positions.map((p,i)=>i===target?station:p)});
   }
   function command(cmd:string) {
     last.current=performance.now();
     change(simulate(s,cmd,target),true);
   }
-  return <div className="live sandbox">
-    <div className="demo-bar"><b>DEMO</b><strong>{s.name}</strong>
-      <button disabled={busy} onClick={()=>{
-        if (running) change(simulate(s,"pause"));
-        if (!dirty.current && !failed) leave();
-        else if (!blocked.current) void save(false,true);
-        else leave();
-      }}>一覧へ</button></div>
-    <div className="sync-demo"><span role="status" className={failed?"failure":""}>{busy?"保存中…":status}</span>
-      <button disabled={busy} onClick={()=>save(conflict)}>{conflict?"複製して保存":"共有保存"}</button></div>
-    <div className="live-head">
-      <div className="live-top">
-        <div><small>{done?"プレイ時間":!g?"開始前":running?"残り時間":"一時停止中"}　×{s.speed}</small>
-          <div className="digits">{clock(!g?s.minutes*60000:done?g.duration-g.remaining:g.remaining)}</div></div>
-        <div className="role"><select aria-label="視点" value={view} onChange={e=>setView(+e.target.value)}>
-          <option value={-1}>運営視点</option>{teamOptions(sides.length)}</select>
-          <small>{view<0?"全チーム":sides[view].hunter?"鬼":"逃走者"}　／　逃走 {runners.length}組</small></div>
+  function switchTab(index:number) {
+    place(false);
+    select(index);
+  }
+  function close() { sheet.current?.close(); }
+  function exit() {
+    if (running) change(simulate(s,"pause"));
+    if (!dirty.current && !failed) leave();
+    else if (!blocked.current) void save(false,true);
+    else leave();
+  }
+  const tools = <button className="demo-trigger" aria-haspopup="dialog"
+    onClick={()=>{place(false); sheet.current?.showModal();}}>
+    <b>DEMO</b>操作 ×{s.speed}
+  </button>;
+  const warning = failed ? <div role="alert" className="sync-warning">{status}
+    <button onClick={()=>sheet.current?.showModal()}>保存設定</button></div> :
+    !g ? <div className="standby">開始待ち　<button disabled={busy} onClick={()=>command("start")}>デモを開始</button></div> :
+    placing && !done && <div className="sync-warning">{teamName(target)} の移動先をタップ
+      <button onClick={()=>place(false)}>取消</button></div>;
+  return <>
+    <GameFrame demo phase={!g?"waiting":done?"ended":running?"running":"paused"}
+      end={g?.end ?? null} duration={s.minutes*60000} left={g?.remaining ?? s.minutes*60000}
+      teams={sides.map((side,i)=>({...side,mine:i===view}))} tools={tools}
+      tab={tab} select={switchTab} warning={warning}
+      field={<Field pins={sides} move={placing?move:undefined}/>}>
+      <button disabled={busy} onClick={exit}>デモ一覧に戻る</button>
+    </GameFrame>
+    <dialog className="demo-sheet" ref={sheet} aria-labelledby="demo-title"
+      onClick={e=>{if(e.target===e.currentTarget) close();}}>
+      <div>
+        <div className="demo-bar"><b>DEMO</b><strong id="demo-title">{s.name}</strong>
+          <button onClick={close}>閉じる</button></div>
+        <div className="sync-demo"><span role="status" className={failed?"failure":""}>{busy?"保存中…":status}</span>
+          <button disabled={busy} onClick={()=>save(conflict)}>{conflict?"複製して保存":"共有保存"}</button></div>
+        <fieldset className="console-demo" disabled={busy}>
+          <label>表示する視点
+            <select value={view} onChange={e=>{
+              const i=+e.target.value;
+              setView(i);
+              if(i>=0) choose(i);
+            }}>
+              <option value={-1}>運営視点</option>{teamOptions(sides.length)}
+            </select>
+          </label>
+          {!done && <>
+            <div className="demo-row">
+              <button className="primary" onClick={()=>command(!g?"start":running?"pause":"resume")}>{!g?"開始":running?"一時停止":"再開"}</button>
+              <select aria-label="時間倍率" value={s.speed} onChange={e=>change({...s,speed:+e.target.value})}>
+                {speeds.map(v=><option value={v} key={v}>×{v}</option>)}</select>
+              <button disabled={!running} onClick={()=>change(skip(s,600000),true)}>＋10分</button>
+              <button disabled={!running} onClick={()=>change(skip(s,3600000),true)}>＋1時間</button>
+            </div>
+            <label>操作チーム<select value={target} onChange={e=>choose(+e.target.value)}>{teamOptions(sides.length)}</select></label>
+            <div className="demo-row">
+              <select aria-label="移動先" value="" onChange={e=>move(+e.target.value)}><option value="" disabled>駅へ移動</option>{options()}</select>
+              <button onClick={()=>{select(0);place(true);close();}}>地図で移動</button>
+              <button disabled={!running || sides[target].hunter} onClick={()=>command("capture")}>捕獲</button>
+            </div>
+            <button aria-pressed={s.auto} onClick={()=>change({...s,auto:!s.auto})}>自動移動 {s.auto?"ON":"OFF"}</button>
+            <small>手動で移動すると全チームの自動移動が止まります。</small>
+          </>}
+          <div className="demo-row">
+            <button onClick={()=>{if(window.confirm("初期配置・シナリオに戻して共有保存しますか？")){
+              last.current=performance.now(); change(prepare(s),true); switchTab(0); close();
+            }}}>初期状態に戻す</button>
+            {!done && g && <button onClick={()=>{if(window.confirm("このデモを終了しますか？")) {command("finish");close();}}}>デモを終了</button>}
+          </div>
+          <button className="to-list" onClick={exit}>デモ一覧に戻る</button>
+          {failed && <button onClick={leave}>端末に残して一覧へ</button>}
+        </fieldset>
       </div>
-    </div>
-    <div className="gauge"><div style={{width:(g?100*g.remaining/g.duration:100)+"%"}}/></div>
-    {panel || done ? <div className="live-panel">
-      {g?.end && <Outcome demo end={g.end} runners={runners}/>}
-      <h2>チーム状況</h2>
-      <ol className="sides">{sides.map((t,i)=><li key={i}>
-        <i className={t.hunter?"oni":""}/><b>{t.name}{view===i?"（自分）":""}</b>
-        <span>{stations[Math.round(t.position)%30]}付近</span><small>{t.hunter?"鬼":"逃走"}</small>
-      </li>)}</ol>
-      <button onClick={()=>{if(window.confirm("初期配置・シナリオに戻して共有保存しますか？")){
-        last.current=performance.now(); change(prepare(s),true); show(false);
-      }}}>初期状態に戻す</button>
-      {!done && g && <button onClick={()=>{if(window.confirm("このデモを終了しますか？")) command("finish");}}>デモを終了</button>}
-      {failed && <button disabled={busy} onClick={()=>leave()}>端末に残して一覧へ</button>}
-    </div> : <Field pins={sides} move={move}/>}
-    <fieldset className="console-demo" disabled={busy && !running}>
-      {!done && <>
-        <div className="demo-row">
-          <button className="primary" onClick={()=>command(!g?"start":running?"pause":"resume")}>{!g?"開始":running?"一時停止":"再開"}</button>
-          <select aria-label="時間倍率" value={s.speed} onChange={e=>change({...s,speed:+e.target.value})}>
-            {speeds.map(v=><option value={v} key={v}>×{v}</option>)}</select>
-          <button disabled={!running} onClick={()=>{const next=skip(s,600000);change(next,true);}}>＋10分</button>
-          <button disabled={!running} onClick={()=>change(skip(s,3600000),true)}>＋1時間</button>
-        </div>
-        <div className="demo-row">
-          <select aria-label="操作チーム" value={target} onChange={e=>choose(+e.target.value)}>{teamOptions(sides.length)}</select>
-          <select aria-label="移動先" value="" onChange={e=>move(+e.target.value)}><option value="" disabled>駅へ移動</option>{options()}</select>
-          <button disabled={!running || sides[target].hunter} onClick={()=>command("capture")}>捕獲</button>
-        </div>
-        <small>{panel?"捕獲は左の操作チームに適用":view<0?"地図をタップすると操作チームを最寄駅へ移動":"仮の公開範囲　／　点線は駅区間の中心"}</small>
-      </>}
-      <div className="demo-row">
-        {!done && <button aria-pressed={s.auto} onClick={()=>change({...s,auto:!s.auto})}>自動移動 {s.auto?"ON":"OFF"}</button>}
-        <button onClick={()=>show(!panel)} disabled={done}>{done?"リザルト":panel?"マップへ":"状況・リセット"}</button>
-      </div>
-    </fieldset>
-  </div>;
+    </dialog>
+  </>;
 }
