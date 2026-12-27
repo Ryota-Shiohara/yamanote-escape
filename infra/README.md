@@ -1,6 +1,6 @@
 # Firestore の初期構成
 
-既存の `yamanote-escape` が対象。Terraform で API と東京の Standard データベースを管理し、Firebase CLI でクライアントからの全読み書きを拒否するルールを管理する。Admin SDK はこのルールを経由しないため、サーバー側の認可と IAM は別途必要。PR をマージしても実環境には適用されない。
+既存の `yamanote-escape` が対象。Terraform で API と東京の Standard データベースを管理し、Firebase Rules API でクライアントからの全読み書きを拒否するルールを管理する。Admin SDK はこのルールを経由しないため、サーバー側の認可と IAM は別途必要。PR をマージしても実環境には適用されない。
 
 ## ローカル検証
 
@@ -17,6 +17,8 @@ terraform -chdir=infra validate
 terraform -chdir=infra test
 pnpm install --frozen-lockfile
 pnpm test:rules
+node --test infra/publish-rules.test.mjs
+bash infra/test.sh
 ```
 
 ## オレゴンの state バケット
@@ -57,7 +59,7 @@ cd ~/yamanote-escape && git pull --ff-only origin main && bash infra/setup.sh
 
 既に `infra` にローカル state がある場合は、作業を止めてバックアップし、下記の通常の init の代わりに `terraform -chdir=infra init -migrate-state` で空の移行先へコピーする。移行前後のリソース一覧を照合する。既存のリモート state があれば上書きしない。
 
-1. 管理端末で Google の認証に加え `pnpm exec firebase login` を実行し、双方で対象プロジェクトへの権限を確認する。
+1. 管理端末で Google の認証と対象プロジェクトへの権限を確認する。
 2. `terraform -chdir=infra init` 後、コンソールで既存のデータベースを確認する。未作成なら手動で作らず次へ進む。既に作成済みで state に未登録なら下記を一度だけ実行する。
 
    ```sh
@@ -66,6 +68,6 @@ cd ~/yamanote-escape && git pull --ff-only origin main && bash infra/setup.sh
 
 3. `terraform -chdir=infra plan -out=initial.tfplan` で対象と差分を確認する。東京の DB 新規作成または既存 DB の削除保護以外の変更があれば中断する。特にロケーションは変更できない。
 4. 内容を承認した場合のみ `terraform -chdir=infra apply initial.tfplan` を実行する。
-5. 既存ルールがある場合は上書きの影響を確認する。初期ルールはログイン済みを含むすべてのクライアントを拒否する。実データ投入前に `pnpm exec firebase deploy --only firestore:rules --project yamanote-escape` でルールのみ反映し、コンソールで確認する。検証用 Functions はデプロイしない。
+5. [Deploy Rules の手順](../docs/design/deploy.md) で全拒否ルールを照合してから実データ投入の可否を判断する。
 
 削除保護は DB 本体に適用される。個別のドキュメント削除や位置履歴の保存期限は別途設計する。

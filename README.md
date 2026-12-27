@@ -8,6 +8,8 @@
 
 ## 開発資料
 
+[権限の追加とデプロイ手順](docs/design/deploy.md)
+
 [Firebaseのインフラ構成と検証手順](infra/README.md)
 
 | 知りたいこと | 資料 |

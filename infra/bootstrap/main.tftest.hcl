@@ -48,3 +48,20 @@ run "github_scope" {
     error_message = "データまたは管理用stateへの権限を確認してください。"
   }
 }
+
+run "publisher_scope" {
+  command = plan
+  assert {
+    condition = (
+      toset(keys(google_service_account.publisher)) == toset(["rules"]) &&
+      google_iam_workload_identity_pool.publisher["rules"].workload_identity_pool_id == "yamanote-rules" &&
+      strcontains(google_iam_workload_identity_pool_provider.publisher["rules"].attribute_condition, "deploy-rules.yml@refs/heads/main") &&
+      length(google_service_account.runtime) == 0 &&
+      length(google_project_service.publish) == 0 &&
+      alltrue([for p in google_project_iam_custom_role.rules.permissions :
+        contains(["firebaserules.releases.get", "firebaserules.releases.create", "firebaserules.releases.update", "firebaserules.rulesets.get", "firebaserules.rulesets.create", "serviceusage.services.use"], p)
+      ])
+    )
+    error_message = "初回の反映権限は専用の Rules ワークフローに限定します。"
+  }
+}

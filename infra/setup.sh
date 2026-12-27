@@ -53,7 +53,7 @@ fi
 tf init -migrate-state -lockfile=readonly
 tf state show google_storage_bucket.state >/dev/null
 tf state show google_project_service.storage >/dev/null
-cp bootstrap/github.tf "$work/"
+cp bootstrap/github.tf bootstrap/deploy.tf "$work/"
 tf apply
 tf output -raw provider_name
 echo

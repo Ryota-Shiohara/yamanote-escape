@@ -1,6 +1,7 @@
 {
   "firestore": { "rules": "firestore.rules" },
   "functions": { "source": "functions" },
+  "hosting": { "public": "apps/web/dist", "ignore": ["**/.*", "**/node_modules/**", "**/*.map"], "rewrites": [{ "source": "**", "destination": "/index.html" }] },
   "emulators": {
     "firestore": { "host": "127.0.0.1", "port": 8181 },
     "functions": { "host": "127.0.0.1", "port": 5001 },
