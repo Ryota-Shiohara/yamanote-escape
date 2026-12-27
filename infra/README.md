@@ -1,6 +1,6 @@
 # Firestore の初期構成
 
-既存の `yamanote-escape` が対象。Terraform で API 2件と東京の Standard データベースを管理し、Firebase CLI でクライアントからの全読み書きを拒否するルールを管理する。Admin SDK はこのルールを経由しないため、サーバー側の認可と IAM は別途必要。PR をマージしても実環境には適用されない。
+既存の `yamanote-escape` が対象。Terraform で API と東京の Standard データベースを管理し、Firebase CLI でクライアントからの全読み書きを拒否するルールを管理する。Admin SDK はこのルールを経由しないため、サーバー側の認可と IAM は別途必要。PR をマージしても実環境には適用されない。
 
 ## ローカル検証
 
@@ -28,33 +28,24 @@ pnpm test:rules
 - 非現行になった世代は暫定で30日後に削除対象となる。処理の遅延やソフトデリートで保存期間は延び得る。無料枠は他の利用と共有し、旧世代の容量、操作、転送にも注意する。
 - state と plan は機密扱いとし、リポジトリ、PR、ログに載せない。ゲームの位置情報や写真はこのバケットに入れない。
 
-### 新規バケットの初回作成
+### Cloud Shell から初期化
 
-管理端末で `gcloud auth application-default login` を実行する。Service Usage API が無効なら初回のみ有効化する。対象は既存の `yamanote-escape`。既に初期化済みならこの節を飛ばす。
+新規環境用。Google Cloud Shell を対象アカウントで開き、プロジェクトが `yamanote-escape` であることを確認する。既存のローカル state や同名バケットがあれば新規初期化をせず、既存 state を確認する。Service Usage API が無効な場合は最初に有効化する。
 
-GCS バックエンドはバケット作成前には使えない。リポジトリ直下から、暗号化されたローカルディスク上の新しい作業ディレクトリで初回だけローカル state を使う。失敗時は同じ作業ディレクトリから再開する。
-
-```sh
-work=$(mktemp -d "$HOME/yamanote-bootstrap.XXXXXXXX")
-cp infra/bootstrap/main.tf infra/bootstrap/.terraform.lock.hcl "$work/"
-terraform -chdir="$work" init
-terraform -chdir="$work" plan -out=bucket.tfplan
-```
-
-Storage API の有効化とオレゴンの非公開バケット作成だけであることを確認してから実行する。
+次のコマンドは新しい作業ディレクトリに main を取得する。GitHub 上でレビューしたコミットを使う。Google の認証確認が表示されたら Cloud Shell 側で許可する。秘密鍵の作成やチャットへの貼り付けは不要。
 
 ```sh
-terraform -chdir="$work" apply bucket.tfplan
-cp infra/bootstrap/backend.tf "$work/"
-terraform -chdir="$work" init -migrate-state
-terraform -chdir=infra/bootstrap init
-terraform -chdir=infra/bootstrap state list
-terraform -chdir=infra/bootstrap plan
+git clone --depth 1 --branch main https://github.com/Ryota-Shiohara/yamanote-escape.git && cd yamanote-escape && bash infra/setup.sh
 ```
 
-コピー確認では移行先が空であることを確認し、既存 state があれば上書きせず止める。移行後は API とバケットの2件が表示され、差分がないことを確認する。その後、作業ディレクトリ内の機密ファイルは安全に処分する。以降は `infra/bootstrap` で管理する。
+1. 対象アカウントを確認してプロジェクト ID を入力する。最初の apply で Storage API とオレゴンの非公開バケットだけを確認して yes と入力する。
+2. Terraform がローカル state を GCS にコピーする確認を出す。空の移行先であることを確認し、既存のリモート state があれば上書きせず中断する。
+3. 2回目の apply では API、専用サービスアカウント、WIF、カスタムロール、IAM の差分を確認する。想定外の更新や削除があれば中断する。この時点では DB は作成されない。
+4. 最後のプロジェクト番号を控える。移行を確認した後は Cloud Shell の `~/.yamanote-bootstrap` に残るバックアップを安全に処分する。中断時には同じ端末と作業ディレクトリで `bash infra/setup.sh` を再実行する。移行の途中で止まった場合は先に state の所在を確認する。
 
-## Firestore への適用
+以降の管理用変更は管理者が `terraform -chdir=infra/bootstrap init` と plan で確認する。通常の DB 作成は [手動実行の手順](../docs/design/github-actions.md) を参照。初回適用前に GitHub の production 環境と承認方法を確認する。
+
+## 管理端末での代替手順とルール適用
 
 既に `infra` にローカル state がある場合は、作業を止めてバックアップし、下記の通常の init の代わりに `terraform -chdir=infra init -migrate-state` で空の移行先へコピーする。移行前後のリソース一覧を照合する。既存のリモート state があれば上書きしない。
 
@@ -65,7 +56,7 @@ terraform -chdir=infra/bootstrap plan
    terraform -chdir=infra import google_firestore_database.default 'projects/yamanote-escape/databases/(default)'
    ```
 
-3. `terraform -chdir=infra plan -out=initial.tfplan` で対象と差分を確認する。API の有効化、東京の DB 新規作成または既存 DB の削除保護以外の変更があれば中断する。特にロケーションは変更できない。
+3. `terraform -chdir=infra plan -out=initial.tfplan` で対象と差分を確認する。東京の DB 新規作成または既存 DB の削除保護以外の変更があれば中断する。特にロケーションは変更できない。
 4. 内容を承認した場合のみ `terraform -chdir=infra apply initial.tfplan` を実行する。
 5. 既存ルールがある場合は上書きの影響を確認する。初期ルールはログイン済みを含むすべてのクライアントを拒否する。実データ投入前に `pnpm exec firebase deploy --only firestore:rules --project yamanote-escape` でルールのみ反映し、コンソールで確認する。検証用 Functions はデプロイしない。
 

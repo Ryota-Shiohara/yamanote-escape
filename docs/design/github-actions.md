@@ -1,33 +1,25 @@
-# GitHub Actions と Google Cloud の認証設計案
+# GitHub Actions と Google Cloud の認証
 
-今回導入する Verify は PR と main のテストのみ。GitHub の保護設定、Google Cloud の IAM、Workload Identity Federation（WIF）、デプロイは未設定として扱い、実環境に接続する前に確認する。
+## PR と反映を分ける
 
-## 検証と反映を分ける
+Verify は PR と main で動く。contents の読み取りだけを許可し、Google の認証と実際の state を使わない。Firestore ワークフローは手動実行専用で、マージしてもクラウドには変更を加えない。
 
-| 実行契機 | 実行内容 | 認証 |
-| --- | --- | --- |
-| main 宛ての pull_request と main への push | Terraform の書式、構文、モック、Functions と Firestore のテスト | contents の読み取りのみ。OIDC 発行権限なし |
-| 将来の手動実行 | 保護された main の確定コミットで差分を確認 | 専用の読み取り主体。state のロック取得と解放だけは別途権限を検討 |
-| 将来の承認後 | 同一コミットで再計画し、差分が変われば中止 | production 環境の承認を経た専用の反映主体 |
+## 初回の実行方法
 
-公開リポジトリでは実際の plan、state、差分の生ログを Actions の出力、コメント、成果物に載せない。非公開で差分を確認する仕組みができるまでは、実環境の操作は管理端末に限定する。
+1. [管理者の初期化](../../infra/README.md) を終え、対象の Firebase プロジェクトで既定 DB が未作成であることを確認する。既存 DB は管理者が先に取り込む。
+2. GitHub の Settings → Environments → production でデプロイ対象を main に限定する。単独運用時は所有者による手動実行と SHA 入力で作成意思を確認する。これは独立した第三者の承認ではない。共同運用時は Required reviewers を追加する。環境の作成や保護設定はこのコードの対象外。
+3. Actions → Firestore → Run workflow で main を選び、Cloud Shell が表示した数字のプロジェクト番号を入れる。approved_sha は空欄にする。初回は権限伝播に数分かかることがある。
+4. Summary に unchanged と出たら終了。create の場合はコミットと設定を確認する。東京の Standard、Native、既定 DB、削除保護ありの新規作成だけを許可する。同じ番号と確認済みの完全な SHA で新たに Run workflow を実行すると、その時点で再計画して条件が一致した場合だけ反映する。過去のジョブの Re-run は許可しない。
+5. もう一度空欄で確認し、unchanged を確認する。実データ投入前に[拒否ルールの適用](../../infra/README.md#管理端末での代替手順とルール適用)を別途行う。Functions は検証専用のためデプロイしない。
 
-## WIF を有効化する前の確認
+実行ログや PR に state、認証情報、実際の plan は載せない。エラー時は管理端末で詳細を確認する。更新、削除、別リソースを含む差分は自動反映しない。旧構成ですでに API を管理している場合は、管理者が両方の state をバックアップし、bootstrap で API を管理した後に infra の removed による管理解除だけを確認して適用する。
 
-1. GitHub の Secret scanning、Push protection、非公開の脆弱性報告を確認する。main に PR と Verify の成功を必須とし、強制 push と削除を制限する。ワークフロー、Terraform、依存関係の変更は特に確認する。
-2. production 環境を main 限定にし、承認者を指定する。単独運用で自己承認を禁止すると反映できなくなるため、承認者を確保できるまでは手動運用を続ける。
-3. 専用の WIF プールで GitHub の発行元と対象プロバイダーの audience を検証する。以下は反映用プロバイダーの属性条件案。ワークフローはまだ作成していない。所有者変更や移管時は ID とパスを再確認する。
+## 権限と制約
 
-```cel
-assertion.repository_owner_id == '169583185' &&
-assertion.repository_id == '1513087399' &&
-assertion.ref == 'refs/heads/main' &&
-assertion.event_name == 'workflow_dispatch' &&
-assertion.workflow_ref == 'Ryota-Shiohara/yamanote-escape/.github/workflows/apply.yml@refs/heads/main' &&
-assertion.environment == 'production'
-```
+[WIF 定義](../../infra/bootstrap/github.tf) で GitHub の発行元、対象プロバイダーの既定 audience、所有者とリポジトリの数値 ID、実行者 ID、main、手動イベント、固定ワークフロー、production、初回実行に絞る。所有者やリポジトリ名の変更時は条件を見直す。
 
-4. リポジトリ ID を属性にマッピングし、該当主体だけに専用サービスアカウントの利用を許可する。プール全体への許可、Owner、Editor、長期鍵を使わない。反映ジョブだけに id-token の発行を許可する。IAM、WIF、バケット管理は通常の反映権限から外す。GCS の両 state は同一バケットのため、プレフィックスを分けるだけではアクセス制御にならない。IAM 条件と実際のアクセス拒否を検証する。
-5. fork、別ブランチ、別ワークフロー、環境指定なしの各ケースで認証を拒否することを確認する。異常時はプロバイダーを無効化し、発行済み資格の有効期間も考慮して対象主体の権限を停止する。
+差分確認と作成は同じ専用サービスアカウントを使用する。確認時にも作成権限があるため、信頼済みの main に限定する。DB 作成権限はプロジェクト単位で、作成対象はワークフローでも制限する。ドキュメント読み書き、DB 削除、API 有効化、IAM 変更は付与しない。GCS は一覧に管理用オブジェクト名も含まれるが、内容の読み書きは通常の state とロックの2オブジェクトに限定する。
+
+初回は管理者が Cloud IAM で継承権限も確認し、管理用 state にアクセスできないことを検証する。異常時はプロバイダーを無効化し、発行済み資格も考慮してサービスアカウントの権限を停止する。Secret scanning、Push protection、脆弱性の非公開報告は GitHub で別途確認する。
 
 [Google Cloud の公式手順](https://cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines) · [GitHub の OIDC クレーム](https://docs.github.com/en/actions/reference/security/oidc)

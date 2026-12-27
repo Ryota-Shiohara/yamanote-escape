@@ -16,14 +16,8 @@ provider "google" {
   project = local.project_id
 }
 
-resource "google_project_service" "api" {
-  for_each = toset(["firestore.googleapis.com", "firebaserules.googleapis.com"])
-
-  service            = each.value
-  disable_on_destroy = false
-}
-
 resource "google_firestore_database" "default" {
+  project                 = local.project_id
   name                    = "(default)"
   location_id             = "asia-northeast1"
   type                    = "FIRESTORE_NATIVE"
@@ -34,6 +28,12 @@ resource "google_firestore_database" "default" {
   lifecycle {
     prevent_destroy = true
   }
+}
 
-  depends_on = [google_project_service.api]
+# 旧構成で有効化済みのAPIも無効化せず、管理をbootstrapへ移す。
+removed {
+  from = google_project_service.api
+  lifecycle {
+    destroy = false
+  }
 }

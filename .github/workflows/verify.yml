@@ -41,6 +41,7 @@ jobs:
         with:
           terraform_version: 1.13.5
           terraform_wrapper: false
+      - run: bash infra/test.sh
       - run: terraform fmt -check -recursive infra
       - name: モックで検証
         run: |

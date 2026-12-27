@@ -16,4 +16,4 @@
 
 ## 公開リポジトリの運用
 
-[検証ワークフロー](.github/workflows/verify.yml) は使い捨ての GitHub ホストランナーで実行します。外部 PR にクラウド権限を渡さず、特権ジョブで PR のコードや成果物を実行しません。デプロイの前提条件は [WIF 設計案](docs/design/github-actions.md) にまとめています。
+[検証ワークフロー](.github/workflows/verify.yml) は使い捨ての GitHub ホストランナーで実行します。外部 PR にクラウド権限を渡さず、特権ジョブで PR のコードや成果物を実行しません。デプロイの前提条件は [WIF の運用手順](docs/design/github-actions.md) にまとめています。

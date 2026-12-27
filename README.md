@@ -24,7 +24,7 @@
 
 ## 公開リポジトリでの注意
 
-[認証情報の管理と問題の報告](SECURITY.md) · [GitHub Actions と WIF の設計案](docs/design/github-actions.md)
+[認証情報の管理と問題の報告](SECURITY.md) · [GitHub Actions と WIF の運用手順](docs/design/github-actions.md)
 
 サンプルには架空のデータを使います。実際の参加者名簿、位置履歴、参加コード、OwnTracksの個人設定、Webhook URL、認証情報は、ファイル・Issue・Pull Request・スクリーンショットに含めないでください。
 
