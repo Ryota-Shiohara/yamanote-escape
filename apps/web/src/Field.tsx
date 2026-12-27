@@ -2,20 +2,17 @@ import { useEffect, useRef, useState } from "react";
 import { MapArt } from "./Map";
 import "maplibre-gl/dist/maplibre-gl.css";
 
-// 主要駅を順に結ぶ目安。線路形状による区域判定には使用しない。
-const loop = [
-  [139.7671,35.6812],[139.7638,35.6751],[139.7586,35.6662],[139.7571,35.6554],
-  [139.7476,35.6457],[139.7407,35.6355],[139.7388,35.6288],[139.7284,35.6197],
-  [139.7238,35.6264],[139.7156,35.6339],[139.7101,35.6467],[139.7016,35.658],
-  [139.702,35.6702],[139.702,35.6831],[139.7003,35.6909],[139.7002,35.7013],
-  [139.7037,35.7123],[139.7063,35.7212],[139.7109,35.7295],[139.728,35.7318],
-  [139.7394,35.7335],[139.7469,35.7365],[139.7612,35.7381],[139.7669,35.732],
-  [139.7713,35.7281],[139.778,35.7205],[139.777,35.7138],[139.7747,35.7073],
-  [139.773,35.6984],[139.7709,35.6917],[139.7671,35.6812],
-];
+import { loop, layers, tracks, bus, stops, missions, type Place, type Layer } from "./transport";
+const lines = {tracks, bus:bus.map(p=>p.point)};
 const bounds: [[number,number],[number,number]] = [[139.699,35.619],[139.779,35.739]];
 export type Pin = { position: number; hunter: boolean; selected: boolean; coarse?: boolean };
-export function Field({pins,move}: { pins?: Pin[]; move?: (station: number)=>void } = {}) {
+export type FieldProps = {pins?: Pin[]; move?: (station: number)=>void};
+export function Field({pins,move,focus,visible}: FieldProps & {focus?: Place; visible:boolean}) {
+  const instance = useRef<import("maplibre-gl").Map | null>(null);
+  const sheet = useRef<HTMLDialogElement>(null);
+  const [show,set] = useState({teams:true,tracks:false,stations:false,bus:false,stops:false,missions:false,boundary:true});
+  const [label,highlight] = useState<Place>();
+  const points = useRef<{place:Place; marker:import("maplibre-gl").Marker}[]>([]);
   const markers = useRef<import("maplibre-gl").Marker[]>([]);
   const moveRef = useRef(move);
   moveRef.current = move;
@@ -46,9 +43,20 @@ export function Field({pins,move}: { pins?: Pin[]; move?: (station: number)=>voi
           {id:"rail",type:"line",source:"loop",paint:{"line-color":"#134bde","line-width":3.5}},
         ]},
       });
+      instance.current=map;
       map.touchZoomRotate.disableRotation();
+      for(const place of count?[...stops,...missions]:stops) {
+        const element=document.createElement("div");
+        element.className="poi "+place.layer;
+        element.style.display="none";
+        element.title=place.name;
+        element.onclick=e=>{ if (!moveRef.current) {e.stopPropagation();highlight(place);} };
+        const marker = new Marker({element}).setLngLat([place.point[0],place.point[1]]).addTo(map);
+        points.current.push({place,marker});
+      }
       for (let i=0;i<count;i++) {
         const element = document.createElement("div");
+        element.style.display="none";
         element.textContent = String(i+1);
         markers.current.push(new Marker({element}).setLngLat([loop[0][0],loop[0][1]]).addTo(map));
       }
@@ -63,11 +71,43 @@ export function Field({pins,move}: { pins?: Pin[]; move?: (station: number)=>voi
       });
       reset.current = ()=>map?.fitBounds(bounds,{padding,duration:0});
       map.on("error",()=>{ if(active) fallback(true); });
-      map.once("load",()=>{ window.clearTimeout(timer); if(active) loaded(true); });
+      map.once("load",()=>{
+        if (!active || !map) return;
+        window.clearTimeout(timer);
+        for (const key of ["tracks","bus"] as const) {
+          map.addSource(key,{type:"geojson",data:{type:"LineString",coordinates:lines[key]}});
+          map.addLayer({id:key,type:"line",source:key,layout:{visibility:"none"},
+            paint:{"line-width":4,"line-color":key==="bus"?"#9e4700":"#00775a","line-dasharray":[2,1]}});
+        }
+        loaded(true);
+      });
     }
     draw().catch(()=>{ if(active) fallback(true); });
-    return ()=>{ active=false; window.clearTimeout(timer); markers.current=[]; map?.remove(); };
+    return ()=>{ active=false; window.clearTimeout(timer); instance.current=null; points.current=[]; markers.current=[]; map?.remove(); };
   },[retry,count]);
+  useEffect(()=>{
+    if (!focus) return;
+    set(old=>({...old,[focus.layer]:true}));
+    highlight(focus);
+    if (ready) instance.current?.jumpTo({center:[focus.point[0],focus.point[1]],zoom:14});
+  },[focus,ready]);
+  useEffect(()=>{
+    if(visible && ready) instance.current?.resize();
+  },[visible,ready]);
+  useEffect(()=>{
+    if(!ready) return;
+    const map=instance.current;
+    for(const key of ["edge","rail","tracks","bus"] as const) {
+      const enabled=show[key==="edge"||key==="rail"?"boundary":key];
+      if (map?.getLayer(key)) map.setLayoutProperty(key,"visibility",enabled?"visible":"none");
+    }
+    for(const {place,marker} of points.current) {
+      const el=marker.getElement();
+      el.style.display=show[place.layer]?"":"none";
+      el.classList.toggle("focused",place.name===label?.name && place.layer===label.layer);
+    }
+    for(const marker of markers.current) marker.getElement().style.display=show.teams?"":"none";
+  },[show,label,ready]);
   useEffect(()=>{
     if (!ready) return;
     pins?.forEach(({position:p,hunter,selected,coarse},i)=>{
@@ -81,11 +121,26 @@ export function Field({pins,move}: { pins?: Pin[]; move?: (station: number)=>voi
       el.setAttribute("aria-label","チーム"+(i+1)+(hunter?" 鬼":" 逃走者")+(coarse?" 概略":""));
     });
   },[pins,ready]);
-  return <div className="field">
+  return <div className="field" hidden={!visible}>
     <div ref={host} style={{position:"absolute",inset:0,visibility:offline?"hidden":"visible"}}/>
-    {(offline || !ready) && <MapArt field pins={pins}/>}
+    {(offline || !ready) && <MapArt field boundary={show.boundary} pins={show.teams?pins:undefined}/>}
     <div className="key">{offline?"模式図":ready?"山手線（駅間は概略）":"地図を読込中"}　·　{pins?(pins.some(p=>p.coarse)?"点線は概略（仮）":"架空位置"):"位置共有なし"}</div>
+    <button className="layer-btn" aria-haspopup="dialog" onClick={()=>sheet.current?.showModal()}>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>レイヤー
+    </button>
+    {label && show[label.layer] && <button className="pin-label" onClick={()=>highlight(undefined)}>{label.name}　{offline?"表示不可":label.line} ×</button>}
+    <dialog className="layers" ref={sheet} aria-label="地図レイヤー">
+      <div><strong>地図レイヤー</strong><button onClick={()=>sheet.current?.close()}>閉じる</button></div>
+      <p>線は一部区間の概略です。利用できる経路は未確認です。背景地図の表記は残ります。</p>
+      {(Object.keys(layers) as Layer[]).map(key=>{
+        const reason=(!count && (key==="teams" || key==="missions"))?"デモのみ":
+          offline && key!=="teams" && key!=="boundary"?"模式図では無効":"";
+        return <label key={key}><span>{layers[key]}</span><small>{reason}</small>
+          <input type="checkbox" disabled={!!reason} checked={!reason && show[key]}
+            onChange={()=>set({...show,[key]:!show[key]})}/></label>;
+      })}
+    </dialog>
     {offline ? <button onClick={()=>{ loaded(false); fallback(false); reload(retry+1); }}>地図を再読込</button> :
-      ready && <button onClick={()=>reset.current()}>全域を表示</button>}
+      ready && <button onClick={()=>{highlight(undefined);reset.current();}}>全域を表示</button>}
   </div>;
 }

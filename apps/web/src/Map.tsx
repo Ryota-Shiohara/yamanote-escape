@@ -10,7 +10,7 @@ const stations = [
 ] as const;
 const rail = stations.map(([x,y]) => [x,y].join(",")).join(" ");
 
-export function MapArt({ field = false, pins }: { field?: boolean; pins?: import("./Field").Pin[] } = {}) {
+export function MapArt({ field = false, pins, boundary = true }: { boundary?:boolean; field?: boolean; pins?: import("./Field").Pin[] } = {}) {
   return <div className="map" aria-hidden="true">
     <svg viewBox="0 0 640 660" fill="none" overflow="visible">
       <defs>
@@ -40,12 +40,14 @@ export function MapArt({ field = false, pins }: { field?: boolean; pins?: import
         <path d="M-114 278L60 193 97 61 244 32 349 32 500 48 639 194 685 292M-10 639Q223 685 351 711M249 748L302 460 200 422 210 341 303 200 521 65 688 31M105 734L100 467 38 337 46 270 231 202 363 222 437 190 487 11" strokeWidth="8"/>
       </g>
       <path d="M-160 320L162 297 275 271 319 286 411 264 475 278 705 277M478 343L642 307 750 320M166 449L28 573 -80 552M397 577L350 797M481 188L510-30M211 124L72 63 -51 64" stroke="#a8b6c6" strokeWidth="3" strokeDasharray="8 4"/>
+      {boundary && <>
       <polygon points={rail} fill="#134bde" fillOpacity=".045" stroke="white" strokeWidth="15" strokeLinejoin="round"/>
       <polygon points={rail} stroke="#134bde" strokeWidth="8" strokeLinejoin="round"/>
       {stations.map(([x,y,label,dx,dy]) => <g key={x+"-"+y}>
         <circle cx={x} cy={y} r={label ? 8 : 4.5} stroke="#134bde" strokeWidth="3.5" fill="white"/>
         {label && <text x={x+dx} y={y+dy} textAnchor={dx<0?"end":dx?"start":"middle"} fill="#172235" stroke="white" strokeWidth="6" paintOrder="stroke" fontWeight="bold" fontSize="21">{label}</text>}
       </g>)}
+      </>}
       {pins?.map(({position:p,hunter,selected,coarse},i)=>{
         const n = Math.floor(p);
         const coord = (k:0|1)=>stations[n][k]+(stations[(n+1)%30][k]-stations[n][k])*(p-n);

@@ -1,5 +1,5 @@
 // 本番と同じ判定を仮想時計で実行する。端末時刻や実際の参加者は保存しない。
-import { advance, current, type Game } from "./game";
+import { advance, current, type Game, type GameEvent } from "./game";
 
 export const scenarios = {
   waiting: "開始前", start: "開始直後", middle: "中盤", last: "最後の逃走チーム",
@@ -9,7 +9,8 @@ export type Scenario = keyof typeof scenarios;
 export const speeds = [1, 5, 10, 60];
 export const stations = "東京 有楽町 新橋 浜松町 田町 高輪ゲートウェイ 品川 大崎 五反田 目黒 恵比寿 渋谷 原宿 代々木 新宿 新大久保 高田馬場 目白 池袋 大塚 巣鴨 駒込 田端 西日暮里 日暮里 鶯谷 上野 御徒町 秋葉原 神田".split(" ");
 export type Setup = { name: string; minutes: number; hunter: number; starts: number[]; scenario: Scenario };
-export type Snapshot = Setup & { game: Game | null; positions: number[]; speed: number; auto: boolean };
+export type Activity = { team: number; elapsed: number; kind: "photo" | "park" | "station" };
+export type Snapshot = Setup & { activity?: Activity[]; game: Game | null; positions: number[]; speed: number; auto: boolean };
 export type Saved = { id: string; revision: number; updated: number; snapshot: Snapshot };
 export const teamName = (i:number) => "TEAM " + String(i+1).padStart(2,"0");
 function sides(s: Setup) {
@@ -47,6 +48,14 @@ export function prepare({name,minutes,starts,hunter,scenario}: Setup): Snapshot 
   return s;
 }
 
+export function complete(s:Snapshot,team:number,kind:Activity["kind"]):Snapshot {
+  const g=s.game;
+  const entries=s.activity??[];
+  if (!g || g.runningSince===null || !int(team,s.starts.length) ||
+      (kind!=="photo" && hunter(s,team)) || entries.some(a=>a.team===team && a.kind===kind)) return s;
+  return {...s,activity:[...entries,{team,kind,elapsed:g.duration-g.remaining}]};
+}
+
 export class InvalidDemo extends Error {}
 function check(ok: unknown): asserts ok { if (!ok) throw new InvalidDemo(); }
 function int(value: number, limit: number) { return Number.isInteger(value) && value>=0 && value<limit; }
@@ -74,7 +83,29 @@ export function parseSnapshot(input: unknown): Snapshot {
   check(runningSince===null || runningSince===0);
   check(end===undefined || (runningSince===null && ["time","all","manual"].includes(end)));
   check((remaining===0)===(end==="time") && (caught.length===n-1)===(end==="all"));
-  return {...base,game:{caught,duration,remaining,runningSince,...(end?{end}:{})}};
+  const result: Snapshot = {...base,game:{caught,duration,remaining,runningSince,...(end?{end}:{})}};
+  const activity=(input as Snapshot).activity;
+  if (activity!==undefined) {
+    check(Array.isArray(activity) && activity.length<=3*n);
+    result.activity=activity.map(a=>{
+      check(a && int(a.team,n) && int(a.elapsed,duration-remaining+1) && ["photo","park","station"].includes(a.kind));
+      return {team:a.team,elapsed:a.elapsed,kind:a.kind};
+    });
+    check(new Set(result.activity.map(a=>a.team+":"+a.kind)).size===activity.length);
+  }
+  if (game.history!==undefined) {
+    check(Array.isArray(game.history) && game.history.length<=40);
+    result.game!.history=game.history.map((e:GameEvent)=>{
+      check(e && int(e.elapsed,duration-remaining+1) && ["start","pause","resume","capture","finish","time","all"].includes(e.kind));
+      const row:GameEvent={kind:e.kind,elapsed:e.elapsed};
+      if (e.kind==="capture") {
+        check(typeof e.target==="number" && int(e.target,n));
+        row.target=e.target;
+      }
+      return row;
+    });
+  }
+  return result;
 }
 
 // 視点比較専用の仮の駅区分。本番の座標加工や閲覧制御には使用しない。
