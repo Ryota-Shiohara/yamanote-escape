@@ -1,3 +1,4 @@
+import { visible, pairState, policy, type Feed } from "./visibility";
 import { createHash, randomBytes } from "node:crypto";
 import type { DocumentReference } from "firebase-admin/firestore";
 import { advance, Conflict, current, InvalidGame, record, view, type Command, type Game } from "./game";
@@ -9,7 +10,7 @@ type User = { uid:string; name:string; operator:boolean };
 type Team = ReturnType<typeof validateTeams>[number];
 type Correction = {reason:string; at:number; actor:string; target:number};
 type Room = {
-  gps?:boolean; activeFrom?:number; devices?:Record<string,string>;
+  share?:boolean; seed?:string; gps?:boolean; activeFrom?:number; devices?:Record<string,string>;
   title:string; revision:number; created:number; minutes:number;
   people:{id:string;name:string}[]; published:Team[];
   game?:Game; scheduled?:number; fixedUntil?:number;
@@ -17,7 +18,7 @@ type Room = {
 };
 export type RoomInput = Command & {
   id?:unknown; teams?:unknown; title?:unknown; code?:unknown; reason?:unknown;
-  gps?:unknown; consent?:unknown; round?:unknown; scheduled?:unknown; fixed?:unknown; manage?:unknown;
+  share?:unknown; gps?:unknown; consent?:unknown; round?:unknown; scheduled?:unknown; fixed?:unknown; manage?:unknown;
 };
 const key = () => randomBytes(16).toString("hex");
 function requireValid(ok: unknown): asserts ok { if (!ok) throw new InvalidGame(); }
@@ -28,7 +29,7 @@ function title(value:unknown) {
 }
 function fresh(name:string, minutes:unknown, now:number, source?:Room): Room {
   requireValid(typeof minutes==="number" && Number.isInteger(minutes) && minutes>=1 && minutes<=1440);
-  return {gps:source?.gps??false,title:name,minutes,revision:0,created:now,people:source?.people??[],published:source?.published??[],
+  return {share:source?.share??false,seed:key(),gps:source?.gps??false,title:name,minutes,revision:0,created:now,people:source?.people??[],published:source?.published??[],
     round:key(),codes:[],positions:[],corrections:[]};
 }
 function start(room:Room, now:number) {
@@ -52,7 +53,7 @@ function tick(room:Room,now:number) {
 }
 function output(r:Room,id:string,user:User,manage:boolean,now:number) {
   const joined=r.people.some(p=>p.id===user.uid);
-  const info={gps:!!r.gps,id,title:r.title,minutes:r.minutes,joined,operator:user.operator,scheduled:r.scheduled??null};
+  const info={share:!!r.share,gps:!!r.gps,id,title:r.title,minutes:r.minutes,joined,operator:user.operator,scheduled:r.scheduled??null};
   if (!joined && !manage) return {...info,closed:!!r.game || !!r.scheduled};
   const live=view(r,user.uid,now);
   const index=live.teams.findIndex(t=>t.mine);
@@ -79,6 +80,7 @@ export function roomStore(event:DocumentReference) {
     if (command==="create") {
       const room=fresh(title(input.title),input.minutes,Date.now());
       room.gps=input.gps===true;
+      room.share=room.gps && input.share===true;
       const ref=rooms.doc(key());
       await ref.create(room);
       return output(room,ref.id,user,true,Date.now());
@@ -111,7 +113,7 @@ export function roomStore(event:DocumentReference) {
           return {rows,now};
         }
         const old=registry[user.uid];
-        if (command==="issue") requireValid(input.consent===true && !room.game?.end);
+        if (command==="issue") requireValid(input.consent===true && (!room.share || input.share===true) && !room.game?.end);
         // 再発行・撤回ではハッシュと位置を同じトランザクションで消去する。
         if (old) tx.set(devices.doc(old),{active:false,consent:false,expiresAt:new Date(now)});
         delete registry[user.uid];
@@ -122,7 +124,7 @@ export function roomStore(event:DocumentReference) {
         const device=key(), password=randomBytes(32).toString("base64url");
         const start=Math.ceil(now/1000), end=start+30*86400;
         tx.create(devices.doc(device),{
-          hash:createHash("sha256").update(password).digest("hex"),active:true,consent:true,consentedAt:now,
+          hash:createHash("sha256").update(password).digest("hex"),active:true,consent:true,share:!!room.share,consentedAt:now,
           start,end,expiresAt:new Date(end*1000),roomId:id,round:room.round,owner:user.uid,
           count:0,maxGap:0,maxDelay:0,
         });
@@ -130,7 +132,36 @@ export function roomStore(event:DocumentReference) {
         tx.update(ref,{devices:registry});
         return {device,password};
       }
-      if (command==="read") return output(room,id,user,manage===true,now);
+      if (command==="read") {
+        const result=output(room,id,user,manage===true,now);
+        if (!room.gps || !room.share || !room.seed || !room.game || room.game.runningSince===null ||
+            (!manage && !room.published.some(t=>t.members.includes(user.uid)))) return result;
+        const sides=room.published.map((t,i)=>({...t,hunter:t.hunter || room.game!.caught.includes(i)}));
+        const feeds=new Map<string,Feed>();
+        const ids=Object.values(room.devices??{});
+        if (!ids.length) return result;
+        const docs=await tx.getAll(...ids.map(d=>devices.doc(d)));
+        for (const row of docs) {
+          const data=row.data();
+          if (data?.share===true && data.consent===true && data.active===true && data.end*1000>now &&
+              data.roomId===id && data.round===room.round && room.devices?.[data.owner]===row.id) {
+            feeds.set(data.owner,{separatedSince:data.separatedSince,slots:data.slots,latest:data.latest});
+          }
+        }
+        if (!manage && !feeds.has(user.uid)) return result;
+        const seed=room.seed;
+        const markers=visible(sides,feeds,user.uid,manage===true,Math.floor(now/1000),Math.ceil(room.activeFrom!/1000),
+          (team,epoch)=>{
+            const pick=createHash("sha256").update(seed+":"+team+":"+epoch).digest().readUInt32BE();
+            return policy.runnerSteps[pick%policy.runnerSteps.length];
+          });
+        const separated=sides.filter(side=>{
+          if (!manage && !side.members.includes(user.uid)) return false;
+          const state=pairState(side,feeds,Math.floor(now/1000),Math.ceil(room.activeFrom!/1000));
+          return state==="warning" || state==="extended";
+        }).map(side=>side.name);
+        return {...result,markers,separated};
+      }
       if (command==="join") {
         if (room.people.some(p=>p.id===user.uid)) return output(room,id,user,manage===true,now);
         requireValid(!locked && room.people.length<14);

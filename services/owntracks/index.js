@@ -14,12 +14,23 @@ export async function ingest(db, auth, body, arrival, clock = nowSeconds, game =
         !Number.isSafeInteger(trial.start) || !Number.isSafeInteger(trial.end) ||
         arrival < trial.start || now >= trial.end || arrival >= trial.end) return 403;
 
+    let sharing=false,partnerId;
     if (game) {
       if (!/^[a-f0-9]{32}$/.test(trial.roomId)) return 403;
       const room=(await tx.get(event.collection("testGames").doc(trial.roomId))).data();
       if (!room?.gps || !trial.round || room.round!==trial.round || room.devices?.[trial.owner]!==auth.id ||
           !room.published?.some(team=>team.members.includes(trial.owner))) return 403;
+      sharing=room.share===true;
+      if (sharing && trial.share!==true) return 403;
       const g=room.game;
+      if (sharing) {
+        const index=room.published.findIndex(t=>t.members.includes(trial.owner));
+        const team=room.published[index];
+        if (!team.hunter && !g?.caught?.includes(index)) {
+          const other=team.members.find(uid=>uid!==trial.owner);
+          if (other) partnerId=room.devices[other];
+        }
+      }
       const from=g ? room.activeFrom : room.scheduled;
       const until=g ? g.runningSince+g.remaining : from+room.minutes*60000;
       if (g && (g.end || g.runningSince===null) || !Number.isSafeInteger(from) || !Number.isSafeInteger(until) ||
@@ -33,7 +44,28 @@ export async function ingest(db, auth, body, arrival, clock = nowSeconds, game =
     if (outcome.result !== "accepted") return 200;
     const fix = outcome.fix;
     const received = Math.max(arrival, trial.lastReceived ?? arrival);
+    // 端末の測位間隔と公開間隔を分離。各間隔につき最新の公開候補だけを残す。
+    const slots={};
+    let separatedSince=null;
+    if (partnerId) {
+      const partner=(await tx.get(event.collection(collection).doc(partnerId))).data();
+      const p=partner?.latest;
+      // 東京付近での距離の目安。精度円が重なる場合や古い測位で補正しない。
+      if (partner?.active && partner.consent && partner.share && partner.round===trial.round && partner.end>now &&
+          p && p.measuredAt>=trial.start && now-Math.min(p.measuredAt,fix.measuredAt)<=180 &&
+          Math.hypot((fix.longitude-p.longitude)*90400,(fix.latitude-p.latitude)*111000)>250+fix.accuracy+p.accuracy) {
+        separatedSince=trial.partnerId===partnerId && trial.separatedSince>=trial.start &&
+          now-previous?.measuredAt<=180 ? trial.separatedSince : now;
+      }
+    }
+    if (sharing) {
+      for (const interval of [10,15,30,45,60,120]) {
+        const prev=trial.slots?.[interval];
+        slots[interval]=!prev || prev.measuredAt<trial.start || arrival-prev.receivedAt>=interval ? fix : prev;
+      }
+    }
     tx.update(ref, {
+      ...(sharing?{slots,separatedSince,partnerId:partnerId??null}:{}),
       latest: fix,
       count: trial.count + 1,
       firstBattery: trial.firstBattery ?? fix.battery ?? null,

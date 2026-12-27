@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { roster } from "./session";
 
 type Row={name:string;own:boolean;enabled:boolean;measuredAt:number|null;receivedAt:number|null;accuracy:number|null;battery:number|null};
-type Props={id:string;round:string;joined:boolean;admin?:unknown;phase:string};
+type Props={share?:boolean;id:string;round:string;joined:boolean;admin?:unknown;phase:string};
 type FileData={device:string;password:string};
 
 function download({device,password}:FileData) {
@@ -23,7 +23,7 @@ function download({device,password}:FileData) {
 function time(seconds:number) {
   return new Date(seconds*1000).toLocaleTimeString("ja-JP",{timeZone:"Asia/Tokyo"});
 }
-export function Devices({room}:{room:Props}) {
+export function Devices({room,clear}:{room:Props;clear:()=>void}) {
   const [rows,show]=useState<Row[]>([]);
   const [now,tick]=useState(0);
   const [busy,lock]=useState(false);
@@ -41,7 +41,8 @@ export function Devices({room}:{room:Props}) {
       const task={action:"room" as const,id:room.id,round:room.round,manage:!!room.admin};
       if (command!=="health") {
         save(undefined);
-        const result=await roster({...task,command,consent:agree},c.signal);
+        const result=await roster({...task,command,consent:agree,share:room.share},c.signal);
+        clear();
         if (command==="issue" && dialog.current?.open) save(result);
         check(false);
         notify(command==="issue"?"発行しました。閉じる前に保存してください。":"同意を撤回し、端末の認証情報と最新位置を削除しました。");
@@ -71,9 +72,9 @@ export function Devices({room}:{room:Props}) {
         {enabled && <button disabled={busy} onClick={()=>{if(confirm("位置送信の同意を撤回し、最新位置を削除しますか？"))void request("withdraw");}}>撤回・最新位置を削除</button>}
         {room.phase!=="ended" && <>
           <h3>このテストの端末設定</h3>
-          <p>進行中の最新位置・精度・電池・測位時刻・受信時刻を保存します。運営は接続状態を確認できます。位置の地図共有はありません。発行から30日で失効し、順次削除します。撤回時は即時削除します。</p>
+          <p>進行中の最新位置・精度・電池・測位時刻・受信時刻を保存します。運営は接続状態を確認できます。{room.share?"運営と自チーム、鬼同士には詳細位置を、それ以外には概略範囲を地図で共有します。更新間隔ごとに直近の測位点を保存します。ペアが離れ続けると位置の公開精度が上がります。":"位置の地図共有はありません。"}発行から30日で失効し、順次削除します。撤回時は即時削除します。</p>
           <p>設定は手動送信用です。自分の端末だけに取り込み、設定ファイルは共有せず削除してください。終了・撤回後はOwnTracksもQuietに戻してください。</p>
-          <label><input type="checkbox" checked={agree} onChange={e=>check(e.target.checked)}/> 位置情報の取扱いに同意する</label>
+          <label><input type="checkbox" checked={agree} onChange={e=>check(e.target.checked)}/> {room.share?"位置情報の保存・地図共有に同意する":"位置情報の取扱いに同意する"}</label>
           <button disabled={busy || !agree || !!file} className="primary" onClick={()=>{
             if(!enabled || confirm("現在の端末設定と最新位置を消去して再発行しますか？"))void request("issue");
           }}>{enabled?"本人用設定を再発行":"本人用設定を発行"}</button>

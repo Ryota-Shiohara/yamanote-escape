@@ -29,3 +29,11 @@
 .device-sheet label {display:flex;align-items:center;justify-content:flex-start;padding:10px 0;gap:8px}
 .device-sheet input[type=checkbox] {width:22px;height:22px;accent-color:var(--blue)}
 .live .test-actions .gps-btn {padding-inline:4px}
+.live.test-monitor {height:auto;min-height:0;padding:0}
+.test-monitor .field {height:420px;flex:none}
+.location-list {margin:16px 0}
+.location-list p {display:flex;flex-wrap:wrap;gap:8px;align-items:center;border-bottom:1px solid #d2dbe7;padding:10px 0;font-size:14px}
+.location-list small {margin-left:auto}
+.field .gps-marker {display:grid;place-items:center;min-width:28px;height:28px;border:2px solid white;background:#134bde;color:white;font:bold 13px Arial;border-radius:50%;padding:3px;box-shadow:0 1px 3px #0007}
+.field .gps-marker.hunter {border-radius:4px;background:#111419}
+.field .gps-marker.wide {border-style:dashed}

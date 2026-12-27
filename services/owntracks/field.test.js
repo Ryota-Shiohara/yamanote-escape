@@ -196,3 +196,26 @@ test("ゲーム専用の同意・開催期間・停止中の再送・撤回・�
   await session.set({active:false,consent:false});
   assert.equal(await send(),401);
 });
+
+test("端末ごとに公開間隔を分け、共有に同意していない資格を拒否",async()=>{
+  const event=db.doc("events/ye-001");
+  const roomId="b".repeat(32);
+  const now=nowSeconds();
+  const device=await issue(db,10,true,now-60);
+  const data=(await ref(device).get()).data();
+  await ref(device).delete();
+  const session=event.collection(collection).doc(device.id);
+  await session.create({...data,round:"two",roomId,owner:"user"});
+  await event.collection("testGames").doc(roomId).create({
+    share:true,gps:true,round:"two",published:[{members:["user"]}],devices:{user:device.id},
+    minutes:10,scheduled:(now-30)*1000,
+  });
+  const send=t=>ingest(db,credentials(basic(device)),point(t),t,()=>t,true);
+  assert.equal(await send(now),403);
+  await session.update({share:true});
+  for(const offset of [0,6,11,19]) assert.equal(await send(now+offset),200);
+  const slots=(await session.get()).get("slots");
+  assert.equal(slots[10].measuredAt,now+11);
+  assert.equal(slots[15].measuredAt,now+19);
+  assert.equal(slots[60].measuredAt,now);
+});

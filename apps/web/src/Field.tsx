@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import type {Marker as LocationPin} from "../../../functions/src/visibility";
 import { MapArt } from "./Map";
 import "maplibre-gl/dist/maplibre-gl.css";
 
@@ -6,8 +7,8 @@ import { loop, layers, tracks, bus, stops, missions, type Place, type Layer } fr
 const lines = {tracks, bus:bus.map(p=>p.point)};
 const bounds: [[number,number],[number,number]] = [[139.699,35.619],[139.779,35.739]];
 export type Pin = { position: number; hunter: boolean; selected: boolean; coarse?: boolean };
-export type FieldProps = {pins?: Pin[]; move?: (station: number)=>void};
-export function Field({pins,move,focus,visible}: FieldProps & {focus?: Place; visible:boolean}) {
+export type FieldProps = {locations?:LocationPin[];pins?: Pin[]; move?: (station: number)=>void};
+export function Field({locations,pins,move,focus,visible}: FieldProps & {focus?: Place; visible:boolean}) {
   const instance = useRef<import("maplibre-gl").Map | null>(null);
   const sheet = useRef<HTMLDialogElement>(null);
   const [show,set] = useState({teams:true,tracks:false,stations:false,bus:false,stops:false,missions:false,boundary:true});
@@ -79,6 +80,10 @@ export function Field({pins,move,focus,visible}: FieldProps & {focus?: Place; vi
           map.addLayer({id:key,type:"line",source:key,layout:{visibility:"none"},
             paint:{"line-width":4,"line-color":key==="bus"?"#9e4700":"#00775a","line-dasharray":[2,1]}});
         }
+        map.addSource("areas",{type:"geojson",data:{type:"FeatureCollection",features:[]}});
+        map.addLayer({id:"areas",source:"areas",type:"fill",paint:{
+          "fill-color":["case",["get","hunter"],"#111419","#134bde"],"fill-opacity":0.15,
+        }});
         loaded(true);
       });
     }
@@ -121,10 +126,35 @@ export function Field({pins,move,focus,visible}: FieldProps & {focus?: Place; vi
       el.setAttribute("aria-label","チーム"+(i+1)+(hunter?" 鬼":" 逃走者")+(coarse?" 概略":""));
     });
   },[pins,ready]);
+  useEffect(()=>{
+    const map=instance.current;
+    if(!map || !ready) return;
+    const items=show.teams && !offline && visible ? locations??[] : [];
+    const drawn:import("maplibre-gl").Marker[]=[];
+    let active=true;
+    const source=map.getSource("areas") as import("maplibre-gl").GeoJSONSource|undefined;
+    const rects=items.filter(m=>m.radius>0).map(({point:[x,y],radius,hunter})=>{
+      const w=radius/Math.SQRT2/90400,h=radius/Math.SQRT2/111000;
+      return {type:"Feature" as const,properties:{hunter},geometry:{type:"Polygon" as const,
+        coordinates:[[[x-w,y-h],[x+w,y-h],[x+w,y+h],[x-w,y+h],[x-w,y-h]]]}};
+    });
+    source?.setData({type:"FeatureCollection",features:rects});
+    if(items.length) void import("maplibre-gl").then(({Marker})=>{
+      if(!active) return;
+      for(const item of items) {
+        const element=document.createElement("div");
+        element.className="gps-marker"+(item.hunter?" hunter":"")+(item.radius?" wide":"");
+        element.textContent=item.label+(item.member===undefined?"":"-"+(item.member+1));
+        element.title=item.area;
+        drawn.push(new Marker({element}).setLngLat(item.point).addTo(map));
+      }
+    });
+    return ()=>{active=false;drawn.forEach(m=>m.remove());};
+  },[locations,show.teams,visible,ready,offline]);
   return <div className="field" hidden={!visible}>
     <div ref={host} style={{position:"absolute",inset:0,visibility:offline?"hidden":"visible"}}/>
     {(offline || !ready) && <MapArt field boundary={show.boundary} pins={show.teams?pins:undefined}/>}
-    <div className="key">{offline?"模式図":ready?"山手線（駅間は概略）":"地図を読込中"}　·　{pins?(pins.some(p=>p.coarse)?"点線は概略（仮）":"架空位置"):"位置共有なし"}</div>
+    <div className="key">{offline?"模式図":ready?"山手線（駅間は概略）":"地図を読込中"}　·　{locations?(offline?"位置表示不可":locations.length?"実GPS・点線は概略":"共有位置なし"):pins?(pins.some(p=>p.coarse)?"点線は概略（仮）":"架空位置"):"位置共有なし"}</div>
     <button className="layer-btn" aria-haspopup="dialog" onClick={()=>sheet.current?.showModal()}>
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>レイヤー
     </button>
@@ -133,8 +163,8 @@ export function Field({pins,move,focus,visible}: FieldProps & {focus?: Place; vi
       <div><strong>地図レイヤー</strong><button onClick={()=>sheet.current?.close()}>閉じる</button></div>
       <p>線は一部区間の概略です。利用できる経路は未確認です。背景地図の表記は残ります。</p>
       {(Object.keys(layers) as Layer[]).map(key=>{
-        const reason=(!count && (key==="teams" || key==="missions"))?"デモのみ":
-          offline && key!=="teams" && key!=="boundary"?"模式図では無効":"";
+        const reason=(!count && (key==="teams" && !locations || key==="missions"))?"デモのみ":
+          offline && (key!=="teams" || !!locations) && key!=="boundary"?"模式図では無効":"";
         return <label key={key}><span>{layers[key]}</span><small>{reason}</small>
           <input type="checkbox" disabled={!!reason} checked={!reason && show[key]}
             onChange={()=>set({...show,[key]:!show[key]})}/></label>;

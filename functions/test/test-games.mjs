@@ -104,6 +104,36 @@ try {
   await device(op,"reset",{manage:true,revision:playing.revision});
   await assert.rejects(device(a,"issue",{consent:true}),Forbidden);
   assert.equal((await devices.doc(final.device).get()).get("active"),false);
+  const shared=await run(op,{...make,gps:true,share:true});
+  const send=(who,command,extra={})=>run(who,{command,id:shared.id,round:shared.round,...extra});
+  await send(op,"join");await send(a,"join");
+  await assert.rejects(send(a,"issue",{consent:true}),InvalidGame);
+  const terminals=await Promise.all([op,a].map(u=>send(u,"issue",{consent:true,share:true})));
+  await send(op,"start",setup);
+  const startAt=Date.now()-30000;
+  await event.collection("testGames").doc(shared.id).update({activeFrom:startAt});
+  const t=Math.floor(Date.now()/1000);
+  await Promise.all(terminals.map(({device},i)=>{
+    const fix={latitude:35.685123+i*0.01,longitude:139.711234,accuracy:20,measuredAt:t,receivedAt:t};
+    return devices.doc(device).update({latest:fix,slots:{10:fix,15:fix,60:fix}});
+  }));
+  const hunter=await send(op,"read");
+  assert.equal(hunter.markers.length,2);
+  assert.equal(hunter.markers[0].radius,0);
+  assert(hunter.markers[1].radius>0);
+  const runnerView=await send(a,"read");
+  assert(runnerView.markers[0].radius>4000);
+  assert.equal(runnerView.markers[1].radius,0);
+  assert.equal((await send(c,"read")).markers,undefined);
+  const operator=await send(op,"read",{manage:true});
+  assert(operator.markers.every(m=>m.radius===0));
+  assert(!JSON.stringify(runnerView).includes("35.685123"));
+  await send(a,"withdraw");
+  assert.equal((await send(op,"read")).markers.length,1);
+  assert.equal((await send(a,"read")).markers,undefined);
+  await send(op,"pause",{manage:true,revision:hunter.revision});
+  assert.equal((await send(op,"read")).markers,undefined);
+  console.log("共有同意・陣営別の加工・停止中の非公開 OK");
   console.log("同意・再発行・接続情報・撤回・リセット OK");
   console.log("複数人テスト・予約・停止・同時捕獲・訂正・複製・本番分離 OK");
 } finally {await db.terminate();}
