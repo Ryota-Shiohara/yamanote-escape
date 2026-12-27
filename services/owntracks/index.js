@@ -21,7 +21,7 @@ export async function ingest(db, auth, body, arrival, clock = nowSeconds, game =
       if (!room?.gps || !trial.round || room.round!==trial.round || room.devices?.[trial.owner]!==auth.id ||
           !room.published?.some(team=>team.members.includes(trial.owner))) return 403;
       sharing=room.share===true;
-      if (sharing && trial.share!==true) return 403;
+      if (sharing && (trial.share!==true || (trial.fine??500)!==(room.fine??500))) return 403;
       const g=room.game;
       if (sharing) {
         const index=room.published.findIndex(t=>t.members.includes(trial.owner));

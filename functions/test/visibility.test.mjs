@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {visible,interval,metres,policy} from "../lib/visibility.js";
+import {runnerGrid,visible,interval,metres,policy} from "../lib/visibility.js";
 const sides=[
   {hunter:true,members:["h1","h2"]},
   {hunter:false,members:["r1","r2"]},
@@ -11,7 +11,7 @@ function feeds() {
   return new Map(sides.flatMap(s=>s.members).map((uid,i)=>[uid,{slots:Object.fromEntries(
     [10,15,30,45,60,120].map(seconds=>[seconds,point(i)]))}]));
 }
-const show=(user,source=feeds(),admin=false)=>visible(sides,source,user,admin,1000,100,()=>1000);
+const show=(user,source=feeds(),admin=false)=>visible(sides,source,user,admin,1000,100,(_team,_epoch,extended)=>runnerGrid(500,true,1,extended));
 test("所属外へは何も返さず鬼同士のみ個人別詳細、逃走側は広域",()=>{
   assert.deepEqual(show("guest"),[]);
   const hunters=show("h1");
@@ -52,4 +52,13 @@ test("ペアの精度・鮮度・両端末の継続確認後だけ補正",()=>{
   assert.equal(show("h1",data).find(m=>m.team===1).radius,708);
   a.latest=point(1,990,5000);
   assert.equal(show("h1",data).find(m=>m.team===1).radius,708);
+});
+
+test("50m・200mは選んだ場合の鬼向け抽選だけに追加し、離脱による補正で粗くしない",()=>{
+  const sizes=(fine,hunter)=>[0,1,2,3,4].map(i=>runnerGrid(fine,hunter,i,false));
+  assert.deepEqual(sizes(50,true),[2000,1000,500,200,50]);
+  assert.deepEqual(sizes(200,true),[2000,1000,500,200,2000]);
+  assert.deepEqual(sizes(50,false),sizes(500,true));
+  assert.equal(runnerGrid(50,true,4,true),50);
+  assert.equal(runnerGrid(500,true,0,true),200);
 });

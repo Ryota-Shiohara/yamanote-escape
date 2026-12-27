@@ -113,11 +113,15 @@ try {
   await device(op,"reset",{manage:true,revision:playing.revision});
   await assert.rejects(device(a,"issue",{consent:true}),Forbidden);
   assert.equal((await devices.doc(final.device).get()).get("active"),false);
-  const shared=await run(op,{...make,gps:true,share:true});
+  await assert.rejects(run(op,{...make,gps:true,share:true,fine:10}),InvalidGame);
+  const shared=await run(op,{...make,gps:true,share:true,fine:50});
+  assert.equal(shared.fine,50);
   const send=(who,command,extra={})=>run(who,{command,id:shared.id,round:shared.round,...extra});
   await send(op,"join");await send(a,"join");
   await assert.rejects(send(a,"issue",{consent:true}),InvalidGame);
-  const terminals=await Promise.all([op,a].map(u=>send(u,"issue",{consent:true,share:true})));
+  await assert.rejects(send(a,"issue",{consent:true,share:true}),InvalidGame);
+  await assert.rejects(send(a,"issue",{consent:true,share:true,fine:200}),InvalidGame);
+  const terminals=await Promise.all([op,a].map(u=>send(u,"issue",{consent:true,share:true,fine:50})));
   await send(op,"start",setup);
   const startAt=Date.now()-30000;
   await event.collection("testGames").doc(shared.id).update({activeFrom:startAt});

@@ -16,7 +16,7 @@ export type RoomTask=RoomInput & {action:"room"};
 type Team={name:string;members:string[];hunter:boolean;id:string};
 type Summary={title:string;id:string;created:number};
 type Room={
-  share?:boolean;separated?:string[];markers?:Marker[];now:number;gps:boolean;id:string;title:string;minutes:number;joined:boolean;closed?:boolean;scheduled:number|null;
+  fine?:number;share?:boolean;separated?:string[];markers?:Marker[];now:number;gps:boolean;id:string;title:string;minutes:number;joined:boolean;closed?:boolean;scheduled:number|null;
   operator:boolean;revision:number;round:string;phase:"waiting"|"running"|"paused"|"ended";
   teams:{name:string;hunter:boolean;mine:boolean}[];pins:(Pin & {area:string})[];code:string|null;
   admin?:{syncRooms:boolean;voice:boolean;delivery:Notices|null;teams:Team[];people:{id:string;name:string}[];caught:number[];corrections:{target:number;reason:string;at:number}[]};
@@ -48,6 +48,7 @@ export default function Rooms({invite,back}:{invite?:string;back:()=>void}) {
   const [failed,fail]=useState(false);
   const [title,name]=useState("リハーサル");
   const [locationMode,mode]=useState("mock");
+  const [fine,setFine]=useState(500);
   const gps=locationMode!=="mock";
   const share=locationMode==="share";
   const [minutes,duration]=useState("30");
@@ -199,11 +200,19 @@ export default function Rooms({invite,back}:{invite?:string;back:()=>void}) {
       {alert}
       <fieldset disabled={busy}>
       {!room && !invite && <>
-        <form onSubmit={e=>{e.preventDefault();void run({command:"create",title,gps,share,minutes:Number(minutes)});}}>
+        <form onSubmit={e=>{e.preventDefault();void run({command:"create",title,gps,share,...(share?{fine}:{}),minutes:Number(minutes)});}}>
           <label>ゲーム名<input required maxLength={48} value={title} onChange={e=>name(e.target.value)}/></label>
           <label>制限時間（分）<input required type="number" min={1} max={1440} value={minutes} onChange={e=>duration(e.target.value)}/></label>
           <label>位置モード<select value={locationMode} onChange={e=>mode(e.target.value)}>
             <option value="mock">架空位置</option><option value="gps">実GPS接続確認</option><option value="share">実GPS共有（試験）</option></select></label>
+          {share && <label>鬼から見た逃走者の公開範囲（10分ごとに抽選）
+            <select value={fine} onChange={e=>setFine(Number(e.target.value))}>
+              <option value={500}>標準 ・ 2km、1km、500m</option>
+              <option value={200}>標準 ＋ 200m</option>
+              <option value={50}>標準 ＋ 200m、50m</option>
+            </select>
+          </label>}
+          {share && <p>一辺の長さです。逃走ペアが離れ続けた場合は、標準でも200m以下になります。</p>}
           {gps && <p>全員の個別同意・設定発行が必要です。受信関数の準備後のみ利用してください。</p>}
           <button>テストゲームを作成</button>
         </form>

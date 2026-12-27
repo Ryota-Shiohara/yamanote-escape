@@ -23,6 +23,13 @@ export function best(a:Sample,b:Sample) {
 export function interval(hunters:number) {
   return policy.hunterSteps[Math.max(0,Math.min(3,Math.ceil(hunters/2)-1))];
 }
+// 通常の抽選に追加する細かい区画は鬼への表示限定。逃走者同士は従来の抽選を維持。
+export function runnerGrid(fine:number,viewerHunter:boolean,pick:number,extended:boolean) {
+  const sizes=viewerHunter && fine===50?[...policy.runnerSteps,200,50]:
+    viewerHunter && fine===200?[...policy.runnerSteps,200]:policy.runnerSteps;
+  const size=sizes[pick%sizes.length];
+  return extended?Math.min(size,200):size;
+}
 function mesh(s:Sample,size:number) {
   const snap=(val:number,base:number,scale:number)=>base+(Math.floor((val-base)*scale/size)+0.5)*size/scale;
   return {
@@ -40,7 +47,7 @@ export function pairState(side:Side,feeds:Map<string,Feed>,now:number,from:numbe
   return since>=from && now-since>=policy.grace?"extended":"warning";
 }
 export function visible(sides:Side[],feeds:Map<string,Feed>,viewer:string,manage:boolean,
-  now:number,from:number,choose:(team:number,epoch:number)=>number) {
+  now:number,from:number,choose:(team:number,epoch:number,extended:boolean)=>number) {
   const index=sides.findIndex(t=>t.members.includes(viewer));
   const result:Marker[]=[];
   if (!manage && index<0) return result;
@@ -57,7 +64,7 @@ export function visible(sides:Side[],feeds:Map<string,Feed>,viewer:string,manage
     if (!side.hunter && !manage) candidates.sort((a,b)=>best(a.s,b.s)).splice(1);
     for (const {s,member} of candidates) {
       const shown=precise?{point:[s.longitude,s.latitude] as [number,number],area:"詳細",radius:0}:
-        mesh(s,side.hunter?6000:extended?200:choose(team,Math.floor(s.receivedAt/policy.rotation)));
+        mesh(s,side.hunter?6000:choose(team,Math.floor(s.receivedAt/policy.rotation),extended));
       result.push({...shown,label:side.name?.replace(/^TEAM /,"")??String(team+1),team,...(side.hunter || manage?{member}:{}),hunter:side.hunter,measuredAt:s.measuredAt});
     }
   });
