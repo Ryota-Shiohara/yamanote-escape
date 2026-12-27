@@ -31,6 +31,24 @@ npm ci --ignore-scripts && node trial.js 15
 - 画面ロックとバックグラウンド復帰、機内モード解除を順に試す。maxGapSeconds は最新位置を更新した受信間の最大秒数、maxDelaySeconds は最大到着遅延。測位時刻と受信時刻は Unix 秒。電池や精度の未送信は異常扱いしない。集計値以外を共有しない。
 - 同意撤回・検証終了時は端末側の測位と送信を止め、Cloud Shell で `stop` と入力する。端末設定から資格も消す。資格・位置の削除と allUsers の解除が両方表示されることを確認する。端末が停止してもサーバー側の終了操作は必要。
 
+### iPhone で設定の手入力を省く場合
+
+上記の手入力版とどちらか一方だけを使う。参加者への配布機能は未実装。検証用の端末で既存の接続先や端末 ID を上書きしてよい場合だけ進める。インポート前に未送信キューが空で、Secret encryption key が未設定であることを確認する。アプリを Quiet にする。
+
+1. OwnTracks の Settings 下部で Remote Control 横の詳細ボタンを開く。Allow external configuration だけを一時的にオンにする。設定変更の確認画面も共有しない。
+2. 本人の同意後、Cloud Shell で次を実行する。対象と期間を確認し、承認時だけ `open-trial` と入力する。検証中はターミナルを閉じない。
+
+   ```sh
+   cd ~/yamanote-escape/services/owntracks
+   npm ci --ignore-scripts && node trial.js 15 --ios
+   ```
+
+3. 緊急削除用の端末 ID を手元に控える。Cloud Shell の「ファイルをダウンロード」で表示された絶対パスの .otrc を取得し、自分の iPhone で開く。例として本人の Mac から本人の iPhone へ AirDrop できる。平文の一時パスワードが含まれるので、公開リンク、共有ストレージ、チャット、メールには載せない。安全に移せない場合は `stop` で中止する。
+4. 「ファイル」で .otrc を OwnTracks で開き、変更内容を確認して承認する。Allow external configuration をオフに戻し、ダウンロードしたコピーを「最近削除した項目」も含めて削除する。HTTP と Manual を確認して地図右上から手動送信する。Cloud Shell で Enter を押し、設定の手入力なしで count が増えれば成功。
+5. 端末は Quiet に戻し、Cloud Shell に `stop` を入力する。資格・位置の削除と公開停止の両方を確認する。Cloud Shell の生成ファイルは終了処理で削除する。強制終了時は下記の復旧に加え、表示された .otrc が残っていれば削除する。取り込んだ設定自体は端末に残るため、テスト用の接続情報を消す。
+
+[公式 iOS 実装](https://github.com/owntracks/ios/tree/5413984e8fe7960ea55c9a9634ed2db39a6e1b32/OwnTracks/OwnTracks) の Settings.h、Settings.m、LocationManager.h、OwnTracksAppDelegate.m、OwnTracking.m を参照。HTTP は mode 3、手動送信は monitoring 0。extendedData を無効にして Wi-Fi 名・BSSID の付加を抑え、リモート操作も無効にする。実機でのインポートと送信の成否はアプリのバージョンごとに確認する。
+
 ## 3. 保管と中断時の復旧
 
 運営管理者だけが扱う `owntracksTrials/{ランダムID}` 1件に資格のハッシュ、開始・終了、同意、最新の座標・精度・測位時刻・受信時刻・電池残量、受信統計を置く。軌跡は保持しない。位置を含む応答は返さない。Cloud Run のアクセスログには時刻や IP などが残り得る。検証終了後の受信はサーバーで拒否し、通常は終了時に1件ごと削除する。削除漏れは [Firestore TTL](https://firebase.google.com/docs/firestore/ttl) で期限後に非同期削除する。通常24時間以内が目安で即時削除は保証されない。

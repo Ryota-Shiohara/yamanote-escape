@@ -118,3 +118,49 @@ test("検証を拒否、停止、異常終了した場合の資格削除と非�
     if (mode !== "cancel") assert.equal((await inspect(db, id)).exists, false);
   }
 });
+
+test("iOS の一時設定を読み込んで認証し、停止・例外でファイルと資格を破棄する", async t => {
+  const { EventEmitter } = await import("node:events");
+  const { mkdtempSync, readFileSync, statSync, readdirSync, rmdirSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { windowSession } = await import("./trial.js");
+  const directory = mkdtempSync(tmpdir() + "/otrc-");
+  t.after(() => rmdirSync(directory));
+  for (const fail of [false, true]) {
+    const terminal = new EventEmitter();
+    terminal.question = async () => "open-trial";
+    terminal.close = () => terminal.emit("close");
+    let file, id, open = false;
+    const output = [];
+    terminal[Symbol.asyncIterator] = async function* () {
+      assert.equal(statSync(file).mode & 0o777, 0o600);
+      const c = JSON.parse(readFileSync(file, "utf8"));
+      assert.equal(c._type, "configuration");
+      assert.equal(c.url, "https://example.invalid/");
+      assert.equal(c.mode, 3);
+      assert.equal(c.monitoring, 0);
+      assert.equal(c.extendedData, false);
+      assert.ok(c.auth && c.usePassword && !output.includes(c.password));
+      id = c.username;
+      const now = nowSeconds();
+      const auth = credentials(basic({ id, password: c.password }));
+      assert.equal(await ingest(db, auth, point(now), now), 200);
+      assert.equal((await inspect(db, id)).count, 1);
+      if (fail) throw new Error("fixture");
+      yield "stop";
+    };
+    const run = windowSession({
+      db: connect(), terminal, url: "https://example.invalid", minutes: 1, ios: true, directory,
+      access: value => { open = value; }, isPublic: () => open,
+      write: (...args) => {
+        output.push(...args);
+        if (args[0].startsWith("iPhone")) file = args[1];
+      },
+    });
+    if (fail) await assert.rejects(run, /fixture/);
+    else await run;
+    assert.deepEqual(readdirSync(directory), []);
+    assert.equal(open, false);
+    assert.equal((await inspect(db, id)).exists, false);
+  }
+});
