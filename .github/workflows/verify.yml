@@ -42,6 +42,7 @@ jobs:
           npm ci --ignore-scripts --omit=dev
           node -e 'require("node:assert/strict").deepEqual(Object.keys(require(".")), ["eventRoster"])'
       - run: pnpm test:rules
+      - run: pnpm test:rooms
       - run: npm --prefix services/owntracks ci --ignore-scripts
       - run: pnpm test:field
       - name: 配布用ディレクトリから受信関数を読み込めることを確認

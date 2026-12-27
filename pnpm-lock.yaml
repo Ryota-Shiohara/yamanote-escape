@@ -11,6 +11,9 @@ importers:
       firebase-tools:
         specifier: ^15.0.0
         version: 15.40.0(@types/node@24.19.5)(bare-buffer@3.7.4)(supports-color@7.2.0)
+      playwright-core:
+        specifier: 1.57.0
+        version: 1.57.0
 
   apps/web:
     dependencies:
@@ -2844,6 +2847,11 @@ packages:
   pkce-challenge@5.0.2:
     resolution: {integrity: sha512-vCc54+qyIfKC5e2UN28AZKElwqjLINgiIV3RKI8pDu93TjaAJoB3QrgMzEBouy8yOKsXVXdAinO1QArJf9x5WA==}
     engines: {node: '>=16.20.0'}
+
+  playwright-core@1.57.0:
+    resolution: {integrity: sha512-agTcKlMw/mjBWOnD6kFZttAAGHgi/Nw0CZ2o6JqWSbMlI219lAFLZZCyqByTsvVAJq5XA5H8cA6PrvBRpBWEuQ==}
+    engines: {node: '>=18'}
+    hasBin: true
 
   portfinder@1.0.38:
     resolution: {integrity: sha512-rEwq/ZHlJIKw++XtLAO8PPuOQA/zaPJOZJ37BVuN97nLpMJeuDVLVGRwbFoBgLudgdTMP2hdRJP++H+8QOA3vg==}
@@ -6616,6 +6624,8 @@ snapshots:
   picomatch@4.0.7: {}
 
   pkce-challenge@5.0.2: {}
+
+  playwright-core@1.57.0: {}
 
   portfinder@1.0.38(supports-color@7.2.0):
     dependencies:

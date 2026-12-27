@@ -6,11 +6,13 @@
     "build": "pnpm -r build",
     "test": "pnpm -r test",
     "lab": "pnpm build && firebase emulators:start --only functions --project demo-yamanote-escape",
+    "test:rooms": "firebase emulators:exec --only firestore --project demo-yamanote-escape 'node functions/test/rooms-browser.mjs'",
     "test:rules": "pnpm --dir functions build && firebase emulators:exec --only firestore --project demo-yamanote-escape 'node infra/rules.test.mjs && node functions/test/roster-emulator.mjs && node functions/test/test-games.mjs'",
     "smoke": "pnpm build && firebase emulators:exec --only functions --project demo-yamanote-escape 'node functions/test/smoke.mjs'",
     "test:field": "cp functions/src/receive.ts services/owntracks/receive.ts && firebase emulators:exec --only firestore --project demo-yamanote-escape 'npm --prefix services/owntracks test'"
   },
   "devDependencies": {
-    "firebase-tools": "^15.0.0"
+    "firebase-tools": "^15.0.0",
+    "playwright-core": "1.57.0"
   }
 }
