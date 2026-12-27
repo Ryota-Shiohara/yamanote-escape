@@ -5,15 +5,16 @@ import { defineSecret } from "firebase-functions/params";
 import { onRequest } from "firebase-functions/v2/https";
 import { firstEvent, origin } from "./discord";
 
-type Person = { name: string; username: string };
+import { Conflict, Invalid, teamStore, type Person } from "./teams";
 type Store = {
   registered: (uid: string) => Promise<boolean>;
   register: (uid: string, person: Person) => Promise<void>;
-  list: () => Promise<Person[]>;
+  teams: ReturnType<typeof teamStore>;
 };
 
 export function firestoreRoster(db: Firestore): Store {
-  const participants = db.collection("events").doc(firstEvent.id).collection("participants");
+  const event = db.collection("events").doc(firstEvent.id);
+  const participants = event.collection("participants");
   return {
     registered: async uid => (await participants.doc(uid).get()).exists,
     register: async (uid, person) => {
@@ -24,10 +25,7 @@ export function firestoreRoster(db: Firestore): Store {
         if ((error as { code?: number })?.code !== 6) throw error;
       }
     },
-    list: async () => {
-      const rows = await participants.orderBy("joinedAt").select("name", "username").get();
-      return rows.docs.map(doc => ({ name: doc.get("name"), username: doc.get("username") }));
-    },
+    teams: teamStore(event, firstEvent.teamSize),
   };
 }
 
@@ -38,9 +36,9 @@ type Dependencies = {
   store: Store;
 };
 
-export async function handleRoster(action: unknown, authorization: string | undefined, deps: Dependencies) {
+export async function handleRoster(action: unknown, authorization: string | undefined, deps: Dependencies, input: {name?: unknown; teams?: unknown; revision?: unknown} = {}) {
   const failure = (status: number, error: string) => ({ status, body: { error } });
-  if (action !== "status" && action !== "join" && action !== "list") return failure(400, "invalid");
+  if (typeof action !== "string" || !["status","join","list","save","publish","rename"].includes(action)) return failure(400, "invalid");
   const bearer = /^Bearer ([^\s]+)$/.exec(authorization ?? "");
   const unauthorized = failure(401, "login_required");
   if (!bearer) return unauthorized;
@@ -68,17 +66,25 @@ export async function handleRoster(action: unknown, authorization: string | unde
     if (member.user?.id !== id || !Array.isArray(member.roles) ||
         !member.roles.every((role: unknown) => typeof role === "string")) return unavailable;
     const operator = member.roles.includes(firstEvent.operatorRoleId);
-    if (action === "list") {
+    if (action === "list" || action === "save" || action === "publish") {
       if (!operator) return failure(403, "operator_required");
-      return { status: 200, body: { participants: await deps.store.list() } };
+      if (action !== "list") await deps.store.teams.edit(input, action === "publish");
+      return { status: 200, body: await deps.store.teams.admin() };
     }
     const username = member.user.username;
     const name = member.nick || member.user.global_name || username;
     if (typeof name !== "string" || typeof username !== "string" || !username) return unavailable;
     if (action === "join") await deps.store.register(uid, { name, username });
     const joined = action === "join" || await deps.store.registered(uid);
-    return { status: 200, body: { name, username, operator, joined } };
-  } catch {
+    if (action === "rename") {
+      if (!joined) return failure(403, "registration_required");
+      await deps.store.teams.rename(uid, input);
+    }
+    const team = joined ? await deps.store.teams.mine(uid) : null;
+    return { status: 200, body: { name, username, operator, joined, team } };
+  } catch (error) {
+    if (error instanceof Conflict) return failure(409, "conflict");
+    if (error instanceof Invalid) return failure(400, "invalid_teams");
     return unavailable;
   }
 }
@@ -99,6 +105,6 @@ export const eventRoster = onRequest({
   const result = await handleRoster(req.body?.action, req.get("authorization"), {
     verify: token => getAuth(app).verifyIdToken(token),
     store: firestoreRoster(getFirestore(app)), request: fetch, bot: botToken.value(),
-  });
+  }, req.body);
   res.status(result.status).json(result.body);
 });

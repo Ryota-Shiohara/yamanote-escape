@@ -16,7 +16,7 @@ function fixture() {
     store: {
       registered: async key => { calls.push(["status", key]); return false; },
       register: async (...args) => { calls.push(args); },
-      list: async () => { calls.push("list"); return [person]; },
+      teams: { admin: async () => { calls.push("list"); return {participants:[person]}; }, mine: async () => null },
     },
   };
   return { deps, calls, run: action => handleRoster(action, "Bearer fixture", deps) };
@@ -26,10 +26,10 @@ test("所属確認だけでは登録しない。本人の名前とUIDをDiscord�
   const { deps, calls, run } = fixture();
   let target;
   deps.request = async url => { target = url; return Response.json(member); };
-  assert.deepEqual((await run("status")).body, { ...person, joined: false, operator: false });
+  assert.deepEqual((await run("status")).body, { ...person, joined: false, operator: false, team: null });
   assert.equal(target, "https://discord.com/api/v10/guilds/" + firstEvent.guildId + "/members/" + id);
   assert.deepEqual(calls, [["status", uid]]);
-  assert.deepEqual((await run("join")).body, { ...person, joined: true, operator: false });
+  assert.deepEqual((await run("join")).body, { ...person, joined: true, operator: false, team: null });
   assert.deepEqual(calls[1], [uid, person]);
 });
 
@@ -49,7 +49,7 @@ test("名簿を取得するたび運営ロールを再確認し、剥奪後は�
   deps.request = async () => Response.json({ ...member, roles });
   assert.deepEqual((await run("list")).body, { participants: [person] });
   roles = [firstEvent.guildId];
-  assert.equal((await run("list")).status, 403);
+  for (const action of ["list", "publish", "save"]) assert.equal((await run(action)).status, 403);
   assert.deepEqual(calls, ["list"]);
 });
 
@@ -60,7 +60,7 @@ test("未所属・Bot障害・本人不一致時に読み書きしない", async
     [{ ...member, user: {id:"other"} },200,503],
   ]) {
     deps.request = async () => Response.json(body, {status});
-    for (const action of ["list", "join", "status"]) assert.equal((await run(action)).status, expected);
+    for (const action of ["list", "join", "status", "save", "publish", "rename"]) assert.equal((await run(action)).status, expected);
   }
   assert.deepEqual(calls, []);
 });

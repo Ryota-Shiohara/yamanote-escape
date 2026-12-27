@@ -41,7 +41,7 @@ jobs:
           bash infra/package-roster.sh "$RUNNER_TEMP/roster"
           cd "$RUNNER_TEMP/roster"
           gcloud meta list-files-for-upload | sed -e 's|^\./||' -e '/^\.gcloudignore$/d' | LC_ALL=C sort > "$RUNNER_TEMP/files"
-          diff -u <(printf "%s\n" discord.js package-lock.json package.json roster.js) "$RUNNER_TEMP/files"
+          diff -u <(printf "%s\n" discord.js package-lock.json package.json roster-entry.js roster.js teams.js) "$RUNNER_TEMP/files"
       - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77
         id: auth
         with:

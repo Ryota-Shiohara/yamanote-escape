@@ -30,13 +30,13 @@ export async function logout() {
   await signOut(await session());
 }
 
-export async function roster(action: "status" | "join" | "list", signal: AbortSignal) {
+export async function roster(task: import("./Teams").Task, signal: AbortSignal) {
   const user = (await session()).currentUser;
   if (!user) throw new Error("login_required");
   const response = await fetch("/api/roster", {
     method: "POST", redirect: "error", cache: "no-store", signal,
     headers: { "Content-Type": "application/json", Authorization: "Bearer " + await user.getIdToken() },
-    body: JSON.stringify({ action }),
+    body: JSON.stringify(task),
   });
   const data = await response.json();
   if (!response.ok) throw new Error(data.error);

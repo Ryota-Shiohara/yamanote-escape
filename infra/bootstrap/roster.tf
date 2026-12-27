@@ -23,8 +23,8 @@ resource "google_secret_manager_secret_iam_member" "roster" {
 
 resource "google_project_iam_custom_role" "roster" {
   role_id     = "yamanoteRoster"
-  title       = "Event roster read and create"
-  permissions = ["datastore.entities.create", "datastore.entities.get", "datastore.entities.list"]
+  title       = "Event registration and team publishing"
+  permissions = ["datastore.databases.get", "datastore.entities.create", "datastore.entities.get", "datastore.entities.list", "datastore.entities.update"]
   depends_on  = [google_project_service.api]
 }
 

@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 
-type Person = { name: string; username: string };
-type Account = Person & { joined: boolean; operator: boolean };
+import { MyTeam, TeamEditor, type Person, type Task, type Plan, type Mine } from "./Teams";
+type Account = Person & { joined: boolean; operator: boolean; team: Mine | null };
 type Props = { admin: boolean; logout: () => Promise<void>; busy: boolean; error: string };
 const messages = new Map([
+  ["conflict", "別の変更がありました。最新の編成を再確認してください。"],
+  ["invalid_teams", "チーム名、人数、重複、初期鬼の設定を確認してください。"],
   ["operator_required", "参加者名簿を確認するには、専用サーバーの運営ロールが必要です。"],
   ["membership_required", "第1回のDiscordサーバーへの所属を確認できません。"],
   ["login_required", "ログインの有効期限が切れました。ログアウトして、もう一度ログインしてください。"],
@@ -19,9 +21,19 @@ function Identity({ person }: { person: Person }) {
 
 export function Entry({ admin, logout, busy, error }: Props) {
   const [account, setAccount] = useState<Account>();
-  const [names, setNames] = useState<Person[]>();
+  const [plan, setPlan] = useState<Plan>();
+  const names = plan?.participants;
+  const [editing, setEditing] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const discard = () => !dirty || window.confirm("保存していない編成を破棄しますか？");
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = true; };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
   const [issue, setIssue] = useState("");
-  const [task, setTask] = useState<"status" | "list" | "join" | null>(admin ? "list" : "status");
+  const [task, setTask] = useState<Task | null>({action:admin ? "list" : "status"});
 
   useEffect(() => {
     if (!task) return;
@@ -29,19 +41,20 @@ export function Entry({ admin, logout, busy, error }: Props) {
     const timer = setTimeout(() => controller.abort(), 18000);
     let active = true;
     setIssue("");
-    if (admin) setNames(undefined);
+    if (task.action === "list") setPlan(undefined);
     async function run() {
       try {
         const { roster } = await import("./session");
         const data = await roster(task!, controller.signal);
         if (!active) return;
-        if (admin) setNames(data.participants);
+        if (admin) { setDirty(false); setPlan(data); }
         else setAccount(data);
       } catch (reason) {
         if (!active) return;
         const message = reason instanceof Error && messages.get(reason.message);
-        setIssue(message || (task === "join" ? "登録結果を確認できませんでした。再確認してください。" :
+        setIssue(message || (task?.action === "join" ? "登録結果を確認できませんでした。再確認してください。" :
           "情報を取得できませんでした。通信環境を確認して再試行してください。"));
+        if (message && reason instanceof Error && reason.message !== "invalid_teams") setPlan(undefined);
         setAccount(undefined);
       } finally {
         clearTimeout(timer);
@@ -54,38 +67,41 @@ export function Entry({ admin, logout, busy, error }: Props) {
 
   return <div className="entry">
     <div className="entry-bar">
-      <Link to="/" className="wordmark">YAMANOTE <span>ESCAPE</span></Link>
-      <button className="text-action" disabled={busy || !!task} onClick={logout}>ログアウト</button>
+      <Link to="/" onClick={e => { if (!discard()) e.preventDefault(); }} className="wordmark">YAMANOTE <span>ESCAPE</span></Link>
+      <button className="text-action" disabled={busy || !!task} onClick={() => { if (discard()) void logout(); }}>ログアウト</button>
     </div>
     <main className="entry-body">
       <div className="entry-label">第1回　／　{admin ? "運営" : "参加者"}</div>
       <div className="entry-heading">
-        <h1>{admin ? "参加者名簿" : "参加登録"}</h1>
-        {admin && <button className="text-action" onClick={() => setTask("list")} disabled={!!task || busy}>名簿を更新</button>}
+        <h1>{admin ? (editing ? "チーム編成" : "参加者名簿") : account?.team ? "所属チーム" : "参加登録"}</h1>
+        {admin && <button className="text-action" onClick={() => { if (discard()) setTask({action:"list"}); }} disabled={!!task || busy}>名簿を更新</button>}
+        {account?.joined && <button className="text-action" onClick={() => setTask({action:"status"})} disabled={!!task || busy}>編成を確認</button>}
       </div>
       {(issue || error) && <p role="alert" className="text-red-800 my-4">{issue || error}</p>}
-      {issue && <button disabled={!!task || busy} onClick={() => setTask(admin ? "list" : "status")}>再確認する</button>}
-      {task && task !== "join" && <p role="status" className="py-6">読み込み中…</p>}
-      {admin && names && <>
+      {issue && <button disabled={!!task || busy} onClick={() => setTask({action:admin ? "list" : "status"})}>再確認する</button>}
+      {task && task.action !== "join" && <p role="status" className="py-6">読み込み中…</p>}
+      {admin && plan && names && <>
+        <button className="text-action" disabled={!!task} onClick={() => { if (discard()) { setDirty(false); setEditing(!editing); } }}>{editing ? "← 名簿に戻る" : "チームを編成する →"}</button>
+        {editing ? <TeamEditor key={plan.revision} plan={plan} dirty={dirty} setDirty={setDirty} submit={setTask} busy={!!task || busy}/> : <>
         <p className="count" aria-live="polite"><strong>{names.length}</strong> 人が参加登録済み</p>
         {names.length === 0 && <p className="my-6">まだ参加登録はありません。</p>}
         <ol>{names.map((person, i) => <li key={i}>
           <span className="number">{String(i + 1).padStart(2, "0")}</span>
           <Identity person={person}/>
-        </li>)}</ol>
+        </li>)}</ol></>}
       </>}
       {!admin && account && <>
         <Identity person={account}/>
-        {account.joined ? <section role="status">
+        {account.team ? <MyTeam key={account.team.revision} team={account.team} busy={!!task || busy} submit={setTask}/> : account.joined ? <section role="status">
           <h2>参加登録済み</h2>
           <p>チームの発表をお待ちください。運営が編成を公開すると、所属チームと相方を確認できます。</p>
         </section> : <>
-          <p>「参加する」を押すと、Discordの表示名とユーザー名が運営の参加者名簿に登録されます。</p>
+          <p>「参加する」を押すと、Discordの表示名とユーザー名が運営の参加者名簿に登録され、編成の公開後は相方にも表示されます。</p>
           <p className="mt-3 text-sm">この操作で位置情報は取得しません。</p>
-          <button disabled={!!task || busy} onClick={() => setTask("join")}>{task === "join" ? "登録中…" : "参加する"}</button>
+          <button disabled={!!task || busy} onClick={() => setTask({action:"join"})}>{task?.action === "join" ? "登録中…" : "参加する"}</button>
         </>}
       </>}
-      {admin ? <Link className="switch" to="/">← 参加者画面に戻る</Link> :
+      {admin ? <Link className="switch" to="/" onClick={e => { if (!discard()) e.preventDefault(); }}>← 参加者画面に戻る</Link> :
         account?.operator && !task && <Link className="switch" to="/admin">運営用の参加者名簿を開く →</Link>}
     </main>
   </div>;

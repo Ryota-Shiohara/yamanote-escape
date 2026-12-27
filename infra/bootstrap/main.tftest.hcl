@@ -100,7 +100,7 @@ run "roster_scope" {
     condition = (
       google_secret_manager_secret.bot.secret_id == "DISCORD_BOT_TOKEN" &&
       google_service_account.roster.account_id == "event-roster" &&
-      toset(google_project_iam_custom_role.roster.permissions) == toset(["datastore.entities.create", "datastore.entities.get", "datastore.entities.list"]) &&
+      toset(google_project_iam_custom_role.roster.permissions) == toset(["datastore.databases.get", "datastore.entities.create", "datastore.entities.get", "datastore.entities.list", "datastore.entities.update"]) &&
       strcontains(google_iam_workload_identity_pool_provider.publisher["roster"].attribute_condition, "deploy-roster.yml@refs/heads/main")
     )
     error_message = "名簿用の権限とデプロイ経路を確認してください。"

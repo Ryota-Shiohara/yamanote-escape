@@ -8,7 +8,7 @@
 
 ## 開発資料
 
-[第1回の参加登録・管理画面とBotの準備](docs/design/roster.md)
+[第1回の参加登録・チーム編成とBotの準備](docs/design/roster.md)
 
 [Discordログインの準備と接続仕様](docs/design/discord-login.md)
 
