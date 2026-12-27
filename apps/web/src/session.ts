@@ -30,7 +30,7 @@ export async function logout() {
   await signOut(await session());
 }
 
-export async function roster(task: import("./Teams").Task, signal: AbortSignal) {
+export async function roster(task: import("./Teams").Task | import("./Game").GameTask, signal: AbortSignal) {
   const user = (await session()).currentUser;
   if (!user) throw new Error("login_required");
   const response = await fetch("/api/roster", {

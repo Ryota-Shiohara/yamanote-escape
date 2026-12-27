@@ -5,7 +5,8 @@ import { defineSecret } from "firebase-functions/params";
 import { onRequest } from "firebase-functions/v2/https";
 import { firstEvent, origin } from "./discord";
 
-import { Conflict, Invalid, teamStore, type Person } from "./teams";
+import { Conflict, InvalidGame, type Command } from "./game";
+import { Closed, Invalid, teamStore, type Person } from "./teams";
 type Store = {
   registered: (uid: string) => Promise<boolean>;
   register: (uid: string, person: Person) => Promise<void>;
@@ -18,12 +19,12 @@ export function firestoreRoster(db: Firestore): Store {
   return {
     registered: async uid => (await participants.doc(uid).get()).exists,
     register: async (uid, person) => {
-      try {
-        await participants.doc(uid).create({ ...person, joinedAt: FieldValue.serverTimestamp() });
-      } catch (error) {
-        // gRPC ALREADY_EXISTS。連打・通信再試行では最初の登録内容を維持する。
-        if ((error as { code?: number })?.code !== 6) throw error;
-      }
+      await db.runTransaction(async tx => {
+        const row = participants.doc(uid);
+        if ((await tx.get(row)).exists) return;
+        if ((await tx.get(event.collection("setup").doc("teams"))).get("game")) throw new Closed();
+        tx.create(row, { ...person, joinedAt: FieldValue.serverTimestamp() });
+      });
     },
     teams: teamStore(event, firstEvent.teamSize),
   };
@@ -36,9 +37,9 @@ type Dependencies = {
   store: Store;
 };
 
-export async function handleRoster(action: unknown, authorization: string | undefined, deps: Dependencies, input: {name?: unknown; teams?: unknown; revision?: unknown} = {}) {
+export async function handleRoster(action: unknown, authorization: string | undefined, deps: Dependencies, input: Command & {name?: unknown; teams?: unknown; revision?: unknown} = {}) {
   const failure = (status: number, error: string) => ({ status, body: { error } });
-  if (typeof action !== "string" || !["status","join","list","save","publish","rename"].includes(action)) return failure(400, "invalid");
+  if (typeof action !== "string" || !["status","join","list","save","publish","rename","live","control"].includes(action)) return failure(400, "invalid");
   const bearer = /^Bearer ([^\s]+)$/.exec(authorization ?? "");
   const unauthorized = failure(401, "login_required");
   if (!bearer) return unauthorized;
@@ -66,6 +67,15 @@ export async function handleRoster(action: unknown, authorization: string | unde
     if (member.user?.id !== id || !Array.isArray(member.roles) ||
         !member.roles.every((role: unknown) => typeof role === "string")) return unavailable;
     const operator = member.roles.includes(firstEvent.operatorRoleId);
+    if (action === "control") {
+      if (!operator) return failure(403, "operator_required");
+      return { status: 200, body: await deps.store.teams.control(uid, input) };
+    }
+    if (action === "live") {
+      if (input.command === "admin" && !operator) return failure(403, "operator_required");
+      const body = await deps.store.teams.live(uid, operator && input.command === "admin");
+      return body ? { status: 200, body } : failure(403, "assignment_required");
+    }
     if (action === "list" || action === "save" || action === "publish") {
       if (!operator) return failure(403, "operator_required");
       if (action !== "list") await deps.store.teams.edit(input, action === "publish");
@@ -81,8 +91,11 @@ export async function handleRoster(action: unknown, authorization: string | unde
       await deps.store.teams.rename(uid, input);
     }
     const team = joined ? await deps.store.teams.mine(uid) : null;
-    return { status: 200, body: { name, username, operator, joined, team } };
+    const closed = !team && await deps.store.teams.closed();
+    return { status: 200, body: { name, username, operator, joined, team, closed } };
   } catch (error) {
+    if (error instanceof Closed) return failure(409, "closed");
+    if (error instanceof InvalidGame) return failure(400, "invalid_game");
     if (error instanceof Conflict) return failure(409, "conflict");
     if (error instanceof Invalid) return failure(400, "invalid_teams");
     return unavailable;

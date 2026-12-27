@@ -2,11 +2,13 @@
 
 山手線の内側を舞台にした、2人1組の都市型鬼ごっこを支援するプロジェクトです。矢上祭実行委員会 IT局のレクリエーション企画として、スマートフォンから地図の確認や捕獲報告ができる仕組みを検討しています。
 
-**第1回のDiscordログイン画面とOwnTracksの実機検証ツールを開発中です。** [初期の技術構成](docs/decisions/001-tech-stack.md)を決定しました。地図タイル配信元と位置公開の詳細は検討中です。
+**第1回の参加登録・チーム編成・ゲーム進行とOwnTracksの実機検証ツールを開発中です。** [初期の技術構成](docs/decisions/001-tech-stack.md)を決定しました。地図タイル配信元と位置公開の詳細は検討中です。
 
 [企画紹介サイト](https://yamanote-escape-it.ryota-shiohara.chatgpt.site/)
 
 ## 開発資料
+
+[ゲーム進行・地図・結果表示と運営手順](docs/design/game.md)
 
 [第1回の参加登録・チーム編成とBotの準備](docs/design/roster.md)
 

@@ -45,6 +45,20 @@ try {
   await api.edit({revision:plan.revision,teams:plan.draft},true);
   assert.equal((await api.mine(uid)).partner.name,ids[2]);
   assert.equal((await api.admin()).draft,null);
+  const waiting = await api.live(uid,false);
+  assert.equal(waiting.phase,"waiting");
+  assert.equal(await api.live("other",false),null);
+  const start = {revision:waiting.revision,command:"start",minutes:30};
+  const results = await Promise.allSettled([api.control(uid,start),api.control(uid,start)]);
+  assert.equal(results.filter(x=>x.status==="fulfilled").length,1);
+  const live = await api.live("operator",true);
+  assert.equal(live.phase,"running");
+  await assert.rejects(store.register("late",person));
+  await assert.rejects(api.edit({revision:live.revision,teams},true));
+  await assert.rejects(api.rename(uid,{revision:(await api.admin()).publishedRevision,name:"late"}));
+  const done = await api.control(uid,{revision:live.revision,command:"capture",target:1});
+  assert.equal(done.end,"all");
+  assert.equal((await api.live(ids[1],false)).teams[1].hunter,true);
 } finally {
   await db.terminate();
 }

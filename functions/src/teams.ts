@@ -1,10 +1,11 @@
+import { advance, Conflict, view, type Game, type Command } from "./game";
 import type { DocumentReference } from "firebase-admin/firestore";
 
 export type Person = { name: string; username: string };
 type Team = { id: string; name: string; members: string[]; hunter: boolean };
-type Plan = { revision: number; publishedRevision: number; draft: Team[] | null; published: Team[] };
+type Plan = { game?: Game; revision: number; publishedRevision: number; draft: Team[] | null; published: Team[] };
 export class Invalid extends Error {}
-export class Conflict extends Error {}
+export class Closed extends Error {}
 
 function validName(value: unknown): string {
   if (typeof value !== "string" || !value.trim() || value.length > 64 ||
@@ -41,17 +42,37 @@ export function teamStore(event: DocumentReference, size: number) {
   const ref = event.collection("setup").doc("teams");
   const participants = event.collection("participants");
   return {
+    async closed() {
+      return !!(await ref.get()).get("game");
+    },
+    async live(uid: string, operator: boolean) {
+      const plan = readPlan((await ref.get()).data());
+      if (!operator && !plan.published.some(t => t.members.includes(uid))) return null;
+      return view(plan, uid, Date.now());
+    },
+    async control(uid: string, input: Command) {
+      return event.firestore.runTransaction(async tx => {
+        const plan = readPlan((await tx.get(ref)).data());
+        if (input.revision !== plan.revision) throw new Conflict();
+        const now = Date.now();
+        const game = advance(plan.game, plan.published, input, now);
+        const next = { ...plan, revision: plan.revision + 1, game };
+        tx.set(ref, next);
+        return view(next, uid, now);
+      });
+    },
     async admin() {
       const rows = await participants.orderBy("joinedAt").select("name", "username").get();
       const plan = readPlan((await ref.get()).data());
       return {
         participants: rows.docs.map(doc => ({ id: doc.id, name: doc.get("name"), username: doc.get("username") })),
-        ...plan,
+        ...plan, locked: !!plan.game,
       };
     },
     async edit(input: {revision?: unknown; teams?: unknown}, publish: boolean) {
       await event.firestore.runTransaction(async tx => {
         const plan = readPlan((await tx.get(ref)).data());
+        if (plan.game) throw new Closed();
         if (input.revision !== plan.revision) throw new Conflict();
         const members = await tx.get(participants.select());
         const teams = validateTeams(input.teams, new Set(members.docs.map(d => d.id)), publish, size);
@@ -75,6 +96,7 @@ export function teamStore(event: DocumentReference, size: number) {
       const name = validName(input.name);
       await event.firestore.runTransaction(async tx => {
         const plan = readPlan((await tx.get(ref)).data());
+        if (plan.game) throw new Closed();
         const own = plan.published.find(t => t.members.includes(uid));
         if (!own || input.revision !== plan.publishedRevision) throw new Conflict();
         // 運営が未公開の別名を保存している場合はそのまま残す。

@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
+import { Game } from "./Game";
 import { Link } from "react-router";
 
 import { MyTeam, TeamEditor, type Person, type Task, type Plan, type Mine } from "./Teams";
-type Account = Person & { joined: boolean; operator: boolean; team: Mine | null };
+type Account = Person & { closed?: boolean; joined: boolean; operator: boolean; team: Mine | null };
 type Props = { admin: boolean; logout: () => Promise<void>; busy: boolean; error: string };
 const messages = new Map([
+  ["closed", "ゲーム開始後は参加登録・編成・改名ができません。"],
   ["conflict", "別の変更がありました。最新の編成を再確認してください。"],
   ["invalid_teams", "チーム名、人数、重複、初期鬼の設定を確認してください。"],
   ["operator_required", "参加者名簿を確認するには、専用サーバーの運営ロールが必要です。"],
@@ -23,6 +25,7 @@ export function Entry({ admin, logout, busy, error }: Props) {
   const [account, setAccount] = useState<Account>();
   const [plan, setPlan] = useState<Plan>();
   const names = plan?.participants;
+  const [control, setControl] = useState(false);
   const [editing, setEditing] = useState(false);
   const [dirty, setDirty] = useState(false);
   const discard = () => !dirty || window.confirm("保存していない編成を破棄しますか？");
@@ -47,7 +50,7 @@ export function Entry({ admin, logout, busy, error }: Props) {
         const { roster } = await import("./session");
         const data = await roster(task!, controller.signal);
         if (!active) return;
-        if (admin) { setDirty(false); setPlan(data); }
+        if (admin) { setDirty(false); if (data.locked) setEditing(false); setPlan(data); }
         else setAccount(data);
       } catch (reason) {
         if (!active) return;
@@ -65,7 +68,20 @@ export function Entry({ admin, logout, busy, error }: Props) {
     return () => { active = false; clearTimeout(timer); controller.abort(); };
   }, [task, admin]);
 
-  return <div className="entry">
+  useEffect(() => {
+    if (admin || task || !account?.joined || account.closed || account.team) return;
+    const timer = window.setInterval(()=>{
+      if (!document.hidden) setTask({action:"status"});
+    },30000);
+    return ()=>window.clearInterval(timer);
+  },[account,admin,task]);
+
+  const back = () => {
+    setControl(false);
+    setTask({action:admin ? "list" : "status"});
+  };
+  if (admin && control) return <Game admin operator back={back} logout={logout}/>;
+  const entry = <div className="entry">
     <div className="entry-bar">
       <Link to="/" onClick={e => { if (!discard()) e.preventDefault(); }} className="wordmark">YAMANOTE <span>ESCAPE</span></Link>
       <button className="text-action" disabled={busy || !!task} onClick={() => { if (discard()) void logout(); }}>ログアウト</button>
@@ -81,8 +97,9 @@ export function Entry({ admin, logout, busy, error }: Props) {
       {issue && <button disabled={!!task || busy} onClick={() => setTask({action:admin ? "list" : "status"})}>再確認する</button>}
       {task && task.action !== "join" && <p role="status" className="py-6">読み込み中…</p>}
       {admin && plan && names && <>
-        <button className="text-action" disabled={!!task} onClick={() => { if (discard()) { setDirty(false); setEditing(!editing); } }}>{editing ? "← 名簿に戻る" : "チームを編成する →"}</button>
-        {editing ? <TeamEditor key={plan.revision} plan={plan} dirty={dirty} setDirty={setDirty} submit={setTask} busy={!!task || busy}/> : <>
+        {!editing && <button disabled={!!task} onClick={()=>setControl(true)}>ゲーム進行を管理する →</button>}
+        {!plan.locked && <button className="text-action" disabled={!!task} onClick={() => { if (discard()) { setDirty(false); setEditing(!editing); } }}>{editing ? "← 名簿に戻る" : "チームを編成する →"}</button>}
+        {editing && !plan.locked ? <TeamEditor key={plan.revision} plan={plan} dirty={dirty} setDirty={setDirty} submit={setTask} busy={!!task || busy}/> : <>
         <p className="count" aria-live="polite"><strong>{names.length}</strong> 人が参加登録済み</p>
         {names.length === 0 && <p className="my-6">まだ参加登録はありません。</p>}
         <ol>{names.map((person, i) => <li key={i}>
@@ -92,7 +109,7 @@ export function Entry({ admin, logout, busy, error }: Props) {
       </>}
       {!admin && account && <>
         <Identity person={account}/>
-        {account.team ? <MyTeam key={account.team.revision} team={account.team} busy={!!task || busy} submit={setTask}/> : account.joined ? <section role="status">
+        {account.team ? <MyTeam key={account.team.revision} team={account.team} busy={!!task || busy} submit={setTask}/> : account.closed ? <section role="status"><h2>参加受付終了</h2><p>公開された編成に所属していません。運営にお問い合わせください。</p></section> : account.joined ? <section role="status">
           <h2>参加登録済み</h2>
           <p>チームの発表をお待ちください。運営が編成を公開すると、所属チームと相方を確認できます。</p>
         </section> : <>
@@ -105,4 +122,6 @@ export function Entry({ admin, logout, busy, error }: Props) {
         account?.operator && !task && <Link className="switch" to="/admin">運営用の参加者名簿を開く →</Link>}
     </main>
   </div>;
+  return !admin && account?.team ? <Game admin={false} operator={account.operator} back={back}
+    logout={logout} waiting={entry} publishedRevision={account.team.revision}/> : entry;
 }
