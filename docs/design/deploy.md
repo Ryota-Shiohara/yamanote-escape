@@ -23,7 +23,7 @@ cd ~/yamanote-escape && git pull --ff-only origin main && bash infra/update-acce
 
 ## Functions と Hosting の有効化条件
 
-現在はワークフローと Terraform の定義だけを用意し、両方とも無効にしている。コードがない場合は認証前に終了する。次の準備ができた対象だけを別の PR で `infra/bootstrap/deploy.tf` の deploy_targets に追加し、テストと承認する差分の範囲を更新する。Rules 用の更新コマンドは他の対象を拒否する。
+Functions は [OwnTracks の実機検証手順](../research/field-test.md) に従って有効にする。Hosting は未有効で、コードがない場合は認証前に終了する。Rules と Functions の権限追加は別々に行う。
 
 | ワークフロー | 反映先と準備するもの |
 | --- | --- |

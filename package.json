@@ -7,7 +7,8 @@
     "test": "pnpm -r test",
     "lab": "pnpm build && firebase emulators:start --only functions --project demo-yamanote-escape",
     "test:rules": "firebase emulators:exec --only firestore --project demo-yamanote-escape 'node infra/rules.test.mjs'",
-    "smoke": "pnpm build && firebase emulators:exec --only functions --project demo-yamanote-escape 'node functions/test/smoke.mjs'"
+    "smoke": "pnpm build && firebase emulators:exec --only functions --project demo-yamanote-escape 'node functions/test/smoke.mjs'",
+    "test:field": "cp functions/src/receive.ts services/owntracks/receive.ts && firebase emulators:exec --only firestore --project demo-yamanote-escape 'npm --prefix services/owntracks test'"
   },
   "devDependencies": {
     "firebase-tools": "^15.0.0"

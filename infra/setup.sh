@@ -53,6 +53,11 @@ fi
 tf init -migrate-state -lockfile=readonly
 tf state show google_storage_bucket.state >/dev/null
 tf state show google_project_service.storage >/dev/null
+# 初回構築時には DB がないため TTL 等は扱わない。後から作った資源の削除を防ぐ。
+managed=$(tf state list)
+if grep -Eq 'trial_expiry|receiver|google_service_account.build|google_service_account_iam_member.build|build_source|build_log|invoke_services|artifact_registry' <<< "$managed"; then
+  fail "実機検証環境は初期化済みです。infra/update-access.sh functions を使用してください"
+fi
 cp bootstrap/github.tf bootstrap/deploy.tf "$work/"
 tf apply
 tf output -raw provider_name

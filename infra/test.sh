@@ -102,6 +102,9 @@ if CHANGES=$(jq '.resource_changes[0].address="google_project_iam_member.databas
 [[ ! -e "$tmp/access-applied" ]]
 bash update-access.sh <<< deploy-rules
 [[ -e "$tmp/access-applied" ]]
-for target in functions hosting; do
-  if bash ready.sh "$target"; then exit 1; fi
-done
+bash ready.sh functions
+if bash ready.sh hosting; then exit 1; fi
+if bash update-access.sh functions <<< deploy-functions; then exit 1; fi
+export CHANGES='{"resource_changes":[{"address":"google_firestore_field.trial_expiry","change":{"actions":["create"]}}]}'
+if bash update-access.sh <<< deploy-rules; then exit 1; fi
+bash update-access.sh functions <<< deploy-functions

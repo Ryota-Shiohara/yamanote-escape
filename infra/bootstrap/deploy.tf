@@ -1,6 +1,6 @@
 # 実装がそろった対象だけを有効にする。対象を増やす変更も PR で確認する。
 locals {
-  deploy_targets = toset(["rules"])
+  deploy_targets = toset(["rules", "functions"])
   deploy_roles = {
     rules     = google_project_iam_custom_role.rules.name
     hosting   = "roles/firebasehosting.admin"
