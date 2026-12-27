@@ -1,0 +1,173 @@
+import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router";
+import { Field } from "./Field";
+import "./game.css";
+
+export type GameTask = { action: "live" | "control"; command?: string; minutes?: number; target?: number; revision?: number };
+type State = {
+  phase: "waiting" | "running" | "paused" | "ended";
+  revision: number; publishedRevision: number; duration: number; remaining: number;
+  end: "time" | "all" | "manual" | null;
+  teams: { name: string; hunter: boolean; mine: boolean }[];
+};
+const labels = {waiting:"開始待ち",running:"ゲーム進行中",paused:"一時停止中",ended:"ゲーム終了"};
+const interval = 15000;
+function clock(ms: number) {
+  const s = Math.ceil(ms/1000);
+  return [Math.floor(s/3600), Math.floor(s/60)%60, s%60].map(v=>String(v).padStart(2,"0")).join(":");
+}
+
+export function Game({ admin, operator, back, logout, waiting, publishedRevision }: {
+  admin: boolean; operator: boolean; back: () => void; logout: () => void;
+  waiting?: React.ReactNode; publishedRevision?: number;
+}) {
+  const [state, update] = useState<State>();
+  const [issue, report] = useState("");
+  const [pending, setPending] = useState(false);
+  const [tab, select] = useState(0);
+  const [minutes, duration] = useState("");
+  const [elapsed, tick] = useState(0);
+  const request = useRef<(task?:GameTask)=>void>(()=>{});
+  const refresh = useRef(back);
+  refresh.current = back;
+  useEffect(()=>{
+    let active = true;
+    let controller: AbortController | undefined;
+    let writing = false;
+    let received = 0;
+    let timer = 0;
+    let expiry = 0;
+    async function sync(task?: GameTask) {
+      if (writing || !active || (document.hidden && !task)) return;
+      window.clearTimeout(timer);
+      window.clearTimeout(expiry);
+      controller?.abort();
+      const c = controller = new AbortController();
+      writing = !!task;
+      if (task) setPending(true);
+      const timeout = window.setTimeout(()=>c.abort(),12000);
+      let ended = false;
+      try {
+        const { roster } = await import("./session");
+        if (!active || c !== controller) return;
+        const data: State = await roster(task ?? {action:"live",command:admin?"admin":undefined}, c.signal);
+        if (!active || c !== controller) return;
+        if (!admin && data.publishedRevision !== publishedRevision) {
+          refresh.current();
+          return;
+        }
+        received = performance.now();
+        tick(0);
+        report("");
+        update(data);
+        ended = data.phase === "ended";
+        if (data.phase === "running" && data.remaining < interval-100)
+          expiry = window.setTimeout(()=>sync(), data.remaining+100);
+      } catch (e) {
+        if (!active || c !== controller) return;
+        const reason = e instanceof Error ? e.message : "";
+        if (["operator_required","login_required","membership_required","assignment_required"].includes(reason)) {
+          update(undefined);
+          refresh.current();
+          return;
+        }
+        report(task ? "操作結果を確認できません。更新して状態を確認してください。" : "同期できません。表示は前回の情報です。");
+      } finally {
+        window.clearTimeout(timeout);
+        if (active && c === controller) {
+          writing = false;
+          setPending(false);
+          if (!ended) timer = window.setTimeout(()=>sync(),interval);
+        }
+      }
+    }
+    request.current = sync;
+    const resume = ()=>{ if (!document.hidden) void sync(); };
+    document.addEventListener("visibilitychange",resume);
+    window.addEventListener("online",resume);
+    const ticker = window.setInterval(()=>{
+      if (received && !document.hidden) tick(performance.now()-received);
+    },1000);
+    void sync();
+    return ()=>{
+      active=false;
+      controller?.abort();
+      window.clearInterval(ticker);
+      window.clearTimeout(timer);
+      window.clearTimeout(expiry);
+      document.removeEventListener("visibilitychange",resume);
+      window.removeEventListener("online",resume);
+    };
+  },[admin,publishedRevision]);
+
+  const warning = issue && <div className="sync-warning" role="alert">{issue}
+    <button onClick={()=>request.current()}>再同期</button></div>;
+  if (!admin && (state?.phase==="waiting" || (!state && issue))) return <>
+    <div className="standby">{state ? "開始待ち　／　開始後に自動で切り替わります" : "進行状況を確認中…"}</div>
+    {warning}{waiting}
+  </>;
+  if (!state) return <div className="live"><div className="standby">{warning || "進行状況を確認中…"}</div><button onClick={back}>{admin?"名簿へ戻る":"再確認"}</button></div>;
+  const { phase, teams, end } = state;
+  const mine = teams.find(t=>t.mine);
+  const runners = teams.filter(t=>!t.hunter);
+  const running = phase==="running";
+  const done = phase==="ended";
+  const left = Math.max(0,state.remaining-(running?elapsed:0));
+  const stale = !!issue || pending || (running && !left);
+  function act(command:string, question:string, target?:number) {
+    if (window.confirm(question)) request.current({action:"control",command,revision:state!.revision,target,
+      minutes:command==="start"?Number(minutes):undefined});
+  }
+  const list = <ol className="sides">{teams.map((t,i)=><li key={i}>
+    <i className={t.hunter?"oni":""}/><b><bdi>{t.name}</bdi>{t.mine && "（自分）"}</b>
+    <span>{t.hunter?"鬼":"逃走"}</span>
+    {admin && running && !t.hunter && <button disabled={stale} onClick={()=>act("capture",
+      t.name+" の2人を鬼に変更します。"+(runners.length===1?"最後の1組のためゲームが終了します。":"")+"取り消せません。",i)}>鬼に変更</button>}
+  </li>)}</ol>;
+  const panel = admin || done || tab===1;
+  return <div className="live">
+    <div className="live-head">
+      <div className="live-top"><strong>{admin?"運営　／　ゲーム進行":<bdi>{mine?.name}</bdi>}</strong>
+        <button disabled={pending} onClick={()=>request.current()}>↻ 更新</button></div>
+      <div className="live-top">
+        <div><small>{done?"プレイ時間":phase==="waiting"?"第1回":"残り時間"}</small>
+          <div className="digits">{phase==="waiting"?"開始待ち":clock(done?state.duration-left:left)}</div></div>
+        <div className="role">{!admin && <b className={mine?.hunter?"dark":""}>{mine?.hunter?"鬼":"逃走者"}</b>}
+          <small role="status">{running && !left?"終了確認中":labels[phase]}</small></div>
+      </div>
+    </div>
+    {state.duration>0 && <div className="gauge"><div style={{width:100*left/state.duration+"%"}}/></div>}
+    {warning}
+    {!panel ? <Field/> : <div className="live-panel">
+      {done && <div className="outcome"><small>第1回　／　リザルト</small>
+        <h2>{end==="all"?"鬼陣営の勝利":end==="manual"?"運営による終了":runners.length===1?
+          runners[0].name+" が優勝":runners.length+" 組が逃げ切り"}</h2>
+        {end==="time" && runners.length>1 && <p>ポイント集計後に順位が決まります。</p>}
+        {end==="manual" && <p>勝敗は確定していません。</p>}
+      </div>}
+      {admin && !done && <fieldset disabled={stale} className="commands">
+        {phase==="waiting" ? <>
+          <label>制限時間（分）<input type="number" min="1" max="1440" inputMode="numeric" placeholder="1〜1440" value={minutes} onChange={e=>duration(e.target.value)}/></label>
+          <p>公開済みの編成で開始します。開始後は登録・編成・改名が締め切られ、やり直せません。</p>
+          {teams.length<2 && <p>先に2組以上を編成して公開してください。</p>}
+          <button disabled={teams.length<2 || !Number.isInteger(+minutes) || +minutes<1 || +minutes>1440}
+            onClick={()=>act("start",teams.length+"組・"+minutes+"分で第1回を開始しますか？ 開始後は編成を変更できません。")}>ゲーム開始</button>
+        </> : <div className="actions-row">
+          <button onClick={()=>act(running?"pause":"resume",running?"全員の時計を停止しますか？":"ゲームを再開しますか？")}>{running?"一時停止":"再開"}</button>
+          <button onClick={()=>act("finish","勝敗を確定せずに終了します。再開はできません。")}>終了する</button>
+        </div>}
+      </fieldset>}
+      <h2>チーム状況</h2>{list}
+      {admin ? <button onClick={back} disabled={pending}>← 名簿へ戻る</button> : <>
+        {operator && <Link to="/admin">運営画面を開く →</Link>}
+        <button onClick={logout}>ログアウト</button>
+      </>}
+    </div>}
+    <div className="counts"><span>逃走 <b>{runners.length}</b> 組</span><span>鬼 <b>{teams.length-runners.length}</b> 組</span></div>
+    {!admin && !done && <nav>{["マップ","ゲーム状況"].map((name,i)=>
+      <button key={name} aria-pressed={i===tab} onClick={()=>select(i)}>
+        <svg viewBox="0 0 24 24" width="22" height="22" stroke="currentColor" strokeWidth="2" fill="none" aria-hidden="true">
+          <path d={i?"M3 6h3m3 0h12M3 12h3m3 0h12M3 18h3m3 0h12":"M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3ZM9 2v17m6-14v17"}/>
+        </svg>{name}</button>)}</nav>}
+  </div>;
+}

@@ -10,7 +10,7 @@ const stations = [
 ] as const;
 const rail = stations.map(([x,y]) => [x,y].join(",")).join(" ");
 
-export function MapArt() {
+export function MapArt({ field = false }: { field?: boolean } = {}) {
   return <div className="map" aria-hidden="true">
     <svg viewBox="0 0 640 660" fill="none" overflow="visible">
       <defs>
@@ -46,6 +46,7 @@ export function MapArt() {
         <circle cx={x} cy={y} r={label ? 8 : 4.5} stroke="#134bde" strokeWidth="3.5" fill="white"/>
         {label && <text x={x+dx} y={y+dy} textAnchor={dx<0?"end":dx?"start":"middle"} fill="#172235" stroke="white" strokeWidth="6" paintOrder="stroke" fontWeight="bold" fontSize="21">{label}</text>}
       </g>)}
+      {!field && <>
       <path d="M248 381L288 349 262 313 311 285 348 296 387 230" stroke="#111419" strokeWidth="4" strokeDasharray="8 7" strokeLinejoin="round"/>
       <rect x="226" y="359" width="44" height="44" rx="9" stroke="white" strokeWidth="5" fill="#111419"/>
       <circle cx="387" cy="230" r="52" fill="#134bde" opacity=".12"/>
@@ -53,6 +54,7 @@ export function MapArt() {
       <circle cx="387" cy="230" r="22" fill="#134bde" stroke="white" strokeWidth="5"/>
       <path d="M376 235l19-16-3 24-6-10z" fill="white"/>
       <text x="248" y="389" textAnchor="middle" fontWeight="bold" fontSize="22" fill="white">鬼</text>
+      </>}
     </svg>
   </div>;
 }

@@ -16,7 +16,7 @@ function fixture() {
     store: {
       registered: async key => { calls.push(["status", key]); return false; },
       register: async (...args) => { calls.push(args); },
-      teams: { admin: async () => { calls.push("list"); return {participants:[person]}; }, mine: async () => null },
+      teams: { closed: async () => false, admin: async () => { calls.push("list"); return {participants:[person]}; }, mine: async () => null },
     },
   };
   return { deps, calls, run: action => handleRoster(action, "Bearer fixture", deps) };
@@ -26,10 +26,10 @@ test("所属確認だけでは登録しない。本人の名前とUIDをDiscord�
   const { deps, calls, run } = fixture();
   let target;
   deps.request = async url => { target = url; return Response.json(member); };
-  assert.deepEqual((await run("status")).body, { ...person, joined: false, operator: false, team: null });
+  assert.deepEqual((await run("status")).body, { ...person, joined: false, operator: false, team: null, closed: false });
   assert.equal(target, "https://discord.com/api/v10/guilds/" + firstEvent.guildId + "/members/" + id);
   assert.deepEqual(calls, [["status", uid]]);
-  assert.deepEqual((await run("join")).body, { ...person, joined: true, operator: false, team: null });
+  assert.deepEqual((await run("join")).body, { ...person, joined: true, operator: false, team: null, closed: false });
   assert.deepEqual(calls[1], [uid, person]);
 });
 
@@ -49,7 +49,7 @@ test("名簿を取得するたび運営ロールを再確認し、剥奪後は�
   deps.request = async () => Response.json({ ...member, roles });
   assert.deepEqual((await run("list")).body, { participants: [person] });
   roles = [firstEvent.guildId];
-  for (const action of ["list", "publish", "save"]) assert.equal((await run(action)).status, 403);
+  for (const action of ["list", "publish", "save", "control"]) assert.equal((await run(action)).status, 403);
   assert.deepEqual(calls, ["list"]);
 });
 

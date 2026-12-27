@@ -2,7 +2,7 @@ import { useState } from "react";
 export type Person = { name: string; username: string };
 type Participant = Person & { id: string };
 type Team = { id: string; name: string; hunter: boolean; members: string[] };
-export type Plan = { revision: number; participants: Participant[]; draft: Team[] | null; published: Team[] };
+export type Plan = { locked?: boolean; revision: number; participants: Participant[]; draft: Team[] | null; published: Team[] };
 export type Mine = { name: string; hunter: boolean; partner: Person; revision: number };
 export type Task = { action: "status" | "join" | "list" | "save" | "publish" | "rename"; name?: string; revision?: number; teams?: Team[] };
 
