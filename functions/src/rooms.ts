@@ -74,7 +74,7 @@ export function roomStore(event:DocumentReference) {
   return async (user:User,input:RoomInput,client?:DiscordClient) => {
     const {command,id,manage}=input;
     requireValid(typeof command==="string");
-    if (manage || !["join","read","scan","move","issue","withdraw","health"].includes(command)) requireAccess(user.operator);
+    if (manage || !["join","cancelJoin","read","scan","move","issue","withdraw","health"].includes(command)) requireAccess(user.operator);
     if (command==="list") {
       const list=await rooms.orderBy("created","desc").select("title","created").get();
       return {items:list.docs.map(d=>({id:d.id,title:d.get("title"),created:d.get("created")}))};
@@ -103,7 +103,7 @@ export function roomStore(event:DocumentReference) {
     }
     return event.firestore.runTransaction(async tx=>{
       const stored=(await tx.get(ref)).data() as Room|undefined;
-      requireAccess(stored);
+      requireAccess(stored && stored.round && stored.created!==undefined);
       let room:Room=stored;
       const now=Date.now();
       const before=room.game?.history??[];
@@ -190,7 +190,18 @@ export function roomStore(event:DocumentReference) {
         }).map(side=>side.name);
         return {...result,markers,separated};
       }
-      if (command==="join") {
+      if (command==="cancelJoin") {
+        requireAccess(input.round===room.round && room.people.some(p=>p.id===user.uid));
+        requireValid(!locked);
+        const device=room.devices?.[user.uid];
+        if (device) {
+          tx.set(devices.doc(device),{active:false,consent:false,expiresAt:new Date(now)});
+          delete room.devices![user.uid];
+        }
+        room.people=room.people.filter(p=>p.id!==user.uid);
+        room.published=room.published.map(t=>({...t,members:t.members.filter(uid=>uid!==user.uid)}))
+          .filter(t=>t.members.length);
+      } else if (command==="join") {
         if (room.people.some(p=>p.id===user.uid)) return output(room,id,user,manage===true,now);
         requireValid(!locked && room.people.length<14);
         room.people.push({id:user.uid,name:user.name});
@@ -212,6 +223,17 @@ export function roomStore(event:DocumentReference) {
       } else {
         requireAccess(user.operator && manage===true);
         if (input.revision!==room.revision) throw new Conflict();
+        if (command==="deleteTest") {
+          requireValid(input.round===room.round && input.title===room.title && !room.scheduled &&
+            (!room.game || !!room.game.end) && !room.syncRooms && !room.delivery);
+          // 招待・編成・端末の紐付けと測位点を同時に無効化する。本番名簿は対象外。
+          for (const device of Object.values(room.devices??{})) {
+            tx.set(devices.doc(device),{active:false,consent:false,expiresAt:new Date(now)});
+          }
+          // 既存の最小権限で全面上書きする。created を持たないため一覧にも出ない。
+          tx.set(ref,{deleted:true});
+          return {deleted:true};
+        }
         if (command==="copy") {
           const copy=fresh(title(input.title),room.minutes,now,room);
           const dest=rooms.doc(key());

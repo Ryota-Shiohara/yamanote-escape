@@ -94,9 +94,14 @@ export default function Rooms({invite,back}:{invite?:string;back:()=>void}) {
     const timeout=window.setTimeout(()=>controller.abort(),18000);
     const scanning=task.command==="scan";
     try {
-      const next=await roster({action:"room",id:room?.id,manage:!!admin || !room && !invite,
+      let next=await roster({action:"room",id:room?.id,manage:!!admin || !room && !invite,
         revision:room?.revision,...task},controller.signal);
       if(pending.current!==controller) return;
+      if(task.command==="deleteTest" && next.deleted) {
+        set(undefined);show([]);
+        next=await roster({action:"room",command:"list",manage:true},controller.signal);
+        if(pending.current!==controller) return;
+      }
       if(next.items) {show(next.items);set(undefined);}
       else {
         if (!admin && mine && !mine.hunter && next.round===room?.round && next.teams?.some((t:Team & {mine:boolean})=>t.mine && t.hunter)) {
@@ -232,6 +237,11 @@ export default function Rooms({invite,back}:{invite?:string;back:()=>void}) {
         </>}
         {room.closed && <p>参加受付を終了しました。</p>}
         {room.joined && !admin && <p>参加済みです。開始までこの画面でお待ちください。</p>}
+        {room.joined && room.phase==="waiting" && !room.scheduled &&
+          <button className="text-action" onClick={()=>{
+            if(confirm("このテストへの参加を取り消し、自分の登録と端末設定を削除しますか？"))
+              run({command:"cancelJoin",round:room.round});
+          }}>自分の参加を取り消す</button>}
         {admin && separation}
         {room.share && admin && active && <div className="live test-monitor">
           <Field visible locations={positions??[]}/>
@@ -313,6 +323,16 @@ function Control({room,run}:{room:Room;run:Run}) {
       {room.phase!=="ended" && <button className="outline-btn" onClick={()=>{if(confirm("テストを終了しますか？"))run({command:"finish"});}}>終了する</button>}
     </>}
     <button className="outline-btn" onClick={()=>{const title=prompt("複製先のゲーム名",room.title+" 複製");if(title)run({command:"copy",title});}}>編成と設定を複製</button>
+    {(open || room.phase==="ended") && <details>
+      <summary>テストを削除</summary>
+      <p>この招待URLは失効し、参加者・端末設定・位置情報・履歴を削除します。Discordの部屋や投稿は残ります。</p>
+      {admin.syncRooms || admin.delivery
+        ? <p>先にDiscord通知と部屋同期をOFFにしてください。</p>
+        : <button className="text-action" onClick={()=>{
+          if(prompt("「"+room.title+"」を削除します。元に戻せません。ゲーム名を入力してください。")===room.title)
+            run({command:"deleteTest",round:room.round,title:room.title});
+        }}>ゲーム名を確認して削除</button>}
+    </details>}
     {!open && <button className="text-action" onClick={()=>{if(confirm("参加者と編成を残し、このテストの進行履歴・訂正を消去して受付に戻しますか？"))run({command:"reset"});}}>リセット</button>}
   </>;
 }
