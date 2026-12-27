@@ -17,3 +17,15 @@
 .converted {position:fixed;inset:0;background:#111419;color:white;display:grid;justify-items:center;align-content:center;z-index:30}
 .converted strong {font-size:clamp(40px,12vw,72px);font-weight:900}
 .converted button {width:min(85%,350px)}
+.device-sheet {margin:auto auto 0;width:min(100%,520px);padding:14px 20px max(18px,env(safe-area-inset-bottom));max-height:92dvh;overflow:auto;color:#111419;line-height:1.6}
+.device-sheet::backdrop {background:#07172899}
+.device-sheet>div {display:flex;align-items:center;justify-content:space-between}
+.device-sheet h2,.device-sheet h3 {font-size:18px;font-weight:800;margin:8px 0}
+.device-sheet article {border-bottom:1px solid #d2dbe7;padding:10px 0}
+.device-sheet p {font-size:14px;margin:8px 0}
+.device-sheet button,.live .device-sheet button {font-size:15px;background:white;color:var(--blue);margin:6px 0;min-height:46px;border:1px solid #bcc9dc;border-radius:4px}
+.device-sheet>div button {width:auto;border:0}
+.device-sheet button.primary,.live .device-sheet button.primary {background:var(--blue);color:white}
+.device-sheet label {display:flex;align-items:center;justify-content:flex-start;padding:10px 0;gap:8px}
+.device-sheet input[type=checkbox] {width:22px;height:22px;accent-color:var(--blue)}
+.live .test-actions .gps-btn {padding-inline:4px}

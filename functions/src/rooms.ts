@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import type { DocumentReference } from "firebase-admin/firestore";
 import { advance, Conflict, current, InvalidGame, record, view, type Command, type Game } from "./game";
 import { validateTeams } from "./teams";
@@ -9,6 +9,7 @@ type User = { uid:string; name:string; operator:boolean };
 type Team = ReturnType<typeof validateTeams>[number];
 type Correction = {reason:string; at:number; actor:string; target:number};
 type Room = {
+  gps?:boolean; activeFrom?:number; devices?:Record<string,string>;
   title:string; revision:number; created:number; minutes:number;
   people:{id:string;name:string}[]; published:Team[];
   game?:Game; scheduled?:number; fixedUntil?:number;
@@ -16,7 +17,7 @@ type Room = {
 };
 export type RoomInput = Command & {
   id?:unknown; teams?:unknown; title?:unknown; code?:unknown; reason?:unknown;
-  scheduled?:unknown; fixed?:unknown; manage?:unknown;
+  gps?:unknown; consent?:unknown; round?:unknown; scheduled?:unknown; fixed?:unknown; manage?:unknown;
 };
 const key = () => randomBytes(16).toString("hex");
 function requireValid(ok: unknown): asserts ok { if (!ok) throw new InvalidGame(); }
@@ -27,12 +28,13 @@ function title(value:unknown) {
 }
 function fresh(name:string, minutes:unknown, now:number, source?:Room): Room {
   requireValid(typeof minutes==="number" && Number.isInteger(minutes) && minutes>=1 && minutes<=1440);
-  return {title:name,minutes,revision:0,created:now,people:source?.people??[],published:source?.published??[],
+  return {gps:source?.gps??false,title:name,minutes,revision:0,created:now,people:source?.people??[],published:source?.published??[],
     round:key(),codes:[],positions:[],corrections:[]};
 }
 function start(room:Room, now:number) {
   requireValid(room.people.length===room.published.flatMap(t=>t.members).length);
   room.game=advance(undefined,room.published,{command:"start",minutes:room.minutes},now);
+  room.activeFrom=now;
   delete room.scheduled;
 }
 // 予約開始と時刻固定の停止は読み取り時にもサーバー時計から算出する。
@@ -50,31 +52,33 @@ function tick(room:Room,now:number) {
 }
 function output(r:Room,id:string,user:User,manage:boolean,now:number) {
   const joined=r.people.some(p=>p.id===user.uid);
-  const info={id,title:r.title,minutes:r.minutes,joined,operator:user.operator,scheduled:r.scheduled??null};
+  const info={gps:!!r.gps,id,title:r.title,minutes:r.minutes,joined,operator:user.operator,scheduled:r.scheduled??null};
   if (!joined && !manage) return {...info,closed:!!r.game || !!r.scheduled};
   const live=view(r,user.uid,now);
   const index=live.teams.findIndex(t=>t.mine);
   const snapshot={name:r.title,minutes:r.minutes,starts:r.positions,positions:r.positions,
     hunter:r.published.findIndex(t=>t.hunter),scenario:"start" as const,game:r.game??null,auto:false,speed:1};
   return {...info,...live,round:r.round,fixed:!!r.fixedUntil,
-    pins:r.game && (manage || index>=0) ? live.teams.map((t,i)=>({
+    pins:!r.gps && r.game && (manage || index>=0) ? live.teams.map((t,i)=>({
       ...preview(snapshot,manage?-1:index,i),hunter:t.hunter,selected:t.mine,
     })):[],
     code:r.game && index>=0 && !live.teams[index].hunter && !r.game?.end ? r.codes[index]??null:null,
     admin:manage ? {people:r.people,teams:r.published,corrections:r.corrections,caught:r.game?.caught??[]} : null};
 }
 export function roomStore(event:DocumentReference) {
+  const devices=event.collection("owntracksTrials");
   const rooms=event.collection("testGames");
   return async (user:User,input:RoomInput) => {
     const {command,id,manage}=input;
     requireValid(typeof command==="string");
-    if (manage || !["join","read","scan","move"].includes(command)) requireAccess(user.operator);
+    if (manage || !["join","read","scan","move","issue","withdraw","health"].includes(command)) requireAccess(user.operator);
     if (command==="list") {
       const list=await rooms.orderBy("created","desc").select("title","created").get();
       return {items:list.docs.map(d=>({id:d.id,title:d.get("title"),created:d.get("created")}))};
     }
     if (command==="create") {
       const room=fresh(title(input.title),input.minutes,Date.now());
+      room.gps=input.gps===true;
       const ref=rooms.doc(key());
       await ref.create(room);
       return output(room,ref.id,user,true,Date.now());
@@ -82,11 +86,50 @@ export function roomStore(event:DocumentReference) {
     requireValid(typeof id==="string" && /^[a-f0-9]{32}$/.test(id));
     const ref=rooms.doc(id);
     return event.firestore.runTransaction(async tx=>{
-      let room=(await tx.get(ref)).data() as Room|undefined;
-      requireAccess(room);
+      const stored=(await tx.get(ref)).data() as Room|undefined;
+      requireAccess(stored);
+      let room:Room=stored;
       const now=Date.now();
       tick(room,now);
       const locked=room.scheduled || room.game;
+      if (command==="health" || command==="issue" || command==="withdraw") {
+        const mine=room.people.some(p=>p.id===user.uid);
+        requireAccess(room.gps && input.round===room.round && (mine || (manage && command==="health")));
+        const registry=room.devices??{};
+        if (command==="health") {
+          const people=manage?room.people:room.people.filter(p=>p.id===user.uid);
+          const rows=await Promise.all(people.map(async person=>{
+            const device=registry[person.id];
+            const data=device ? (await tx.get(devices.doc(device))).data():undefined;
+            const status={name:person.name,own:person.id===user.uid};
+            if (!data?.active || !data.consent || data.round!==room.round || data.end*1000<=now)
+              return {...status,enabled:false};
+            const last=data.latest;
+            return {...status,enabled:true,receivedAt:last?.receivedAt??null,measuredAt:last?.measuredAt??null,
+              accuracy:last?.accuracy??null,battery:last?.battery??null};
+          }));
+          return {rows,now};
+        }
+        const old=registry[user.uid];
+        if (command==="issue") requireValid(input.consent===true && !room.game?.end);
+        // 再発行・撤回ではハッシュと位置を同じトランザクションで消去する。
+        if (old) tx.set(devices.doc(old),{active:false,consent:false,expiresAt:new Date(now)});
+        delete registry[user.uid];
+        if (command==="withdraw") {
+          tx.update(ref,{devices:registry});
+          return {withdrawn:true};
+        }
+        const device=key(), password=randomBytes(32).toString("base64url");
+        const start=Math.ceil(now/1000), end=start+30*86400;
+        tx.create(devices.doc(device),{
+          hash:createHash("sha256").update(password).digest("hex"),active:true,consent:true,consentedAt:now,
+          start,end,expiresAt:new Date(end*1000),roomId:id,round:room.round,owner:user.uid,
+          count:0,maxGap:0,maxDelay:0,
+        });
+        registry[user.uid]=device;
+        tx.update(ref,{devices:registry});
+        return {device,password};
+      }
       if (command==="read") return output(room,id,user,manage===true,now);
       if (command==="join") {
         if (room.people.some(p=>p.id===user.uid)) return output(room,id,user,manage===true,now);
@@ -102,6 +145,7 @@ export function roomStore(event:DocumentReference) {
           const target=room.codes.findIndex(c=>c===input.code);
           room.game=advance(room.game,room.published,{command:"capture",target},now);
         } else {
+          requireValid(!room.gps);
           const station=input.target;
           requireValid(typeof station==="number" && Number.isInteger(station) && station>=0 && station<stations.length);
           room.positions[me]=station;
@@ -116,6 +160,9 @@ export function roomStore(event:DocumentReference) {
           return output(copy,dest.id,user,true,now);
         }
         if (command==="reset") {
+          for (const device of Object.values(room.devices??{})) {
+            tx.set(devices.doc(device),{active:false,consent:false,expiresAt:new Date(now)});
+          }
           room={...fresh(room.title,room.minutes,room.created,room),revision:room.revision};
         } else if (command==="start" || command==="schedule") {
           requireValid(!locked);
@@ -124,6 +171,14 @@ export function roomStore(event:DocumentReference) {
           requireValid(teams.length>=2 && teams.every(t=>t.members.length>0) &&
             teams.filter(t=>t.hunter).length===1 && teams.flatMap(t=>t.members).length===registered.size &&
             new Set(teams.map(t=>t.name)).size===teams.length);
+          if (room.gps) {
+            const deadline=command==="schedule" && typeof input.scheduled==="number" ? input.scheduled : now;
+            const ids=room.people.map(p=>room.devices?.[p.id]);
+            requireValid(ids.every((v):v is string=>!!v));
+            const entries=await tx.getAll(...ids.map(v=>devices.doc(v)));
+            requireValid(entries.every(row=>row.get("consent")===true && row.get("active")===true &&
+              row.get("round")===room.round && row.get("end")*1000>deadline+room.minutes*60000));
+          }
           room.published=teams;
           room.positions=teams.map((_,i)=>Math.floor(i*stations.length/teams.length));
           room.codes=teams.map(()=>key());
@@ -143,6 +198,7 @@ export function roomStore(event:DocumentReference) {
         } else {
           requireValid(room.game && ["pause","resume","capture","finish"].includes(String(command)));
           room.game=advance(room.game,room.published,input,now);
+          if (command==="resume") room.activeFrom=now;
           if (command==="pause" && input.fixed===true) room.fixedUntil=now+room.game.remaining;
           else delete room.fixedUntil;
         }

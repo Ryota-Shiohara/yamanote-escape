@@ -1,0 +1,84 @@
+import { useEffect, useRef, useState } from "react";
+import { roster } from "./session";
+
+type Row={name:string;own:boolean;enabled:boolean;measuredAt:number|null;receivedAt:number|null;accuracy:number|null;battery:number|null};
+type Props={id:string;round:string;joined:boolean;admin?:unknown;phase:string};
+type FileData={device:string;password:string};
+
+function download({device,password}:FileData) {
+  // 端末設定は本人の操作時のみ生成し、URL・永続ストレージに入れない。
+  const file=new Blob([JSON.stringify({
+    _type:"configuration",mode:3,monitoring:0,
+    url:"https://asia-northeast1-yamanote-escape.cloudfunctions.net/owntracks/game",
+    auth:true,usePassword:true,username:device,password,deviceId:device,tid:device.slice(0,2).toUpperCase(),
+    extendedData:false,cmd:false,allowRemoteLocation:false,remoteConfiguration:false,
+  })],{type:"application/octet-stream"});
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(file);
+  a.download="yamanote-test.otrc";
+  document.body.appendChild(a);
+  a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),15000);
+}
+function time(seconds:number) {
+  return new Date(seconds*1000).toLocaleTimeString("ja-JP",{timeZone:"Asia/Tokyo"});
+}
+export function Devices({room}:{room:Props}) {
+  const [rows,show]=useState<Row[]>([]);
+  const [now,tick]=useState(0);
+  const [busy,lock]=useState(false);
+  const [message,notify]=useState("");
+  const [agree,check]=useState(false);
+  const [file,save]=useState<FileData>();
+  const pending=useRef<AbortController|null>(null);
+  const dialog=useRef<HTMLDialogElement>(null);
+  async function request(command:"health"|"issue"|"withdraw") {
+    if(pending.current) return;
+    const c=new AbortController();
+    pending.current=c;lock(true);notify("");
+    const timer=setTimeout(()=>c.abort(),18000);
+    try {
+      const task={action:"room" as const,id:room.id,round:room.round,manage:!!room.admin};
+      if (command!=="health") {
+        save(undefined);
+        const result=await roster({...task,command,consent:agree},c.signal);
+        if (command==="issue" && dialog.current?.open) save(result);
+        check(false);
+        notify(command==="issue"?"発行しました。閉じる前に保存してください。":"同意を撤回し、端末の認証情報と最新位置を削除しました。");
+      }
+      const data=await roster({...task,command:"health"},c.signal);
+      show(data.rows);tick(data.now/1000);
+    } catch {show([]);notify("結果を確認できません。更新し、撤回できない場合はOwnTracksを停止して運営に連絡してください。");}
+    finally {clearTimeout(timer);pending.current=null;lock(false);}
+  }
+  useEffect(()=>()=>pending.current?.abort(),[]);
+  const enabled=rows.some(r=>r.own && r.enabled);
+  return <>
+    <button className="gps-btn" onClick={()=>{dialog.current?.showModal();void request("health");}}>GPS</button>
+    <dialog className="device-sheet" ref={dialog} onClose={()=>{save(undefined);check(false);notify("");show([]);}}>
+      <div><h2>OwnTracks 接続確認</h2><button onClick={()=>dialog.current?.close()}>閉じる</button></div>
+      <p>日本時間・確認時点の状態です。測位から3分を超えると遅延と表示します。</p>
+      {rows.map((r,i)=><article key={i}>
+        <b>{r.name}{r.own?"（自分）":""}</b>
+        <p>{!r.enabled?"未設定・失効":!r.measuredAt?"登録済み・未受信":now-r.measuredAt>180?"測位遅延":"受信あり"}</p>
+        {r.measuredAt && r.receivedAt && <small>測位 {time(r.measuredAt)} ／ 受信 {time(r.receivedAt)}<br/>
+          精度 {r.accuracy==null?"不明":r.accuracy+"m"} ／ 電池 {r.battery==null?"不明":r.battery+"%"}</small>}
+      </article>)}
+      <button disabled={busy} onClick={()=>request("health")}>接続状況を更新</button>
+      {message && <p role="status">{message}</p>}
+      {file && <button className="primary" onClick={()=>{download(file);save(undefined);notify("取込後はファイルを削除してください。");}}>本人専用設定を保存（.otrc）</button>}
+      {room.joined && <>
+        {enabled && <button disabled={busy} onClick={()=>{if(confirm("位置送信の同意を撤回し、最新位置を削除しますか？"))void request("withdraw");}}>撤回・最新位置を削除</button>}
+        {room.phase!=="ended" && <>
+          <h3>このテストの端末設定</h3>
+          <p>進行中の最新位置・精度・電池・測位時刻・受信時刻を保存します。運営は接続状態を確認できます。位置の地図共有はありません。発行から30日で失効し、順次削除します。撤回時は即時削除します。</p>
+          <p>設定は手動送信用です。自分の端末だけに取り込み、設定ファイルは共有せず削除してください。終了・撤回後はOwnTracksもQuietに戻してください。</p>
+          <label><input type="checkbox" checked={agree} onChange={e=>check(e.target.checked)}/> 位置情報の取扱いに同意する</label>
+          <button disabled={busy || !agree || !!file} className="primary" onClick={()=>{
+            if(!enabled || confirm("現在の端末設定と最新位置を消去して再発行しますか？"))void request("issue");
+          }}>{enabled?"本人用設定を再発行":"本人用設定を発行"}</button>
+        </>}
+      </>}
+    </dialog>
+  </>;
+}

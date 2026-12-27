@@ -164,3 +164,35 @@ test("iOS の一時設定を読み込んで認証し、停止・例外でファ�
     assert.equal((await inspect(db, id)).exists, false);
   }
 });
+
+test("ゲーム専用の同意・開催期間・停止中の再送・撤回・世代を検証",async()=>{
+  const event=db.doc("events/ye-001");
+  const roomId="a".repeat(32);
+  const room=event.collection("testGames").doc(roomId);
+  const now=nowSeconds();
+  const device=await issue(db,10,true,now-60);
+  const session=event.collection(collection).doc(device.id);
+  const data=(await ref(device).get()).data();
+  await ref(device).delete();
+  await session.create({...data,round:"one",roomId,owner:"test"});
+  const send=(t=now)=>ingest(db,credentials(basic(device)),point(t),now,()=>now,true);
+  const start=(now-10)*1000;
+  const settings={gps:true,round:"one",published:[{members:["test"]}],devices:{test:device.id},minutes:10};
+  await room.set(settings);
+  assert.equal(await send(),403);
+  await room.update({scheduled:start});
+  assert.equal(await send(now-8),200);
+  await room.set({...settings,activeFrom:start,game:{remaining:60000,runningSince:null}});
+  assert.equal(await send(),403);
+  await room.update({activeFrom:(now-2)*1000,game:{remaining:60000,runningSince:(now-2)*1000}});
+  assert.equal(await send(now-5),200);
+  assert.equal((await session.get()).get("count"),1);
+  assert.equal(await send(),200);
+  assert.equal((await session.get()).get("count"),2);
+  await room.update({round:"two"});
+  assert.equal(await send(),403);
+  await room.update({round:"one","game.end":"manual"});
+  assert.equal(await send(),403);
+  await session.set({active:false,consent:false});
+  assert.equal(await send(),401);
+});

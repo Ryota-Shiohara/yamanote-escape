@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { roster, demoCacheKey } from "./session";
 import { GameFrame } from "./Game";
+import { Devices } from "./Devices";
 import { Capture } from "./Scan";
 import type { RoomInput } from "../../../functions/src/rooms";
 import type { GameEvent } from "../../../functions/src/game";
@@ -13,7 +14,7 @@ export type RoomTask=RoomInput & {action:"room"};
 type Team={name:string;members:string[];hunter:boolean;id:string};
 type Summary={title:string;id:string;created:number};
 type Room={
-  id:string;title:string;minutes:number;joined:boolean;closed?:boolean;scheduled:number|null;
+  gps:boolean;id:string;title:string;minutes:number;joined:boolean;closed?:boolean;scheduled:number|null;
   operator:boolean;revision:number;round:string;phase:"waiting"|"running"|"paused"|"ended";
   teams:{name:string;hunter:boolean;mine:boolean}[];pins:(Pin & {area:string})[];code:string|null;
   admin?:{teams:Team[];people:{id:string;name:string}[];caught:number[];corrections:{target:number;reason:string;at:number}[]};
@@ -22,7 +23,7 @@ type Room={
 const errors:Record<string,string>={
   conflict:"進行が更新されました。最新の状態を確認してください。",
   room_denied:"招待が無効か、この操作の権限がありません。",
-  invalid_game:"現在の状態では実行できません。時刻・編成・QRの有効性を確認してください。",
+  invalid_game:"現在の状態では実行できません。時刻・編成・QR・全員のGPS設定（実GPS時）を確認してください。",
   invalid_teams:"各チームは1〜2人で、初期鬼は1組です。",
   membership_required:"第1回のDiscordサーバーへの所属を確認してください。",
   login_required:"再ログインしてください。",
@@ -44,6 +45,7 @@ export default function Rooms({invite,back}:{invite?:string;back:()=>void}) {
   const [storage,bind]=useState("");
   const [failed,fail]=useState(false);
   const [title,name]=useState("リハーサル");
+  const [gps,mode]=useState(false);
   const [minutes,duration]=useState("30");
   const mine=room?.teams?.find(t=>t.mine);
   const active=room?.phase==="running";
@@ -142,17 +144,18 @@ export default function Rooms({invite,back}:{invite?:string;back:()=>void}) {
     return <>
       <GameFrame demo phase={room.phase} duration={room.duration} left={left} end={room.end}
         teams={room.teams.map((t,i)=>({...t,area:room.pins[i]?.area}))} events={room.history}
-        field={{pins:room.pins}} tab={tab} select={select}
+        field={{pins:room.gps?undefined:room.pins}} tab={tab} select={select}
         tools={<button onClick={refresh} disabled={busy}>テスト・更新</button>}
         warning={<>{alert}{queued.length>0 && <div className="sync-warning">捕獲 {queued.length} 件を再送待ち。タブを閉じないでください。</div>}
           {failed && <div className="sync-warning">端末に保存できません。閉じる前に運営に連絡してください。</div>}
           <div className="test-actions">
             <button onClick={leave}>退出</button>
+            {room.gps && <Devices key={room.round} room={room}/>}
             {room.operator && <button disabled={busy || !!queued.length} onClick={()=>run({command:"read",manage:true})}>運営</button>}
             {active && mine && <button className="qr-btn" disabled={busy || !left} onClick={()=>open(true)}>{mine.hunter?"捕獲する":"QRを提示"}</button>}
           </div></>}
       >
-        {mine && active && <label className="test-move">架空の現在地
+        {!room.gps && mine && active && <label className="test-move">架空の現在地
           <select disabled={busy} value={room.pins.find(p=>p.selected)?.position} onChange={e=>run({command:"move",target:+e.target.value})}>
             {stations.map((s,i)=><option key={s} value={i}>{s}</option>)}</select></label>}
       </GameFrame>
@@ -170,15 +173,18 @@ export default function Rooms({invite,back}:{invite?:string;back:()=>void}) {
     <div className="entry-bar"><b className="wordmark">YAMANOTE <span>ESCAPE</span></b>
       <button className="text-action" onClick={leave}>戻る</button></div>
     <main className="entry-body">
-      <div className="entry-label">第1回　／　テスト専用・架空位置</div>
+      <div className="entry-label">第1回　／　テスト専用・{(room?room.gps:gps)?"実GPS接続確認":"架空位置"}</div>
       <div className="entry-heading"><h1>{room?.title??"複数人テスト"}</h1>
         {room && <button disabled={busy} className="text-action" onClick={refresh}>更新</button>}</div>
       {alert}
       <fieldset disabled={busy}>
       {!room && !invite && <>
-        <form onSubmit={e=>{e.preventDefault();void run({command:"create",title,minutes:Number(minutes)});}}>
+        <form onSubmit={e=>{e.preventDefault();void run({command:"create",title,gps,minutes:Number(minutes)});}}>
           <label>ゲーム名<input required maxLength={48} value={title} onChange={e=>name(e.target.value)}/></label>
           <label>制限時間（分）<input required type="number" min={1} max={1440} value={minutes} onChange={e=>duration(e.target.value)}/></label>
+          <label>位置モード<select value={gps?"gps":"mock"} onChange={e=>mode(e.target.value==="gps")}>
+            <option value="mock">架空位置</option><option value="gps">実GPS接続確認</option></select></label>
+          {gps && <p>全員の個別同意・設定発行が必要です。受信関数の準備後のみ利用してください。</p>}
           <button>テストゲームを作成</button>
         </form>
         <h2>作成済み</h2>
@@ -189,8 +195,12 @@ export default function Rooms({invite,back}:{invite?:string;back:()=>void}) {
         <p>{room.minutes} 分　／　{room.scheduled?"開始予定 "+stamp(room.scheduled)+"（日本時間）":
           room.phase==="ended"?"終了":active?"進行中":room.phase==="paused"?"停止中":"参加受付"}</p>
         {!room.joined && !room.closed && !room.scheduled && (!admin || room.phase==="waiting") && <>
-          <p>参加するとDiscordの表示名がこのテストの運営に共有されます。実際の位置は使いません。</p>
+          <p>参加するとDiscordの表示名がこのテストの運営に共有されます。{room.gps?"位置情報は参加後に別途同意が必要です。":"実際の位置は使いません。"}</p>
           <button onClick={()=>run({command:"join"})}>テストに参加する</button></>}
+        {room.gps && (admin || room.joined) && <>
+          <p>GPSから同意・端末設定・受信状況の確認・撤回ができます。</p>
+          <Devices key={room.round} room={room}/>
+        </>}
         {room.closed && <p>参加受付を終了しました。</p>}
         {room.joined && !admin && <p>参加済みです。開始までこの画面でお待ちください。</p>}
         {room.operator && !admin && <button onClick={()=>run({command:"read",manage:true})}>運営画面へ</button>}
