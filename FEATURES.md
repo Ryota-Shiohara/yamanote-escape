@@ -141,6 +141,7 @@
 | ロール・チャンネルの準備 | 中 | 方針 | 未 | チーム通話・チャット、鬼陣営、運営告知用。手動設定を尊重し重複作成を防ぐ | — |
 | 編成公開・捕獲後の同期 | 中 | 方針 | 未 | 下書きは非公開。Web確定後にロール変更し、失敗時はDiscord反映だけ再試行 | [#14] |
 | 進行通知とコマンド | 中 | 方針 | 一部 | テストで開始・停止・再開・捕獲・訂正・終了を個別に設定。常駐配信とコマンドは未対応 | [#26] |
+| VC入室通知 | 中 | 決定 | 一部 | [Gateway接続](services/voice/README.md)で対象VCの付属チャットに通知。常駐環境・管理画面との連携は未対応 | [#22] |
 | 障害時の継続・復旧 | 高 | 方針 | 未 | 現状は所属確認に依存。権限を守った継続方法、手動切替、復旧時の差分同期を設計 | [#17] [#18] |
 
 ## 基盤と検証
@@ -172,6 +173,7 @@
 [#18]: https://github.com/Ryota-Shiohara/yamanote-escape/pull/18
 [#20]: https://github.com/Ryota-Shiohara/yamanote-escape/pull/20
 [#21]: https://github.com/Ryota-Shiohara/yamanote-escape/pull/21
+[#22]: https://github.com/Ryota-Shiohara/yamanote-escape/pull/22
 [#23]: https://github.com/Ryota-Shiohara/yamanote-escape/pull/23
 [#24]: https://github.com/Ryota-Shiohara/yamanote-escape/pull/24
 [#25]: https://github.com/Ryota-Shiohara/yamanote-escape/pull/25
