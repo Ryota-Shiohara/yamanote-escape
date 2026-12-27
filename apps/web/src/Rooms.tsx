@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { roster, demoCacheKey } from "./session";
 import { GameFrame } from "./Game";
-import { Devices } from "./Devices";
+import { Devices,modeNames } from "./Devices";
 import { Capture } from "./Scan";
 import type { RoomInput } from "../../../functions/src/rooms";
 import type { GameEvent } from "../../../functions/src/game";
@@ -16,7 +16,7 @@ export type RoomTask=RoomInput & {action:"room"};
 type Team={name:string;members:string[];hunter:boolean;id:string};
 type Summary={title:string;id:string;created:number};
 type Room={
-  fine?:number;share?:boolean;separated?:string[];markers?:Marker[];now:number;gps:boolean;id:string;title:string;minutes:number;joined:boolean;closed?:boolean;scheduled:number|null;
+  format?:keyof typeof modeNames;warnings?:string[];fine?:number;share?:boolean;separated?:string[];markers?:Marker[];now:number;gps:boolean;id:string;title:string;minutes:number;joined:boolean;closed?:boolean;scheduled:number|null;
   operator:boolean;revision:number;round:string;phase:"waiting"|"running"|"paused"|"ended";
   teams:{name:string;hunter:boolean;mine:boolean}[];pins:(Pin & {area:string})[];code:string|null;
   admin?:{syncRooms:boolean;voice:boolean;delivery:Notices|null;teams:Team[];people:{id:string;name:string}[];caught:number[];corrections:{target:number;reason:string;at:number}[]};
@@ -48,15 +48,20 @@ export default function Rooms({invite,back}:{invite?:string;back:()=>void}) {
   const [failed,fail]=useState(false);
   const [title,name]=useState("リハーサル");
   const [locationMode,mode]=useState("mock");
+  const [format,setFormat]=useState<keyof typeof modeNames>("mesh");
   const [fine,setFine]=useState(500);
   const gps=locationMode!=="mock";
   const share=locationMode==="share";
   const [minutes,duration]=useState("30");
   const live=room?.share && !issue && time<30000 && room.phase==="running" && time<room.remaining;
   const positions=useMemo(()=>live && room?.markers ? room.markers.filter(m=>room.now-m.measuredAt*1000<600000):[],[live,room]);
-  const separation=live && !!room?.separated?.length && <div className="sync-warning" role="alert">
+  const separation=live && <>
+    {!!room?.warnings?.length && <div className="sync-warning" role="alert">
+      {room.warnings.join("・")} が範囲外の可能性があります。安全な場所で現在地と経路を確認してください。
+    </div>}
+    {!!room?.separated?.length && <div className="sync-warning" role="alert">
     {room.separated.join("・")} のペアが離れています。安全に合流してください。
-  </div>;
+  </div>}</>;
   const mine=room?.teams?.find(t=>t.mine);
   const active=room?.phase==="running";
   const admin=room?.admin;
@@ -205,19 +210,24 @@ export default function Rooms({invite,back}:{invite?:string;back:()=>void}) {
       {alert}
       <fieldset disabled={busy}>
       {!room && !invite && <>
-        <form onSubmit={e=>{e.preventDefault();void run({command:"create",title,gps,share,...(share?{fine}:{}),minutes:Number(minutes)});}}>
+        <form onSubmit={e=>{e.preventDefault();void run({command:"create",title,gps,share,...(share?{fine,format}:{}),minutes:Number(minutes)});}}>
           <label>ゲーム名<input required maxLength={48} value={title} onChange={e=>name(e.target.value)}/></label>
           <label>制限時間（分）<input required type="number" min={1} max={1440} value={minutes} onChange={e=>duration(e.target.value)}/></label>
           <label>位置モード<select value={locationMode} onChange={e=>mode(e.target.value)}>
             <option value="mock">架空位置</option><option value="gps">実GPS接続確認</option><option value="share">実GPS共有（試験）</option></select></label>
-          {share && <label>鬼から見た逃走者の公開範囲（10分ごとに抽選）
+          {share && <label>鬼に公開する逃走者の位置
+            <select value={format} onChange={e=>setFormat(e.target.value as keyof typeof modeNames)}>
+              {Object.entries(modeNames).map(([id,name])=><option key={id} value={id}>{name}</option>)}
+            </select>
+          </label>}
+          {share && <label>メッシュの幅（10分ごとに抽選）
             <select value={fine} onChange={e=>setFine(Number(e.target.value))}>
               <option value={500}>標準 ・ 2km、1km、500m</option>
               <option value={200}>標準 ＋ 200m</option>
               <option value={50}>標準 ＋ 200m、50m</option>
             </select>
           </label>}
-          {share && <p>一辺の長さです。逃走ペアが離れ続けた場合は、標準でも200m以下になります。</p>}
+          {share && <p>区や駅が判定できない場合もメッシュを使います。逃走ペアが離れ続けた場合は、標準でも200m以下になります。</p>}
           {gps && <p>全員の個別同意・設定発行が必要です。受信関数の準備後のみ利用してください。</p>}
           <button>テストゲームを作成</button>
         </form>

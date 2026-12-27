@@ -1,3 +1,5 @@
+import {boundary,districts} from "../../../functions/src/fieldData";
+import {pinGroups} from "./pinGroups";
 import { useEffect, useRef, useState } from "react";
 import type {Marker as LocationPin} from "../../../functions/src/visibility";
 import { MapArt } from "./Map";
@@ -5,13 +7,14 @@ import "maplibre-gl/dist/maplibre-gl.css";
 
 import { loop, layers, tracks, bus, stops, missions, type Place, type Layer } from "./transport";
 const lines = {tracks, bus:bus.map(p=>p.point)};
-const bounds: [[number,number],[number,number]] = [[139.699,35.619],[139.779,35.739]];
+const bounds: [[number,number],[number,number]] = [[139.698,35.616],[139.781,35.741]];
 export type Pin = { position: number; hunter: boolean; selected: boolean; coarse?: boolean };
 export type FieldProps = {locations?:LocationPin[];pins?: Pin[]; move?: (station: number)=>void};
 export function Field({locations,pins,move,focus,visible}: FieldProps & {focus?: Place; visible:boolean}) {
   const instance = useRef<import("maplibre-gl").Map | null>(null);
   const sheet = useRef<HTMLDialogElement>(null);
   const [show,set] = useState({teams:true,tracks:false,stations:false,bus:false,stops:false,missions:false,boundary:true});
+  const [detail,inspect]=useState<LocationPin[]>([]);
   const [label,highlight] = useState<Place>();
   const points = useRef<{place:Place; marker:import("maplibre-gl").Marker}[]>([]);
   const markers = useRef<import("maplibre-gl").Marker[]>([]);
@@ -30,14 +33,14 @@ export function Field({locations,pins,move,focus,visible}: FieldProps & {focus?:
     async function draw() {
       const { Map, Marker, LngLat } = await import("maplibre-gl");
       if (!active || !host.current) return;
-      const padding = count ? {top:68,bottom:62,left:32,right:32} : 26;
+      const padding = count || locations ? {top:54,bottom:88,left:28,right:28} : 26;
       map = new Map({
         container:host.current, bounds, fitBoundsOptions:{padding},
         dragRotate:false, touchPitch:false, maxZoom:17, minZoom:8,
         style:{version:8,sources:{
           gsi:{type:"raster",tileSize:256,tiles:["https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png"],
             attribution:'<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">地理院タイル（淡色地図）</a>'},
-          loop:{type:"geojson",data:{type:"LineString",coordinates:loop}},
+          loop:{type:"geojson",data:{type:"LineString",coordinates:boundary}},
         }, layers:[
           {id:"base",type:"raster",source:"gsi"},
           {id:"edge",type:"line",source:"loop",paint:{"line-color":"#fff","line-width":7}},
@@ -84,6 +87,9 @@ export function Field({locations,pins,move,focus,visible}: FieldProps & {focus?:
         map.addLayer({id:"areas",source:"areas",type:"fill",paint:{
           "fill-color":["case",["get","hunter"],"#111419","#134bde"],"fill-opacity":0.15,
         }});
+        map.addLayer({id:"area-edge",source:"areas",type:"line",paint:{
+          "line-color":["case",["get","hunter"],"#111419","#134bde"],"line-width":1.8,"line-dasharray":[3,2],
+        }});
         loaded(true);
       });
     }
@@ -93,7 +99,7 @@ export function Field({locations,pins,move,focus,visible}: FieldProps & {focus?:
   useEffect(()=>{
     if (!focus) return;
     set(old=>({...old,[focus.layer]:true}));
-    highlight(focus);
+    inspect([]);highlight(focus);
     if (ready) instance.current?.jumpTo({center:[focus.point[0],focus.point[1]],zoom:14});
   },[focus,ready]);
   useEffect(()=>{
@@ -138,29 +144,47 @@ export function Field({locations,pins,move,focus,visible}: FieldProps & {focus?:
       return {type:"Feature" as const,properties:{hunter},geometry:{type:"Polygon" as const,
         coordinates:[[[x-w,y-h],[x+w,y-h],[x+w,y+h],[x-w,y+h],[x-w,y-h]]]}};
     });
+    const regions=items.flatMap(m=>m.wards??[]).flatMap(name=>districts[name]??[]);
+    for(const ring of regions) rects.push({type:"Feature",properties:{hunter:false},
+      geometry:{type:"Polygon",coordinates:[ring]}});
     source?.setData({type:"FeatureCollection",features:rects});
+    inspect([]);
+    let refresh:()=>void;
     if(items.length) void import("maplibre-gl").then(({Marker})=>{
       if(!active) return;
-      for(const item of items) {
-        const element=document.createElement("div");
-        element.className="gps-marker"+(item.hunter?" hunter":"")+(item.radius?" wide":"");
-        element.textContent=item.label+(item.member===undefined?"":"-"+(item.member+1));
-        element.title=item.area;
-        drawn.push(new Marker({element}).setLngLat(item.point).addTo(map));
-      }
+      refresh=()=>{
+        drawn.splice(0).forEach(m=>m.remove());
+        for(const group of pinGroups(items,p=>map.project(p))) {
+          const item=group[0];
+          const element=document.createElement("button");
+          element.type="button";
+          element.className="gps-marker"+(item.hunter?" hunter":"")+(item.area!=="詳細"?" wide":"");
+          element.textContent=group.length>1?(item.hunter?"鬼":"逃")+"×"+group.length:
+            item.label+(item.member===undefined?"":"-"+(item.member+1));
+          element.setAttribute("aria-label",group.map(m=>"チーム"+m.label+" "+m.area).join("、"));
+          element.onclick=e=>{e.stopPropagation();inspect(group);highlight(undefined);};
+          drawn.push(new Marker({element}).setLngLat(item.point).addTo(map));
+        }
+      };
+      refresh();
+      map.on("zoomend",refresh);
     });
-    return ()=>{active=false;drawn.forEach(m=>m.remove());};
+    return ()=>{active=false;if(refresh) map.off("zoomend",refresh);drawn.forEach(m=>m.remove());};
   },[locations,show.teams,visible,ready,offline]);
   return <div className="field" hidden={!visible}>
     <div ref={host} style={{position:"absolute",inset:0,visibility:offline?"hidden":"visible"}}/>
     {(offline || !ready) && <MapArt field boundary={show.boundary} pins={show.teams?pins:undefined}/>}
-    <div className="key">{offline?"模式図":ready?"山手線（駅間は概略）":"地図を読込中"}　·　{locations?(offline?"位置表示不可":locations.length?"実GPS・点線は概略":"共有位置なし"):pins?(pins.some(p=>p.coarse)?"点線は概略（仮）":"架空位置"):"位置共有なし"}</div>
+    <div className="key">{offline?"模式図":ready?"山手線（参考境界）":"地図を読込中"}　·　{locations?(offline?"位置表示不可":locations.length?"実GPS・点線は概略":"共有位置なし"):pins?(pins.some(p=>p.coarse)?"点線は概略（仮）":"架空位置"):"位置共有なし"}</div>
     <button className="layer-btn" aria-haspopup="dialog" onClick={()=>sheet.current?.showModal()}>
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>レイヤー
     </button>
+    {!!detail.length && !label && <button className="pin-label gps-info" onClick={()=>inspect([])}>
+      {detail.map(m=><span key={m.team+"-"+m.member}>TEAM {m.label}{m.member===undefined?"":"-"+(m.member+1)}　{m.area}</span>)}　閉じる
+    </button>}
     {label && show[label.layer] && <button className="pin-label" onClick={()=>highlight(undefined)}>{label.name}　{offline?"表示不可":label.line} ×</button>}
     <dialog className="layers" ref={sheet} aria-label="地図レイヤー">
       <div><strong>地図レイヤー</strong><button onClick={()=>sheet.current?.close()}>閉じる</button></div>
+      <p>境界・駅・区は国土数値情報（鉄道2024年・行政区域2025年）を加工。境界は目安です。ピンをタップすると公開範囲を確認できます。</p>
       <p>線は一部区間の概略です。利用できる経路は未確認です。背景地図の表記は残ります。</p>
       {(Object.keys(layers) as Layer[]).map(key=>{
         const reason=(!count && (key==="teams" && !locations || key==="missions"))?"デモのみ":
@@ -171,6 +195,6 @@ export function Field({locations,pins,move,focus,visible}: FieldProps & {focus?:
       })}
     </dialog>
     {offline ? <button onClick={()=>{ loaded(false); fallback(false); reload(retry+1); }}>地図を再読込</button> :
-      ready && <button onClick={()=>{highlight(undefined);reset.current();}}>全域を表示</button>}
+      ready && <button onClick={()=>{inspect([]);highlight(undefined);reset.current();}}>全域を表示</button>}
   </div>;
 }

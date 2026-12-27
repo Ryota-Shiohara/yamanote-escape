@@ -207,7 +207,7 @@ test("端末ごとに公開間隔を分け、共有に同意していない資�
   const session=event.collection(collection).doc(device.id);
   await session.create({...data,round:"two",roomId,owner:"user"});
   await event.collection("testGames").doc(roomId).create({
-    share:true,fine:50,gps:true,round:"two",published:[{members:["user"]}],devices:{user:device.id},
+    share:true,fine:50,format:"station",gps:true,round:"two",published:[{members:["user"]}],devices:{user:device.id},
     minutes:10,scheduled:(now-30)*1000,
   });
   const send=t=>ingest(db,credentials(basic(device)),point(t),t,()=>t,true);
@@ -215,6 +215,8 @@ test("端末ごとに公開間隔を分け、共有に同意していない資�
   await session.update({share:true});
   assert.equal(await send(now),403);
   await session.update({fine:50});
+  assert.equal(await send(now),403);
+  await session.update({format:"station"});
   for(const offset of [0,6,11,19]) assert.equal(await send(now+offset),200);
   const slots=(await session.get()).get("slots");
   assert.equal(slots[10].measuredAt,now+11);

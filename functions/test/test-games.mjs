@@ -137,14 +137,16 @@ try {
   await assert.rejects(device(a,"issue",{consent:true}),Forbidden);
   assert.equal((await devices.doc(final.device).get()).get("active"),false);
   await assert.rejects(run(op,{...make,gps:true,share:true,fine:10}),InvalidGame);
-  const shared=await run(op,{...make,gps:true,share:true,fine:50});
+  await assert.rejects(run(op,{...make,gps:true,share:true,format:"raw"}),InvalidGame);
+  const shared=await run(op,{...make,gps:true,share:true,fine:50,format:"ward"});
   assert.equal(shared.fine,50);
   const send=(who,command,extra={})=>run(who,{command,id:shared.id,round:shared.round,...extra});
   await send(op,"join");await send(a,"join");
   await assert.rejects(send(a,"issue",{consent:true}),InvalidGame);
   await assert.rejects(send(a,"issue",{consent:true,share:true}),InvalidGame);
   await assert.rejects(send(a,"issue",{consent:true,share:true,fine:200}),InvalidGame);
-  const terminals=await Promise.all([op,a].map(u=>send(u,"issue",{consent:true,share:true,fine:50})));
+  await assert.rejects(send(a,"issue",{consent:true,share:true,fine:50}),InvalidGame);
+  const terminals=await Promise.all([op,a].map(u=>send(u,"issue",{consent:true,share:true,fine:50,format:"ward"})));
   await send(op,"start",setup);
   const startAt=Date.now()-30000;
   await event.collection("testGames").doc(shared.id).update({activeFrom:startAt});
@@ -156,7 +158,7 @@ try {
   const hunter=await send(op,"read");
   assert.equal(hunter.markers.length,2);
   assert.equal(hunter.markers[0].radius,0);
-  assert(hunter.markers[1].radius>0);
+  assert(hunter.markers[1].wards.length>0);
   const runnerView=await send(a,"read");
   assert(runnerView.markers[0].radius>4000);
   assert.equal(runnerView.markers[1].radius,0);
@@ -164,6 +166,10 @@ try {
   const operator=await send(op,"read",{manage:true});
   assert(operator.markers.every(m=>m.radius===0));
   assert(!JSON.stringify(runnerView).includes("35.685123"));
+  await devices.doc(terminals[1].device).update({"latest.longitude":139.62});
+  assert.deepEqual((await send(a,"read")).warnings,["自分"]);
+  assert.deepEqual((await send(op,"read")).warnings,[]);
+  assert.deepEqual((await send(op,"read",{manage:true})).warnings,[a.name]);
   await send(a,"withdraw");
   assert.equal((await send(op,"read")).markers.length,1);
   assert.equal((await send(a,"read")).markers,undefined);

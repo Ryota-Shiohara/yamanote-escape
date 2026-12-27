@@ -1,8 +1,9 @@
+import {hint,type Format} from "./field";
 // 実際の端末ID・電池・精度はこの関数の返り値に含めない。
 export type Sample={latitude:number;longitude:number;measuredAt:number;receivedAt:number;accuracy?:number};
 export type Feed={separatedSince?:number|null;latest?:Sample;slots?:Record<string,Sample>};
 type Side={name?:string;members:string[];hunter:boolean};
-export type Marker={label:string;team:number;member?:number;point:[number,number];area:string;radius:number;measuredAt:number;hunter:boolean};
+export type Marker={wards?:string[];station?:boolean;label:string;team:number;member?:number;point:[number,number];area:string;radius:number;measuredAt:number;hunter:boolean};
 export const policy={
   stale:180,hide:600,rotation:600,minimumSeparation:250,grace:120,
   runnerSteps:[2000,1000,500],hunterSteps:[15,30,45,60],
@@ -47,7 +48,7 @@ export function pairState(side:Side,feeds:Map<string,Feed>,now:number,from:numbe
   return since>=from && now-since>=policy.grace?"extended":"warning";
 }
 export function visible(sides:Side[],feeds:Map<string,Feed>,viewer:string,manage:boolean,
-  now:number,from:number,choose:(team:number,epoch:number,extended:boolean)=>number) {
+  now:number,from:number,choose:(team:number,epoch:number,extended:boolean)=>number,format:Format="mesh",draw?:(team:number,epoch:number)=>Format) {
   const index=sides.findIndex(t=>t.members.includes(viewer));
   const result:Marker[]=[];
   if (!manage && index<0) return result;
@@ -63,8 +64,12 @@ export function visible(sides:Side[],feeds:Map<string,Feed>,viewer:string,manage
     });
     if (!side.hunter && !manage) candidates.sort((a,b)=>best(a.s,b.s)).splice(1);
     for (const {s,member} of candidates) {
-      const shown=precise?{point:[s.longitude,s.latitude] as [number,number],area:"詳細",radius:0}:
-        mesh(s,side.hunter?6000:choose(team,Math.floor(s.receivedAt/policy.rotation),extended));
+      const epoch=Math.floor(s.receivedAt/policy.rotation);
+      const mode=format==="mix"?(draw?.(team,epoch)??"mesh"):format;
+      const geo=!precise && !side.hunter && sides[index].hunter && !extended
+        ? hint(s,mode):undefined;
+      const shown=geo??(precise?{point:[s.longitude,s.latitude] as [number,number],area:"詳細",radius:0}:
+        mesh(s,side.hunter?6000:choose(team,epoch,extended)));
       result.push({...shown,label:side.name?.replace(/^TEAM /,"")??String(team+1),team,...(side.hunter || manage?{member}:{}),hunter:side.hunter,measuredAt:s.measuredAt});
     }
   });
