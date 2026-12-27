@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
+import { firstEvent } from "../lib/discord.js";
 import { roomStore, Forbidden } from "../lib/rooms.js";
 import { Conflict, InvalidGame } from "../lib/game.js";
 
@@ -133,6 +134,45 @@ try {
   assert.equal((await send(a,"read")).markers,undefined);
   await send(op,"pause",{manage:true,revision:hunter.revision});
   assert.equal((await send(op,"read")).markers,undefined);
+  const notifications=await run(op,make);
+  const channel="100000000000000001";
+  const messages=[];
+  let fail=true;
+  const client={bot:"fixture",request:async(url,opts)=>{
+    assert.equal(opts.redirect,"error");
+    if(opts.method==="GET") return Response.json({id:channel,type:0,guild_id:firstEvent.guildId});
+    assert.equal(url,"https://discord.com/api/v10/channels/"+channel+"/messages");
+    messages.push(JSON.parse(opts.body));
+    return new Response("{}",{status:fail?429:200});
+  }};
+  const notice=(who,command,extra={})=>run(who,{command,id:notifications.id,round:notifications.round,
+    manage:who===op,...extra},client);
+  const options={channel,kinds:["start","capture","end"],revision:0};
+  await assert.rejects(notice(a,"notifications",options),Forbidden);
+  await notice(op,"notifications",options);
+  await notice(op,"join");
+  const enrolled=await notice(a,"join");
+  const begin=await notice(op,"start",{...setup,revision:enrolled.revision});
+  assert.equal(begin.admin.delivery.count,1);
+  assert.equal(messages.length,0);
+  await assert.rejects(notice(a,"deliver"),Forbidden);
+  assert.equal((await notice(op,"deliver")).status,"failed");
+  assert.equal((await notice(op,"read")).phase,"running");
+  assert.equal((await notice(op,"deliver")).status,"idle");
+  fail=false;
+  const sent=await Promise.all([1,2].map(()=>notice(op,"deliver",{retry:true})));
+  assert.equal(sent.filter(r=>r.status==="sent").length,1);
+  assert.equal(messages.length,2);
+  assert.equal(messages[0].nonce,messages[1].nonce);
+  assert.deepEqual(messages[1].allowed_mentions,{parse:[]});
+  const read=await notice(a,"read");
+  assert(!JSON.stringify(read).includes(channel));
+  await notice(op,"scan",{code:read.code});
+  assert.equal((await notice(op,"read")).admin.delivery.count,2);
+  assert.equal((await notice(op,"deliver")).status,"sent");
+  assert.match(messages[2].content,/鬼に転換.*\n.*全組捕獲/);
+  assert.equal((await notice(op,"read")).admin.delivery.count,0);
+  console.log("通知の運営権限・同時送信・Discord障害・再送 OK");
   console.log("共有同意・陣営別の加工・停止中の非公開 OK");
   console.log("同意・再発行・接続情報・撤回・リセット OK");
   console.log("複数人テスト・予約・停止・同時捕獲・訂正・複製・本番分離 OK");

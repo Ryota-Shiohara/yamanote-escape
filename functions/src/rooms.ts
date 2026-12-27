@@ -1,3 +1,4 @@
+import { deliver, enqueue, notices, verifyDestination, type Delivery, type DiscordClient } from "./notices";
 import { visible, pairState, policy, type Feed } from "./visibility";
 import { createHash, randomBytes } from "node:crypto";
 import type { DocumentReference } from "firebase-admin/firestore";
@@ -10,14 +11,14 @@ type User = { uid:string; name:string; operator:boolean };
 type Team = ReturnType<typeof validateTeams>[number];
 type Correction = {reason:string; at:number; actor:string; target:number};
 type Room = {
-  share?:boolean; seed?:string; gps?:boolean; activeFrom?:number; devices?:Record<string,string>;
+  delivery?:Delivery; share?:boolean; seed?:string; gps?:boolean; activeFrom?:number; devices?:Record<string,string>;
   title:string; revision:number; created:number; minutes:number;
   people:{id:string;name:string}[]; published:Team[];
   game?:Game; scheduled?:number; fixedUntil?:number;
   round:string; codes:string[]; positions:number[]; corrections:Correction[];
 };
 export type RoomInput = Command & {
-  id?:unknown; teams?:unknown; title?:unknown; code?:unknown; reason?:unknown;
+  channel?:unknown; kinds?:unknown; retry?:unknown; id?:unknown; teams?:unknown; title?:unknown; code?:unknown; reason?:unknown;
   share?:unknown; gps?:unknown; consent?:unknown; round?:unknown; scheduled?:unknown; fixed?:unknown; manage?:unknown;
 };
 const key = () => randomBytes(16).toString("hex");
@@ -64,12 +65,13 @@ function output(r:Room,id:string,user:User,manage:boolean,now:number) {
       ...preview(snapshot,manage?-1:index,i),hunter:t.hunter,selected:t.mine,
     })):[],
     code:r.game && index>=0 && !live.teams[index].hunter && !r.game?.end ? r.codes[index]??null:null,
-    admin:manage ? {people:r.people,teams:r.published,corrections:r.corrections,caught:r.game?.caught??[]} : null};
+    admin:manage ? {delivery:r.delivery?{channel:r.delivery.channel,kinds:r.delivery.kinds,
+      count:r.delivery.messages.length,failed:!!r.delivery.failed,sent:r.delivery.sent??null}:null,people:r.people,teams:r.published,corrections:r.corrections,caught:r.game?.caught??[]} : null};
 }
 export function roomStore(event:DocumentReference) {
   const devices=event.collection("owntracksTrials");
   const rooms=event.collection("testGames");
-  return async (user:User,input:RoomInput) => {
+  return async (user:User,input:RoomInput,client?:DiscordClient) => {
     const {command,id,manage}=input;
     requireValid(typeof command==="string");
     if (manage || !["join","read","scan","move","issue","withdraw","health"].includes(command)) requireAccess(user.operator);
@@ -87,12 +89,28 @@ export function roomStore(event:DocumentReference) {
     }
     requireValid(typeof id==="string" && /^[a-f0-9]{32}$/.test(id));
     const ref=rooms.doc(id);
+    if (command==="deliver" || command==="notifications") {
+      requireAccess(user.operator && manage===true && client);
+      if(command==="deliver") return deliver(event,id,input.round,client,input.retry===true);
+      if(input.channel!==null) {
+        const d=notices(input.channel,input.kinds);
+        await verifyDestination(client,d.channel);
+      }
+    }
     return event.firestore.runTransaction(async tx=>{
       const stored=(await tx.get(ref)).data() as Room|undefined;
       requireAccess(stored);
       let room:Room=stored;
       const now=Date.now();
+      const before=room.game?.history??[];
       tick(room,now);
+      const collect=()=>{
+        if(!room.delivery) return false;
+        const changes=room.game?.history?.filter(e=>!before.includes(e))??[];
+        if(!changes.length) return false;
+        enqueue(room.delivery,changes,room.published);
+        return true;
+      };
       const locked=room.scheduled || room.game;
       if (command==="health" || command==="issue" || command==="withdraw") {
         const mine=room.people.some(p=>p.id===user.uid);
@@ -133,14 +151,16 @@ export function roomStore(event:DocumentReference) {
         return {device,password};
       }
       if (command==="read") {
+        const changed=manage && collect();
         const result=output(room,id,user,manage===true,now);
         if (!room.gps || !room.share || !room.seed || !room.game || room.game.runningSince===null ||
-            (!manage && !room.published.some(t=>t.members.includes(user.uid)))) return result;
+            (!manage && !room.published.some(t=>t.members.includes(user.uid)))) {if(changed) tx.set(ref,room);return result;}
         const sides=room.published.map((t,i)=>({...t,hunter:t.hunter || room.game!.caught.includes(i)}));
         const feeds=new Map<string,Feed>();
         const ids=Object.values(room.devices??{});
-        if (!ids.length) return result;
+        if (!ids.length) {if(changed) tx.set(ref,room);return result;}
         const docs=await tx.getAll(...ids.map(d=>devices.doc(d)));
+        if(changed) tx.set(ref,room);
         for (const row of docs) {
           const data=row.data();
           if (data?.share===true && data.consent===true && data.active===true && data.end*1000>now &&
@@ -190,7 +210,12 @@ export function roomStore(event:DocumentReference) {
           tx.create(dest,copy);
           return output(copy,dest.id,user,true,now);
         }
-        if (command==="reset") {
+        if (command==="notifications") {
+          if ((room.delivery?.until??0)>now) throw new Conflict();
+          if (input.channel===null) delete room.delivery;
+          else room.delivery=notices(input.channel,input.kinds);
+        } else if (command==="reset") {
+          if ((room.delivery?.until??0)>now) throw new Conflict();
           for (const device of Object.values(room.devices??{})) {
             tx.set(devices.doc(device),{active:false,consent:false,expiresAt:new Date(now)});
           }
@@ -234,6 +259,7 @@ export function roomStore(event:DocumentReference) {
           else delete room.fixedUntil;
         }
       }
+      if(command!=="notifications") collect();
       room.revision++;
       tx.set(ref,room);
       return output(room,id,user,manage===true,now);

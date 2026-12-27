@@ -1,3 +1,4 @@
+import { Announcements, type Notices } from "./Announcements";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { roster, demoCacheKey } from "./session";
@@ -18,13 +19,13 @@ type Room={
   share?:boolean;separated?:string[];markers?:Marker[];now:number;gps:boolean;id:string;title:string;minutes:number;joined:boolean;closed?:boolean;scheduled:number|null;
   operator:boolean;revision:number;round:string;phase:"waiting"|"running"|"paused"|"ended";
   teams:{name:string;hunter:boolean;mine:boolean}[];pins:(Pin & {area:string})[];code:string|null;
-  admin?:{teams:Team[];people:{id:string;name:string}[];caught:number[];corrections:{target:number;reason:string;at:number}[]};
+  admin?:{delivery:Notices|null;teams:Team[];people:{id:string;name:string}[];caught:number[];corrections:{target:number;reason:string;at:number}[]};
   remaining:number;duration:number;fixed:boolean;end:"manual"|"all"|"time"|null;history:GameEvent[];
 };
 const errors:Record<string,string>={
   conflict:"進行が更新されました。最新の状態を確認してください。",
   room_denied:"招待が無効か、この操作の権限がありません。",
-  invalid_game:"現在の状態では実行できません。時刻・編成・QR・全員のGPS設定（実GPS時）を確認してください。",
+  invalid_game:"現在の状態では実行できません。時刻・編成・QR・全員のGPS設定（実GPS時）・Discord通知先を確認してください。",
   invalid_teams:"各チームは1〜2人で、初期鬼は1組です。",
   membership_required:"第1回のDiscordサーバーへの所属を確認してください。",
   login_required:"再ログインしてください。",
@@ -230,6 +231,7 @@ export default function Rooms({invite,back}:{invite?:string;back:()=>void}) {
         {room.operator && !admin && <button onClick={()=>run({command:"read",manage:true})}>運営画面へ</button>}
         {admin && <>
           {room.joined && <button className="outline-btn" onClick={()=>run({command:"read",manage:false})}>参加者画面へ</button>}
+          <Announcements key={room.round} room={room} delivery={admin.delivery} run={run} refresh={refresh}/>
           <Control key={room.id+room.round} room={room} run={run}/>
           <button className="text-action" onClick={()=>run({command:"list"})}>← 一覧に戻る</button>
         </>}

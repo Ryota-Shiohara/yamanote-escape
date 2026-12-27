@@ -95,7 +95,7 @@ export async function handleRoster(action: unknown, authorization: string | unde
     const username = member.user.username;
     const name = member.nick || member.user.global_name || username;
     if (typeof name !== "string" || typeof username !== "string" || !username) return unavailable;
-    if (action === "room") return {status:200,body:await deps.store.rooms({uid,name,operator},input)};
+    if (action === "room") return {status:200,body:await deps.store.rooms({uid,name,operator},input,{bot:deps.bot,request:deps.request})};
     if (action === "join") await deps.store.register(uid, { name, username });
     const joined = action === "join" || await deps.store.registered(uid);
     if (action === "rename") {
