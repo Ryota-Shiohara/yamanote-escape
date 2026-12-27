@@ -2,7 +2,7 @@
 
 山手線の内側を舞台にした、2人1組の都市型鬼ごっこを支援するプロジェクトです。矢上祭実行委員会 IT局のレクリエーション企画として、スマートフォンから地図の確認や捕獲報告ができる仕組みを検討しています。
 
-**現在は企画・要件定義の段階です。** [初期の技術構成](docs/decisions/001-tech-stack.md)を決定しました。地図タイル配信元と位置公開の詳細は検討中です。
+**要件整理と並行して、OwnTracksのローカル受信検証を始めました。** [初期の技術構成](docs/decisions/001-tech-stack.md)を決定しました。地図タイル配信元と位置公開の詳細は検討中です。
 
 [企画紹介サイト](https://yamanote-escape-it.ryota-shiohara.chatgpt.site/)
 
@@ -23,3 +23,17 @@
 ## 公開リポジトリでの注意
 
 サンプルには架空のデータを使います。実際の参加者名簿、位置履歴、参加コード、OwnTracksの個人設定、Webhook URL、認証情報は、ファイル・Issue・Pull Request・スクリーンショットに含めないでください。
+
+## ローカルで受信テストを実行する
+
+Node.js 24 と pnpm 11.25.0 を使います。リポジトリ直下で順に実行してください。Firebaseのプロジェクト作成やログインは不要です。
+
+```sh
+pnpm install --frozen-lockfile
+pnpm test
+pnpm smoke
+```
+
+`pnpm test` は受信判定の単体テストです。`pnpm smoke` はFunctionsエミュレーターを起動し、架空のメッセージ7件をHTTPで送信してから停止します。両方のテストでTypeScriptをコンパイルします。
+
+手動で試す場合は `pnpm lab` で起動し、別のターミナルから `node functions/test/smoke.mjs` を実行します。終了は Ctrl+C です。実端末は接続しないでください。[検証範囲と制約](docs/research/owntracks.md#ローカル受信テスト)も確認してください。
