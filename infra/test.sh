@@ -108,3 +108,7 @@ if bash update-access.sh functions <<< deploy-functions; then exit 1; fi
 export CHANGES='{"resource_changes":[{"address":"google_firestore_field.trial_expiry","change":{"actions":["create"]}}]}'
 if bash update-access.sh <<< deploy-rules; then exit 1; fi
 bash update-access.sh functions <<< deploy-functions
+if bash update-access.sh discord <<< deploy-discord; then exit 1; fi
+export CHANGES='{"resource_changes":[{"address":"google_secret_manager_secret.discord_client","change":{"actions":["create"]}}]}'
+if bash update-access.sh functions <<< deploy-functions; then exit 1; fi
+bash update-access.sh discord <<< deploy-discord

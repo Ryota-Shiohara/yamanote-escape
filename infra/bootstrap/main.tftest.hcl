@@ -80,3 +80,16 @@ run "trial_scope" {
     error_message = "検証の期限、受信権限、デプロイ先を確認してください。"
   }
 }
+
+run "discord_scope" {
+  command = plan
+  assert {
+    condition = (
+      google_service_account.discord_login.account_id == "discord-login" &&
+      google_secret_manager_secret.discord_client.secret_id == "DISCORD_CLIENT_SECRET" &&
+      google_secret_manager_secret_iam_member.discord_login.role == "roles/secretmanager.secretAccessor" &&
+      toset(google_project_iam_custom_role.discord_sign.permissions) == toset(["iam.serviceAccounts.signBlob"])
+    )
+    error_message = "Discordログイン専用のアカウントとシークレット、署名権限を確認してください。"
+  }
+}
