@@ -1,5 +1,6 @@
 packages:
   - functions
+  - apps/web
 allowBuilds:
   '@firebase/util': false
   protobufjs: false

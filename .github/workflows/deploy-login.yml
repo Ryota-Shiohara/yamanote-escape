@@ -1,0 +1,60 @@
+name: Deploy Discord Login
+on:
+  workflow_dispatch:
+    inputs:
+      approved_sha:
+        description: 確認済み main の完全なコミット SHA
+        type: string
+        required: true
+
+permissions: {}
+concurrency:
+  group: deploy-login
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.repository_id == '1513087399' && github.actor_id == '169583185' && github.ref == 'refs/heads/main' && github.run_attempt == 1
+    environment: production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      APPROVED_SHA: ${{ inputs.approved_sha }}
+    steps:
+      - name: 承認対象を確認
+        run: '[[ "$APPROVED_SHA" == "$GITHUB_SHA" ]]'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: npm install --global pnpm@11.25.0
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --dir functions build
+      - name: 認証関数だけを転送
+        run: |
+          bash infra/package-login.sh "$RUNNER_TEMP/login"
+          cd "$RUNNER_TEMP/login"
+          gcloud meta list-files-for-upload | sed -e 's|^\./||' -e '/^\.gcloudignore$/d' | LC_ALL=C sort > "$RUNNER_TEMP/files"
+          diff -u <(printf "%s\n" discord.js login.js package-lock.json package.json) "$RUNNER_TEMP/files"
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77
+        id: auth
+        with:
+          project_id: yamanote-escape
+          workload_identity_provider: projects/329501088756/locations/global/workloadIdentityPools/yamanote-login/providers/actions
+          service_account: github-login@yamanote-escape.iam.gserviceaccount.com
+      - name: Discordログイン関数をデプロイ（公開権限は別管理）
+        run: |
+          gcloud functions deploy discordLogin --project=yamanote-escape \
+            --gen2 --runtime=nodejs24 --region=asia-northeast1 \
+            --source="$RUNNER_TEMP/login" --entry-point=discordLogin --trigger-http \
+            --service-account=discord-login@yamanote-escape.iam.gserviceaccount.com \
+            --build-service-account=projects/yamanote-escape/serviceAccounts/owntracks-build@yamanote-escape.iam.gserviceaccount.com \
+            --docker-repository=projects/yamanote-escape/locations/asia-northeast1/repositories/owntracks-trial \
+            --set-secrets=DISCORD_CLIENT_SECRET=DISCORD_CLIENT_SECRET:latest \
+            --min-instances=0 --max-instances=2 --quiet

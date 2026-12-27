@@ -103,7 +103,7 @@ if CHANGES=$(jq '.resource_changes[0].address="google_project_iam_member.databas
 bash update-access.sh <<< deploy-rules
 [[ -e "$tmp/access-applied" ]]
 bash ready.sh functions
-if bash ready.sh hosting; then exit 1; fi
+bash ready.sh hosting
 if bash update-access.sh functions <<< deploy-functions; then exit 1; fi
 export CHANGES='{"resource_changes":[{"address":"google_firestore_field.trial_expiry","change":{"actions":["create"]}}]}'
 if bash update-access.sh <<< deploy-rules; then exit 1; fi
@@ -112,3 +112,7 @@ if bash update-access.sh discord <<< deploy-discord; then exit 1; fi
 export CHANGES='{"resource_changes":[{"address":"google_secret_manager_secret.discord_client","change":{"actions":["create"]}}]}'
 if bash update-access.sh functions <<< deploy-functions; then exit 1; fi
 bash update-access.sh discord <<< deploy-discord
+if bash update-access.sh web <<< deploy-web; then exit 1; fi
+export CHANGES='{"resource_changes":[{"address":"google_service_account.publisher[\"login\"]","change":{"actions":["create"]}}]}'
+if bash update-access.sh functions <<< deploy-functions; then exit 1; fi
+bash update-access.sh web <<< deploy-web

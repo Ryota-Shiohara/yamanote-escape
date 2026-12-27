@@ -11,5 +11,5 @@ if [[ ! -s "$source_dir/package.json" || "$(realpath "$source_dir")" != "$PWD/$s
   exit 1
 fi
 if [[ "$1" == hosting ]]; then
-  jq -e '.hosting.public == "apps/web/dist"' firebase.json >/dev/null
+  jq -e '.hosting.public == "apps/web/dist" and .hosting.rewrites[0] == {"source":"/api/discord","function":{"functionId":"discordLogin","region":"asia-northeast1"}}' firebase.json >/dev/null
 fi
