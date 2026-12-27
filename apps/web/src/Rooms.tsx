@@ -19,7 +19,7 @@ type Room={
   share?:boolean;separated?:string[];markers?:Marker[];now:number;gps:boolean;id:string;title:string;minutes:number;joined:boolean;closed?:boolean;scheduled:number|null;
   operator:boolean;revision:number;round:string;phase:"waiting"|"running"|"paused"|"ended";
   teams:{name:string;hunter:boolean;mine:boolean}[];pins:(Pin & {area:string})[];code:string|null;
-  admin?:{delivery:Notices|null;teams:Team[];people:{id:string;name:string}[];caught:number[];corrections:{target:number;reason:string;at:number}[]};
+  admin?:{syncRooms:boolean;voice:boolean;delivery:Notices|null;teams:Team[];people:{id:string;name:string}[];caught:number[];corrections:{target:number;reason:string;at:number}[]};
   remaining:number;duration:number;fixed:boolean;end:"manual"|"all"|"time"|null;history:GameEvent[];
 };
 const errors:Record<string,string>={
@@ -232,6 +232,18 @@ export default function Rooms({invite,back}:{invite?:string;back:()=>void}) {
         {admin && <>
           {room.joined && <button className="outline-btn" onClick={()=>run({command:"read",manage:false})}>参加者画面へ</button>}
           <Announcements key={room.round} room={room} delivery={admin.delivery} run={run} refresh={refresh}/>
+          <details className="announcements">
+            <summary>Discordの部屋同期　{admin.syncRooms?"許可":"OFF"} ・ 入室通知　{admin.voice?"許可":"OFF"}</summary>
+            <p>運営端末で同期ツールの起動が必要です。停止後も作成済みの部屋とロールは残ります。</p>
+            <button className="outline-btn" onClick={()=>{
+              if(admin.syncRooms || confirm("チーム別と鬼共通の部屋の作成・ロール変更を許可しますか？"))
+                run({command:"discordRooms",round:room.round,syncRooms:!admin.syncRooms,voice:false});
+            }}>{admin.syncRooms?"同期と入室通知を停止":"部屋同期を許可"}</button>
+            {admin.syncRooms && <button className="outline-btn" onClick={()=>{
+              if(admin.voice || confirm("対象VCのチャットに入室者名が残ります。参加者に説明しましたか？"))
+                run({command:"discordRooms",round:room.round,syncRooms:true,voice:!admin.voice});
+            }}>{admin.voice?"入室通知を停止":"VC入室通知を許可"}</button>}
+          </details>
           <Control key={room.id+room.round} room={room} run={run}/>
           <button className="text-action" onClick={()=>run({command:"list"})}>← 一覧に戻る</button>
         </>}

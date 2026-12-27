@@ -11,14 +11,14 @@ type User = { uid:string; name:string; operator:boolean };
 type Team = ReturnType<typeof validateTeams>[number];
 type Correction = {reason:string; at:number; actor:string; target:number};
 type Room = {
-  delivery?:Delivery; share?:boolean; seed?:string; gps?:boolean; activeFrom?:number; devices?:Record<string,string>;
+  syncRooms?:boolean; voice?:boolean; delivery?:Delivery; share?:boolean; seed?:string; gps?:boolean; activeFrom?:number; devices?:Record<string,string>;
   title:string; revision:number; created:number; minutes:number;
   people:{id:string;name:string}[]; published:Team[];
   game?:Game; scheduled?:number; fixedUntil?:number;
   round:string; codes:string[]; positions:number[]; corrections:Correction[];
 };
 export type RoomInput = Command & {
-  channel?:unknown; kinds?:unknown; retry?:unknown; id?:unknown; teams?:unknown; title?:unknown; code?:unknown; reason?:unknown;
+  syncRooms?:unknown; voice?:unknown; channel?:unknown; kinds?:unknown; retry?:unknown; id?:unknown; teams?:unknown; title?:unknown; code?:unknown; reason?:unknown;
   share?:unknown; gps?:unknown; consent?:unknown; round?:unknown; scheduled?:unknown; fixed?:unknown; manage?:unknown;
 };
 const key = () => randomBytes(16).toString("hex");
@@ -65,7 +65,7 @@ function output(r:Room,id:string,user:User,manage:boolean,now:number) {
       ...preview(snapshot,manage?-1:index,i),hunter:t.hunter,selected:t.mine,
     })):[],
     code:r.game && index>=0 && !live.teams[index].hunter && !r.game?.end ? r.codes[index]??null:null,
-    admin:manage ? {delivery:r.delivery?{channel:r.delivery.channel,kinds:r.delivery.kinds,
+    admin:manage ? {syncRooms:!!r.syncRooms,voice:!!r.voice,delivery:r.delivery?{channel:r.delivery.channel,kinds:r.delivery.kinds,
       count:r.delivery.messages.length,failed:!!r.delivery.failed,sent:r.delivery.sent??null}:null,people:r.people,teams:r.published,corrections:r.corrections,caught:r.game?.caught??[]} : null};
 }
 export function roomStore(event:DocumentReference) {
@@ -210,7 +210,12 @@ export function roomStore(event:DocumentReference) {
           tx.create(dest,copy);
           return output(copy,dest.id,user,true,now);
         }
-        if (command==="notifications") {
+        if (command==="discordRooms") {
+          requireValid(input.round===room.round && typeof input.syncRooms==="boolean" &&
+            typeof input.voice==="boolean" && (input.syncRooms || !input.voice));
+          room.syncRooms=input.syncRooms;
+          room.voice=input.voice;
+        } else if (command==="notifications") {
           if ((room.delivery?.until??0)>now) throw new Conflict();
           if (input.channel===null) delete room.delivery;
           else room.delivery=notices(input.channel,input.kinds);

@@ -19,7 +19,13 @@ try {
   await assert.rejects(task(a,"list"),Forbidden);
   assert.equal((await task(c,"read")).admin,undefined);
   await Promise.all([op,a,b].map(u=>task(u,"join")));
-  const before=await task(op,"read");
+  const initial=await task(op,"read");
+  const settings={round:initial.round,revision:initial.revision,syncRooms:true,voice:true};
+  assert.equal(initial.admin.syncRooms,false);
+  await assert.rejects(task(a,"discordRooms",settings),Forbidden);
+  await assert.rejects(task(op,"discordRooms",{...settings,syncRooms:false}),InvalidGame);
+  const before=await task(op,"discordRooms",settings);
+  assert.equal(before.admin.voice,true);
   assert.equal(before.admin.people.length,3);
   const teams=[{name:"鬼",id:"1",members:[op.uid],hunter:true},{name:"空",id:"2",members:[a.uid,b.uid],hunter:false}];
   await assert.rejects(task(a,"start",{teams,revision:before.revision}),Forbidden);
@@ -55,9 +61,11 @@ try {
   const again=await task(op,"resume",{revision:corrected.revision});
   await assert.rejects(task(op,"scan",{code:runner.code}),InvalidGame);
   const copy=await task(op,"copy",{revision:again.revision,title:"複製"});
+  assert.equal(copy.admin.voice,false);
   assert.notEqual(copy.id,id);
   assert.deepEqual(copy.admin.teams,teams);
   const reset=await task(op,"reset",{revision:again.revision});
+  assert.equal(reset.admin.syncRooms,false);
   assert.notEqual(reset.round,runner.round);
   assert.equal(reset.admin.people.length,3);
   const scheduled=Date.now()+60000;
