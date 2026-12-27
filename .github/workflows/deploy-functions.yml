@@ -31,7 +31,12 @@ jobs:
           persist-credentials: false
       - name: 公開対象の実装と有効化を確認
         run: bash infra/ready.sh functions
-      - run: cp functions/src/receive.ts services/owntracks/receive.ts
+      - name: gcloud の転送対象を確認
+        run: |
+          bash infra/package-owntracks.sh "$RUNNER_TEMP/owntracks"
+          cd "$RUNNER_TEMP/owntracks"
+          gcloud meta list-files-for-upload | sed -e 's|^\./||' -e '/^\.gcloudignore$/d' | LC_ALL=C sort > "$RUNNER_TEMP/files"
+          diff -u <(printf "%s\n" index.js package-lock.json package.json receive.ts session.js) "$RUNNER_TEMP/files"
       - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77
         id: auth
         with:
@@ -42,7 +47,7 @@ jobs:
         run: |
           gcloud functions deploy owntracks --project=yamanote-escape \
             --gen2 --runtime=nodejs24 --region=asia-northeast1 \
-            --source=services/owntracks --entry-point=owntracks --trigger-http \
+            --source="$RUNNER_TEMP/owntracks" --entry-point=owntracks --trigger-http \
             --service-account=owntracks-runtime@yamanote-escape.iam.gserviceaccount.com \
             --build-service-account=projects/yamanote-escape/serviceAccounts/owntracks-build@yamanote-escape.iam.gserviceaccount.com \
             --docker-repository=projects/yamanote-escape/locations/asia-northeast1/repositories/owntracks-trial \
