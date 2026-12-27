@@ -10,6 +10,8 @@
 
 **[機能一覧・優先度案・実装状況・関連PR](FEATURES.md)**
 
+[運営用デモプレイの操作と共有保存](docs/design/demo.md)
+
 [ゲーム進行・地図・結果表示と運営手順](docs/design/game.md)
 
 [第1回の参加登録・チーム編成とBotの準備](docs/design/roster.md)

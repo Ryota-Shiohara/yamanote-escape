@@ -7,7 +7,10 @@ import { firstEvent, origin } from "./discord";
 
 import { Conflict, InvalidGame, type Command } from "./game";
 import { Closed, Invalid, teamStore, type Person } from "./teams";
+import { demoStore, Full, type DemoInput } from "./demos";
+import { InvalidDemo } from "./simulation";
 type Store = {
+  demos: ReturnType<typeof demoStore>;
   registered: (uid: string) => Promise<boolean>;
   register: (uid: string, person: Person) => Promise<void>;
   teams: ReturnType<typeof teamStore>;
@@ -26,6 +29,7 @@ export function firestoreRoster(db: Firestore): Store {
         tx.create(row, { ...person, joinedAt: FieldValue.serverTimestamp() });
       });
     },
+    demos: demoStore(db, firstEvent.id),
     teams: teamStore(event, firstEvent.teamSize),
   };
 }
@@ -37,9 +41,9 @@ type Dependencies = {
   store: Store;
 };
 
-export async function handleRoster(action: unknown, authorization: string | undefined, deps: Dependencies, input: Command & {name?: unknown; teams?: unknown; revision?: unknown} = {}) {
+export async function handleRoster(action: unknown, authorization: string | undefined, deps: Dependencies, input: Command & DemoInput & {name?: unknown; teams?: unknown; revision?: unknown} = {}) {
   const failure = (status: number, error: string) => ({ status, body: { error } });
-  if (typeof action !== "string" || !["status","join","list","save","publish","rename","live","control"].includes(action)) return failure(400, "invalid");
+  if (typeof action !== "string" || !["status","join","list","save","publish","rename","live","control","demo"].includes(action)) return failure(400, "invalid");
   const bearer = /^Bearer ([^\s]+)$/.exec(authorization ?? "");
   const unauthorized = failure(401, "login_required");
   if (!bearer) return unauthorized;
@@ -67,6 +71,10 @@ export async function handleRoster(action: unknown, authorization: string | unde
     if (member.user?.id !== id || !Array.isArray(member.roles) ||
         !member.roles.every((role: unknown) => typeof role === "string")) return unavailable;
     const operator = member.roles.includes(firstEvent.operatorRoleId);
+    if (action === "demo") {
+      if (!operator) return failure(403, "operator_required");
+      return { status: 200, body: await deps.store.demos(input) };
+    }
     if (action === "control") {
       if (!operator) return failure(403, "operator_required");
       return { status: 200, body: await deps.store.teams.control(uid, input) };
@@ -94,6 +102,8 @@ export async function handleRoster(action: unknown, authorization: string | unde
     const closed = !team && await deps.store.teams.closed();
     return { status: 200, body: { name, username, operator, joined, team, closed } };
   } catch (error) {
+    if (error instanceof InvalidDemo) return failure(400, "invalid_demo");
+    if (error instanceof Full) return failure(409, "library_full");
     if (error instanceof Closed) return failure(409, "closed");
     if (error instanceof InvalidGame) return failure(400, "invalid_game");
     if (error instanceof Conflict) return failure(409, "conflict");

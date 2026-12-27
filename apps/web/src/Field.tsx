@@ -14,7 +14,12 @@ const loop = [
   [139.773,35.6984],[139.7709,35.6917],[139.7671,35.6812],
 ];
 const bounds: [[number,number],[number,number]] = [[139.699,35.619],[139.779,35.739]];
-export function Field() {
+export type Pin = { position: number; hunter: boolean; selected: boolean; coarse?: boolean };
+export function Field({pins,move}: { pins?: Pin[]; move?: (station: number)=>void } = {}) {
+  const markers = useRef<import("maplibre-gl").Marker[]>([]);
+  const moveRef = useRef(move);
+  moveRef.current = move;
+  const count = pins?.length ?? 0;
   const host = useRef<HTMLDivElement>(null);
   const [offline, fallback] = useState(false);
   const [retry, reload] = useState(0);
@@ -25,10 +30,11 @@ export function Field() {
     let active = true;
     const timer = window.setTimeout(()=>fallback(true),15000);
     async function draw() {
-      const { Map } = await import("maplibre-gl");
+      const { Map, Marker, LngLat } = await import("maplibre-gl");
       if (!active || !host.current) return;
+      const padding = count ? {top:68,bottom:62,left:32,right:32} : 26;
       map = new Map({
-        container:host.current, bounds, fitBoundsOptions:{padding:26},
+        container:host.current, bounds, fitBoundsOptions:{padding},
         dragRotate:false, touchPitch:false, maxZoom:17, minZoom:8,
         style:{version:8,sources:{
           gsi:{type:"raster",tileSize:256,tiles:["https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png"],
@@ -41,17 +47,44 @@ export function Field() {
         ]},
       });
       map.touchZoomRotate.disableRotation();
-      reset.current = ()=>map?.fitBounds(bounds,{padding:26,duration:0});
+      for (let i=0;i<count;i++) {
+        const element = document.createElement("div");
+        element.textContent = String(i+1);
+        markers.current.push(new Marker({element}).setLngLat([loop[0][0],loop[0][1]]).addTo(map));
+      }
+      if (count) map.on("click",e=>{
+        let nearest = 0;
+        let distance = Infinity;
+        loop.slice(0,30).forEach(([lng,lat],i)=>{
+          const d = e.lngLat.distanceTo(new LngLat(lng,lat));
+          if (d<distance) { distance=d; nearest=i; }
+        });
+        moveRef.current?.(nearest);
+      });
+      reset.current = ()=>map?.fitBounds(bounds,{padding,duration:0});
       map.on("error",()=>{ if(active) fallback(true); });
       map.once("load",()=>{ window.clearTimeout(timer); if(active) loaded(true); });
     }
     draw().catch(()=>{ if(active) fallback(true); });
-    return ()=>{ active=false; window.clearTimeout(timer); map?.remove(); };
-  },[retry]);
+    return ()=>{ active=false; window.clearTimeout(timer); markers.current=[]; map?.remove(); };
+  },[retry,count]);
+  useEffect(()=>{
+    if (!ready) return;
+    pins?.forEach(({position:p,hunter,selected,coarse},i)=>{
+      const marker = markers.current[i];
+      if (!marker) return;
+      const n = Math.floor(p);
+      const coord = (k:number)=>loop[n][k]+(loop[n+1][k]-loop[n][k])*(p-n);
+      marker.setLngLat([coord(0),coord(1)]);
+      const el = marker.getElement();
+      el.className = "maplibregl-marker demo-pin"+(hunter?" hunter":"")+(selected?" selected":"")+(coarse?" coarse":"");
+      el.setAttribute("aria-label","チーム"+(i+1)+(hunter?" 鬼":" 逃走者")+(coarse?" 概略":""));
+    });
+  },[pins,ready]);
   return <div className="field">
     <div ref={host} style={{position:"absolute",inset:0,visibility:offline?"hidden":"visible"}}/>
-    {(offline || !ready) && <MapArt field/>}
-    <div className="key">{offline?"模式図":ready?"山手線（駅間は概略）":"地図を読込中"}　·　位置共有なし</div>
+    {(offline || !ready) && <MapArt field pins={pins}/>}
+    <div className="key">{offline?"模式図":ready?"山手線（駅間は概略）":"地図を読込中"}　·　{pins?(pins.some(p=>p.coarse)?"点線は概略（仮）":"架空位置"):"位置共有なし"}</div>
     {offline ? <button onClick={()=>{ loaded(false); fallback(false); reload(retry+1); }}>地図を再読込</button> :
       ready && <button onClick={()=>reset.current()}>全域を表示</button>}
   </div>;

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
+import { prepare } from "../lib/simulation.js";
 import { firestoreRoster } from "../lib/roster.js";
 
 assert.match(process.env.FIRESTORE_EMULATOR_HOST ?? "", /^127\.0\.0\.1:\d+$/);
@@ -59,6 +60,20 @@ try {
   const done = await api.control(uid,{revision:live.revision,command:"capture",target:1});
   assert.equal(done.end,"all");
   assert.equal((await api.live(ids[1],false)).teams[1].hunter,true);
+
+  const before = await api.admin();
+  const snapshot = prepare({name:"試遊",minutes:30,starts:[1,10],hunter:0,scenario:"waiting"});
+  const {item} = await store.demos({command:"create",snapshot});
+  const second = firestoreRoster(db);
+  assert.deepEqual((await second.demos({command:"list"})).items,[item]);
+  const save = {command:"save",...item};
+  const writes = await Promise.allSettled([store.demos(save),second.demos(save)]);
+  assert.equal(writes.filter(w=>w.status==="fulfilled").length,1);
+  await assert.rejects(store.demos({...item,command:"remove"}));
+  await store.demos({...item,revision:2,command:"remove"});
+  assert.deepEqual((await second.demos({command:"list"})).items,[]);
+  await assert.rejects(second.demos(save));
+  assert.deepEqual(await api.admin(),before);
 } finally {
   await db.terminate();
 }
