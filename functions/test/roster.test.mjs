@@ -49,7 +49,7 @@ test("名簿を取得するたび運営ロールを再確認し、剥奪後は�
   deps.request = async () => Response.json({ ...member, roles });
   assert.deepEqual((await run("list")).body, { participants: [person] });
   roles = [firstEvent.guildId];
-  for (const action of ["list", "publish", "save", "control"]) assert.equal((await run(action)).status, 403);
+  for (const action of ["list", "publish", "save", "control", "demo"]) assert.equal((await run(action)).status, 403);
   assert.deepEqual(calls, ["list"]);
 });
 
@@ -63,4 +63,16 @@ test("未所属・Bot障害・本人不一致時に読み書きしない", async
     for (const action of ["list", "join", "status", "save", "publish", "rename"]) assert.equal((await run(action)).status, expected);
   }
   assert.deepEqual(calls, []);
+});
+
+test("デモは運営ロールを毎回照合し、試合の操作に転送しない",async()=>{
+  const { deps } = fixture();
+  let calls = 0;
+  deps.store.demos = async ()=>{calls++; return {items:[]};};
+  deps.request = async ()=>Response.json({...member,roles:[firstEvent.operatorRoleId]});
+  const list = ()=>handleRoster("demo","Bearer fixture",deps,{command:"list"});
+  assert.deepEqual((await list()).body,{items:[]});
+  deps.request = async ()=>Response.json(member);
+  assert.equal((await list()).status,403);
+  assert.equal(calls,1);
 });

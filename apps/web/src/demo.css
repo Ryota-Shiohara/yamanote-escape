@@ -1,0 +1,35 @@
+.demo-home main {margin-top:16px}
+.demo-home .entry-label,.demo-home h2 {margin-top:24px}
+.demo-home p,.recovery {font-size:14px;line-height:1.65;padding:8px 0}
+.demo-home [role=alert],.sandbox .failure {color:#9d2820}
+.demo-home label {display:block;font-size:14px;font-weight:bold;margin-block:12px}
+.demo-home label input,.demo-home label select {margin-top:4px;font-weight:400}
+.demo-home article {padding:14px 0;border-top:1px solid #c9d0db;overflow-wrap:anywhere}
+.demo-row,.demo-bar,.sync-demo {display:flex;gap:8px;align-items:center}
+.demo-row>* {flex:1;min-width:0}
+.demo-row button {margin:0;min-height:44px;font-size:15px}
+.demo-bar,.sync-demo {justify-content:space-between;padding:0 16px;font-size:14px}
+.demo-bar {background:#111419;color:white;padding-top:env(safe-area-inset-top)}
+.demo-bar strong {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.demo-bar b {background:white;color:#111419;padding:1px 6px;font-size:12px;letter-spacing:.08em}
+.demo-bar button,.sync-demo button {width:auto;flex-shrink:0;background:transparent;color:inherit}
+.sync-demo {background:#edf2ff;color:var(--blue);font-size:13px}
+.sandbox .live-head {padding:6px 14px 10px}
+.sandbox .digits {font-size:clamp(28px,9vw,40px)}
+.sandbox .role select {display:block;margin-left:auto;color:var(--blue);font-weight:bold}
+.sandbox select {min-height:44px;background:white;font-size:16px}
+.sandbox .field {min-height:240px}
+.sandbox .live-panel {min-height:275px}
+.console-demo {padding:10px 12px 0;border-top:1px solid #c9d0db}
+.console-demo .demo-row {margin-bottom:6px;gap:5px}
+.console-demo button,.console-demo select {background:#edf2ff;color:var(--blue);border-radius:5px;font-size:14px;padding:0 3px;font-weight:bold}
+.console-demo button.primary {color:white;background:var(--blue)}
+.console-demo button:disabled {opacity:.48;cursor:default}
+.console-demo small {display:block;color:#526074;margin:8px 0;font-weight:400}
+.demo-pin {display:grid;place-items:center;width:31px;height:31px;background:#134bde;color:white;border:3px solid white;border-radius:50%;font-weight:bold;box-shadow:0 1px 5px #0005;pointer-events:none}
+.demo-pin.hunter {background:#111419;border-radius:6px}
+.demo-pin.selected {outline:3px solid #134bde;z-index:2}
+.demo-pin.coarse {outline:2px dashed #111419;outline-offset:2px}
+.console-demo {min-width:0}
+.sandbox .sides li {font-size:14px}
+.sandbox .sides span {max-width:45%;text-align:right}

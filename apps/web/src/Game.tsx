@@ -12,7 +12,7 @@ type State = {
 };
 const labels = {waiting:"開始待ち",running:"ゲーム進行中",paused:"一時停止中",ended:"ゲーム終了"};
 const interval = 15000;
-function clock(ms: number) {
+export function clock(ms: number) {
   const s = Math.ceil(ms/1000);
   return [Math.floor(s/3600), Math.floor(s/60)%60, s%60].map(v=>String(v).padStart(2,"0")).join(":");
 }
@@ -139,12 +139,7 @@ export function Game({ admin, operator, back, logout, waiting, publishedRevision
     {state.duration>0 && <div className="gauge"><div style={{width:100*left/state.duration+"%"}}/></div>}
     {warning}
     {!panel ? <Field/> : <div className="live-panel">
-      {done && <div className="outcome"><small>第1回　／　リザルト</small>
-        <h2>{end==="all"?"鬼陣営の勝利":end==="manual"?"運営による終了":runners.length===1?
-          runners[0].name+" が優勝":runners.length+" 組が逃げ切り"}</h2>
-        {end==="time" && runners.length>1 && <p>ポイント集計後に順位が決まります。</p>}
-        {end==="manual" && <p>勝敗は確定していません。</p>}
-      </div>}
+      {done && <Outcome end={end} runners={runners}/>}
       {admin && !done && <fieldset disabled={stale} className="commands">
         {phase==="waiting" ? <>
           <label>制限時間（分）<input type="number" min="1" max="1440" inputMode="numeric" placeholder="1〜1440" value={minutes} onChange={e=>duration(e.target.value)}/></label>
@@ -170,4 +165,15 @@ export function Game({ admin, operator, back, logout, waiting, publishedRevision
           <path d={i?"M3 6h3m3 0h12M3 12h3m3 0h12M3 18h3m3 0h12":"M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3ZM9 2v17m6-14v17"}/>
         </svg>{name}</button>)}</nav>}
   </div>;
+}
+
+export function Outcome({ end, runners, demo = false }: {
+  end: State["end"]; runners: { name: string }[]; demo?: boolean;
+}) {
+  return <div className="outcome"><small>{demo?"デモ":"第1回"}　／　リザルト</small>
+        <h2>{end==="all"?"鬼陣営の勝利":end==="manual"?"運営による終了":runners.length===1?
+          runners[0].name+" が優勝":runners.length+" 組が逃げ切り"}</h2>
+        {end==="time" && runners.length>1 && <p>ポイント集計後に順位が決まります。</p>}
+        {end==="manual" && <p>勝敗は確定していません。</p>}
+      </div>;
 }
