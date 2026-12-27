@@ -52,7 +52,7 @@ resource "google_service_account_iam_member" "login_deploy" {
 }
 
 resource "google_project_iam_member" "web_usage" {
-  for_each = toset(["login", "hosting"])
+  for_each = toset(["login", "hosting", "roster"])
   project  = local.project_id
   role     = "roles/serviceusage.serviceUsageConsumer"
   member   = "serviceAccount:${google_service_account.publisher[each.key].email}"

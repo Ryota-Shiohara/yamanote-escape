@@ -1,0 +1,24 @@
+# 第1回の参加登録と名簿
+
+ログイン後、参加者は「参加する」を押して初めて名簿に載る。運営も同じ手順で参加できる。運営は参加登録前から `/admin` に移動できる。現在の管理画面の対象は名簿の確認まで。ペア編成と公開は次の実装で扱う。
+
+## データと権限
+
+- `POST /api/roster` に Firebase ID トークンを Bearer として送る。対象イベント、サーバー、ロール、登録者ID、表示名をリクエスト本文から受け付けない。
+- status、join、list の各操作で Firebase のカスタム認証を確認し、本人のDiscord IDで [Get Guild Member](https://docs.discord.com/developers/resources/guild#get-guild-member) を呼び出す。list には対象サーバーの指定運営ロールが必要。Discord 障害時は取得・登録を中止する。更新前から開いている名簿は自動消去されないため、共有端末ではログアウトする。
+- 登録先は `events/ye-001/participants/{Firebase UID}`。UIDはDiscord IDに由来し、文書には登録時の表示名・ユーザー名・登録時刻を保存する。再登録で上書きしない。名簿の応答は名前とユーザー名だけ。退会後も登録記録は自動削除されない。検証後は対象の参加者文書を管理者が削除し、正式募集前に保存期限と辞退対応を決める。
+- 位置情報は取得しない。Firestore のクライアントルールは全拒否を維持する。名簿関数の実行アカウントには既定DBの読み取り・一覧・作成を許可する。IAMはコレクション単位で分離できない。実測位置の保存期間と重なる運用の前に分離を見直す。
+
+## 初回配信
+
+1. [Discord Developer Portal](https://discord.com/developers/applications/1586687521025433623/installation) で Guild Install の bot スコープを使い、対象のアプリを第1回サーバーに追加する。名簿照会のために管理者権限やメッセージ読み取り権限を付与しない。
+2. マージ後のCloud Shellで最新の main を取得し、`bash infra/update-access.sh roster` を実行する。初回は13件の追加を想定。デプロイ用のアカウント・WIF・IAMが5件、API利用とビルド・実行アカウント利用が3件、実行アカウント、シークレット、参照権限、DBロールと関連付けが計5件。削除・更新がなく、差分を承認した場合のみ `deploy-roster` を入力する。
+3. Bot Token を [Secret Manager](https://console.cloud.google.com/security/secret-manager?project=yamanote-escape) の DISCORD_BOT_TOKEN に新しいバージョンとして直接保存する。OAuth2 Client Secret とは別物。チャット・GitHub・シェルに貼らない。既存のBot Tokenを再発行すると他の利用箇所も更新が必要になる。
+4. [Deploy Event Roster](https://github.com/Ryota-Shiohara/yamanote-escape/actions/workflows/deploy-roster.yml) を確認済み main の SHA で実行。新規作成時には公開権限を追加しない。Secret Manager の値を変更した場合は再デプロイする。
+5. 管理者は `gcloud functions describe eventRoster --gen2 --region=asia-northeast1 --project=yamanote-escape --format='value(serviceConfig.service)'` で対象を確認する。外部からのリクエストには料金が発生し得る。公開を承認し、対象の末尾が eventroster と一致した場合のみ次を実行する。アプリ内では全操作に本人認証が必要。
+
+   ```sh
+   gcloud run services add-iam-policy-binding eventroster --region=asia-northeast1 --project=yamanote-escape --member=allUsers --role=roles/run.invoker
+   ```
+
+6. 認証なしでの名簿取得が拒否されることを確認してから Deploy Hosting を実行する。一般参加者と運営で権限差を確認する。停止時は Hosting の直前の版へ戻し、上のコマンドの add-iam-policy-binding を remove-iam-policy-binding に置き換えて公開権限を外す。

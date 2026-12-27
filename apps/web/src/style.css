@@ -32,3 +32,27 @@ details p {font-size:14px;padding:8px 0;}
   button {margin-top:16px;min-height:56px;}
   .arrow {right:14px;}
 }
+
+.entry {min-height:100svh;color:#111419;}
+.entry-bar,.entry-heading,.identity,.entry li {display:flex;align-items:center;gap:14px;}
+.entry-bar,.entry-heading {justify-content:space-between;}
+.entry-bar {padding:max(10px,env(safe-area-inset-top)) 5% 10px;border-bottom:1px solid #c9d0db;}
+.wordmark {font-weight:1000;transform:skew(-9deg);letter-spacing:-.045em;}
+.wordmark span,.entry-label,.entry h2,.switch {color:var(--blue);}
+.entry .text-action {background:none;color:#134bde;font-size:14px;min-height:44px;width:auto;margin:0;flex-shrink:0;}
+.entry .text-action:hover,.switch:hover {text-decoration:underline;}
+.entry-body {display:block;min-height:0;width:min(88%,560px);margin:clamp(32px,7vh,72px) auto;padding-bottom:max(36px,env(safe-area-inset-bottom));line-height:1.8;}
+.entry-label {font-weight:700;font-size:14px;margin-bottom:6px;}
+.entry h1 {font:800 clamp(26px,7vw,36px)/1.4 Arial,"Hiragino Sans",sans-serif;letter-spacing:0;transform:none;padding:0;-webkit-text-stroke:0;}
+.entry-heading {border-bottom:2px solid #111419;padding-bottom:18px;}
+.identity {min-width:0;overflow-wrap:anywhere;line-height:1.5;}
+.identity>span {width:44px;height:44px;flex:none;border-radius:50%;display:grid;place-items:center;background:#edf2ff;color:#134bde;font-weight:bold;font-size:19px;}
+.identity small {display:block;color:#485669;font-size:14px;}
+.entry-body>.identity {margin:28px 0;}
+.entry section {padding:22px;background:#edf2ff;border-left:4px solid var(--blue);}
+.entry h2 {font-weight:bold;font-size:19px;margin-bottom:6px;}
+.switch {display:block;margin-top:32px;padding-block:16px;border-top:1px solid #c9d0db;font-weight:bold;font-size:15px;}
+.entry li {padding-block:16px;border-bottom:1px solid #dbe0e8;}
+.count {padding-block:18px;border-bottom:1px solid #c9d0db;}
+.count strong {font-size:34px;line-height:1;color:var(--blue);margin-right:6px;}
+.number {color:#526274;font-variant-numeric:tabular-nums;font-size:14px;}

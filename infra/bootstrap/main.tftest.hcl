@@ -53,7 +53,7 @@ run "publisher_scope" {
   command = plan
   assert {
     condition = (
-      toset(keys(google_service_account.publisher)) == toset(["rules", "functions", "login", "hosting"]) &&
+      toset(keys(google_service_account.publisher)) == toset(["rules", "functions", "login", "hosting", "roster"]) &&
       google_iam_workload_identity_pool.publisher["rules"].workload_identity_pool_id == "yamanote-rules" &&
       strcontains(google_iam_workload_identity_pool_provider.publisher["rules"].attribute_condition, "deploy-rules.yml@refs/heads/main") &&
       length(google_service_account.runtime) == 1 &&
@@ -91,5 +91,18 @@ run "discord_scope" {
       toset(google_project_iam_custom_role.discord_sign.permissions) == toset(["iam.serviceAccounts.signBlob"])
     )
     error_message = "Discordログイン専用のアカウントとシークレット、署名権限を確認してください。"
+  }
+}
+
+run "roster_scope" {
+  command = plan
+  assert {
+    condition = (
+      google_secret_manager_secret.bot.secret_id == "DISCORD_BOT_TOKEN" &&
+      google_service_account.roster.account_id == "event-roster" &&
+      toset(google_project_iam_custom_role.roster.permissions) == toset(["datastore.entities.create", "datastore.entities.get", "datastore.entities.list"]) &&
+      strcontains(google_iam_workload_identity_pool_provider.publisher["roster"].attribute_condition, "deploy-roster.yml@refs/heads/main")
+    )
+    error_message = "名簿用の権限とデプロイ経路を確認してください。"
   }
 }

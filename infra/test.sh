@@ -116,3 +116,7 @@ if bash update-access.sh web <<< deploy-web; then exit 1; fi
 export CHANGES='{"resource_changes":[{"address":"google_service_account.publisher[\"login\"]","change":{"actions":["create"]}}]}'
 if bash update-access.sh functions <<< deploy-functions; then exit 1; fi
 bash update-access.sh web <<< deploy-web
+if bash update-access.sh roster <<< deploy-roster; then exit 1; fi
+export CHANGES='{"resource_changes":[{"address":"google_secret_manager_secret.bot","change":{"actions":["create"]}}]}'
+if bash update-access.sh web <<< deploy-web; then exit 1; fi
+bash update-access.sh roster <<< deploy-roster

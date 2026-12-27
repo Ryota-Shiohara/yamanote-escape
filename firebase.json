@@ -21,6 +21,13 @@
         }
       },
       {
+        "source": "/api/roster",
+        "function": {
+          "functionId": "eventRoster",
+          "region": "asia-northeast1"
+        }
+      },
+      {
         "source": "**",
         "destination": "/index.html"
       }

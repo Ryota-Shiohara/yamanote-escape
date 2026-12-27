@@ -22,6 +22,12 @@ all(.resource_changes[] | select(.change.actions != ["no-op"]);
     "google_secret_manager_secret.discord_client", "google_service_account.discord_login",
     "google_secret_manager_secret_iam_member.discord_login", "google_project_iam_custom_role.discord_sign",
     "google_service_account_iam_member.discord_sign")) or
+    ($target == "roster" and (publisher("roster") or
+      IN("google_secret_manager_secret.bot", "google_service_account.roster",
+         "google_secret_manager_secret_iam_member.roster", "google_project_iam_custom_role.roster",
+         "google_project_iam_member.roster", "google_project_iam_member.web_usage[\"roster\"]",
+         "google_service_account_iam_member.roster_deploy[\"runtime\"]",
+         "google_service_account_iam_member.roster_deploy[\"build\"]"))) or
     ($target == "web" and (publisher("login") or publisher("hosting") or
       IN("google_project_service.publish[\"firebasehosting.googleapis.com\"]",
          "google_service_account_iam_member.login_deploy[\"runtime\"]",

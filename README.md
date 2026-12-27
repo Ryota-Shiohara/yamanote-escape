@@ -8,6 +8,8 @@
 
 ## 開発資料
 
+[第1回の参加登録・管理画面とBotの準備](docs/design/roster.md)
+
 [Discordログインの準備と接続仕様](docs/design/discord-login.md)
 
 [OwnTracks 実機検証の準備・開始・緊急停止](docs/research/field-test.md)

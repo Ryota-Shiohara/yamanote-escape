@@ -29,12 +29,17 @@ jobs:
       - run: pnpm test
       - run: node --test --test-isolation=none infra/publish-rules.test.mjs
       - run: pnpm smoke
-      - name: 認証関数の配布内容を確認
+      - name: 認証関数と名簿関数の配布内容を確認
         run: |
           bash infra/package-login.sh "$RUNNER_TEMP/login"
           cd "$RUNNER_TEMP/login"
           npm ci --ignore-scripts --omit=dev
           node -e 'require("node:assert/strict").deepEqual(Object.keys(require(".")), ["discordLogin"])'
+          cd "$GITHUB_WORKSPACE"
+          bash infra/package-roster.sh "$RUNNER_TEMP/roster"
+          cd "$RUNNER_TEMP/roster"
+          npm ci --ignore-scripts --omit=dev
+          node -e 'require("node:assert/strict").deepEqual(Object.keys(require(".")), ["eventRoster"])'
       - run: pnpm test:rules
       - run: npm --prefix services/owntracks ci --ignore-scripts
       - run: pnpm test:field
