@@ -1,4 +1,7 @@
 // Cloud Shell 専用。受信関数には同梱しない。
+import { openSync, closeSync, writeFileSync, rmSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { execFileSync } from "node:child_process";
 import { createInterface } from "node:readline/promises";
@@ -28,6 +31,8 @@ function access(open) {
 async function main() {
   if (!process.stdin.isTTY || !process.stdout.isTTY || process.env.CI ||
       process.env.FIRESTORE_EMULATOR_HOST) throw new Error("TTY");
+  const ios = process.argv[3] === "--ios";
+  if (process.argv.length !== (ios ? 4 : 3)) throw new Error("usage");
   const minutes = Number(process.argv[2]);
   if (!Number.isInteger(minutes) || minutes < 1 || minutes > 120) throw new Error("minutes");
   const url = run("describe", "--format=value(status.url)");
@@ -43,11 +48,12 @@ async function main() {
     return;
   }
   const terminal = createInterface({ input: process.stdin, output: process.stdout });
-  await windowSession({ terminal, minutes, url, db: connect(), isPublic, access });
+  await windowSession({ terminal, minutes, url, db: connect(), isPublic, access, ios });
 }
 
-export async function windowSession({ terminal, minutes, url, db, isPublic, access, write = console.log }) {
+export async function windowSession({ terminal, minutes, url, db, isPublic, access, ios = false, directory = homedir(), write = console.log }) {
   let device;
+  let file;
   let timer;
   let interrupted = false;
   const stop = () => { interrupted = true; terminal.close(); };
@@ -59,13 +65,35 @@ export async function windowSession({ terminal, minutes, url, db, isPublic, acce
     write(project, url);
     write(`${minutes} 分間、HTTP を一般公開します。本人の同意を確認し、端末1台のみで検証します。`);
     write("最新位置、時刻、精度、電池残量を保存し、終了・撤回時に削除します。");
+    if (ios) write("本人専用の .otrc に一時パスワードを保存します。取り込み後にダウンロードしたコピーを削除してください。");
     if (await terminal.question("承認する場合は open-trial > ") !== "open-trial" || interrupted) return;
     device = await issue(db, minutes, true);
     if (interrupted) return;
     write("端末ID（緊急削除用）", device.id);
+    if (ios) {
+      const path = join(directory, `yamanote-${device.id.slice(0, 12)}.otrc`);
+      const settings = {
+        _type: "configuration", mode: 3, monitoring: 0, url: url + "/",
+        auth: true, usePassword: true, username: device.id, password: device.password,
+        deviceId: device.id, tid: device.id.slice(0, 2).toUpperCase(),
+        extendedData: false, cmd: false, allowRemoteLocation: false, remoteConfiguration: false,
+      };
+      // 既存ファイルには触れず、書き込み途中の失敗でも削除できるようにする。
+      const fd = openSync(path, "wx", 0o600);
+      file = path;
+      try {
+        writeFileSync(fd, JSON.stringify(settings));
+      } finally {
+        closeSync(fd);
+      }
+    }
     access(true);
-    write("OwnTracks HTTP / Basic 認証。転送・画面共有禁止");
-    write("URL", url + "/", "\nUsername", device.id, "\nPassword", device.password);
+    if (file) {
+      write("iPhone 用ファイル（転送・画面共有禁止）", file);
+    } else {
+      write("OwnTracks HTTP / Basic 認証。転送・画面共有禁止");
+      write("URL", url + "/", "\nUsername", device.id, "\nPassword", device.password);
+    }
     write("終了", new Date(device.end * 1000).toISOString(), " / Enter で状況表示、stop で終了");
     timer = setTimeout(stop, Math.max(0, device.end - nowSeconds()) * 1000);
     for await (const line of terminal) {
@@ -75,6 +103,14 @@ export async function windowSession({ terminal, minutes, url, db, isPublic, acce
   } finally {
     clearTimeout(timer);
     terminal.close();
+    if (file) {
+      try {
+        rmSync(file, { force: true });
+      } catch {
+        console.error("Cloud Shell の .otrc を手動で削除してください。");
+        process.exitCode = 1;
+      }
+    }
     if (device) {
       try {
         const result = await inspect(db, device.id, true);
