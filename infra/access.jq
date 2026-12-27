@@ -18,6 +18,10 @@ def trial:
     "google_project_service.publish[\"run.googleapis.com\"]");
 all(.resource_changes[] | select(.change.actions != ["no-op"]);
   .change.actions == ["create"] and
-  (.address | publisher($target) or
+  (.address | ($target == "discord" and IN("google_project_service.discord_secrets",
+    "google_secret_manager_secret.discord_client", "google_service_account.discord_login",
+    "google_secret_manager_secret_iam_member.discord_login", "google_project_iam_custom_role.discord_sign",
+    "google_service_account_iam_member.discord_sign")) or
+    ($target != "discord" and publisher($target)) or
     ($target == "rules" and . == "google_project_iam_custom_role.rules") or
     ($target == "functions" and trial)))

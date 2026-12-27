@@ -8,6 +8,8 @@
 
 ## 開発資料
 
+[Discordログインの準備と接続仕様](docs/design/discord-login.md)
+
 [OwnTracks 実機検証の準備・開始・緊急停止](docs/research/field-test.md)
 
 [権限の追加とデプロイ手順](docs/design/deploy.md)

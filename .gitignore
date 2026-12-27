@@ -172,3 +172,5 @@ crash*.log
 gha-creds-*.json
 *-firebase-adminsdk-*.json
 /services/owntracks/receive.ts
+
+.secret.local
