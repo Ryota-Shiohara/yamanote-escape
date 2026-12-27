@@ -1,0 +1,14 @@
+{
+  "name": "yamanote-escape",
+  "private": true,
+  "packageManager": "pnpm@11.25.0",
+  "scripts": {
+    "build": "pnpm -r build",
+    "test": "pnpm -r test",
+    "lab": "pnpm build && firebase emulators:start --only functions --project demo-yamanote-escape",
+    "smoke": "pnpm build && firebase emulators:exec --only functions --project demo-yamanote-escape 'node functions/test/smoke.mjs'"
+  },
+  "devDependencies": {
+    "firebase-tools": "^15.0.0"
+  }
+}
