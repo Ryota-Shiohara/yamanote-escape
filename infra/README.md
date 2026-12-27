@@ -7,6 +7,10 @@
 リポジトリ直下で Terraform 1.9 以上の 1.x、Node.js 24、pnpm、JDK 21 以上を使う。以下は Google の認証不要。初回はプロバイダーとエミュレーターを取得する。
 
 ```sh
+terraform -chdir=infra/bootstrap init -backend=false
+terraform -chdir=infra/bootstrap fmt -check
+terraform -chdir=infra/bootstrap validate
+terraform -chdir=infra/bootstrap test
 terraform -chdir=infra init -backend=false
 terraform -chdir=infra fmt -check
 terraform -chdir=infra validate
@@ -15,11 +19,46 @@ pnpm install --frozen-lockfile
 pnpm test:rules
 ```
 
-## 初回の実環境への適用案
+## オレゴンの state バケット
 
-実環境の構成、管理者権限、状態ファイルの保管先を確認してから進める。現状はローカル state を使うため、適用者と作業端末を一つに絞り、暗号化した場所にバックアップする。共同作業や CI 適用の前に、アクセスを制限しバージョニングを有効にした GCS バケットなどへ移行する。state、plan、鍵はリポジトリや PR に添付しない。
+管理者が一度だけ初期化する。バケット名は世界で一意のため、候補の `yamanote-escape-tfstate` が利用可能か確認する。他者の同名バケットを使わない。競合時は作成前に `bootstrap/main.tf` と両方の `backend.tf` で名前をそろえる。
 
-1. 管理端末で `gcloud auth application-default login` と `pnpm exec firebase login` を実行し、双方で対象プロジェクトへの権限を確認する。Service Usage API が無効なら初回のみ有効化する。
+- `terraform/bootstrap` はバケット自体、`terraform/infra` は Firestore などの state に使う。どちらも GCS のロックを使う。
+- 公開アクセスを禁止し、権限はバケット単位の IAM で管理する。プロジェクトから継承する権限も確認する。通常の state 操作者には対象バケットで必要なオブジェクト操作権限だけを付与する。参加者やゲーム用クライアントには付与しない。
+- 非現行になった世代は暫定で30日後に削除対象となる。処理の遅延やソフトデリートで保存期間は延び得る。無料枠は他の利用と共有し、旧世代の容量、操作、転送にも注意する。
+- state と plan は機密扱いとし、リポジトリ、PR、ログに載せない。ゲームの位置情報や写真はこのバケットに入れない。
+
+### 新規バケットの初回作成
+
+管理端末で `gcloud auth application-default login` を実行する。Service Usage API が無効なら初回のみ有効化する。対象は既存の `yamanote-escape`。既に初期化済みならこの節を飛ばす。
+
+GCS バックエンドはバケット作成前には使えない。リポジトリ直下から、暗号化されたローカルディスク上の新しい作業ディレクトリで初回だけローカル state を使う。失敗時は同じ作業ディレクトリから再開する。
+
+```sh
+work=$(mktemp -d "$HOME/yamanote-bootstrap.XXXXXXXX")
+cp infra/bootstrap/main.tf infra/bootstrap/.terraform.lock.hcl "$work/"
+terraform -chdir="$work" init
+terraform -chdir="$work" plan -out=bucket.tfplan
+```
+
+Storage API の有効化とオレゴンの非公開バケット作成だけであることを確認してから実行する。
+
+```sh
+terraform -chdir="$work" apply bucket.tfplan
+cp infra/bootstrap/backend.tf "$work/"
+terraform -chdir="$work" init -migrate-state
+terraform -chdir=infra/bootstrap init
+terraform -chdir=infra/bootstrap state list
+terraform -chdir=infra/bootstrap plan
+```
+
+コピー確認では移行先が空であることを確認し、既存 state があれば上書きせず止める。移行後は API とバケットの2件が表示され、差分がないことを確認する。その後、作業ディレクトリ内の機密ファイルは安全に処分する。以降は `infra/bootstrap` で管理する。
+
+## Firestore への適用
+
+既に `infra` にローカル state がある場合は、作業を止めてバックアップし、下記の通常の init の代わりに `terraform -chdir=infra init -migrate-state` で空の移行先へコピーする。移行前後のリソース一覧を照合する。既存のリモート state があれば上書きしない。
+
+1. 管理端末で Google の認証に加え `pnpm exec firebase login` を実行し、双方で対象プロジェクトへの権限を確認する。
 2. `terraform -chdir=infra init` 後、コンソールで既存のデータベースを確認する。未作成なら手動で作らず次へ進む。既に作成済みで state に未登録なら下記を一度だけ実行する。
 
    ```sh
