@@ -1,12 +1,12 @@
 import { randomBytes } from "node:crypto";
 import type { DocumentReference } from "firebase-admin/firestore";
 import { firstEvent } from "./discord";
-import { Conflict, InvalidGame, type GameEvent } from "./game";
+import { Conflict, InvalidGame, type GameEvent, type Game } from "./game";
 
-const groups=["start","pause","capture","end"] as const;
+const groups=["start","pause","capture","end","timeLeft","result"] as const;
 type Group=typeof groups[number];
-type Message={key:string;text:string};
-export type Delivery={channel:string;kinds:Group[];messages:Message[];claim?:string;until?:number;failed?:boolean;sent?:number};
+type Message={key:string;text:string;deadline?:number};
+export type Delivery={channel:string;kinds:Group[];messages:Message[];batchSize?:number;remaining?:number;claim?:string;until?:number;failed?:boolean;sent?:number};
 export type DiscordClient={request:typeof fetch;bot:string};
 
 export function notices(channel:unknown,kinds:unknown):Delivery {
@@ -29,7 +29,37 @@ export function enqueue(d:Delivery,events:GameEvent[],teams:{name:string}[]) {
     const label=target && /^TEAM \d{1,2}$/.test(target)?target+"　":"";
     d.messages.push({key:randomBytes(12).toString("hex"),text:"【テスト】"+label+body});
   }
-  if(d.messages.length>40) {d.messages=d.messages.slice(-40);d.failed=true;}
+  trim(d);
+}
+
+// 結果不明の送信内容を先頭に固定し、同一nonceに新しい通知を混ぜない。
+function trim(d:Delivery) {
+  if(d.messages.length>40) {
+    const keep=d.batchSize??0;
+    d.messages.splice(keep,d.messages.length-40);
+    d.failed=true;
+  }
+}
+export function progress(d:Delivery,game:Game,events:GameEvent[],teams:number,now:number) {
+  const before=d.remaining??game.duration;
+  d.remaining=game.remaining;
+  const keep=d.batchSize??0;
+  d.messages=d.messages.filter((m,i)=>i<keep || !m.deadline ||
+    (m.deadline>now && game.runningSince!==null && !game.end));
+  const minutes=d.kinds.includes("timeLeft") && [1,5,10].find(m=>before>m*60000 && game.remaining<=m*60000);
+  if(!game.end && game.runningSince!==null) {
+    if(minutes && game.remaining>minutes*60000-30000) {
+      d.messages.push({key:randomBytes(12).toString("hex"),text:"【テスト】残り約"+minutes+"分です。",
+        deadline:now+game.remaining-(minutes*60000-30000)});
+    }
+  }
+  if(d.kinds.includes("result") && events.some(e=>["all","time","finish"].includes(e.kind))) {
+    const hunters=1+game.caught.length;
+    d.messages.push({key:randomBytes(12).toString("hex"),
+      text:"【テスト】終了時点　逃走 "+(teams-hunters)+"組 ／ 鬼 "+hunters+"組"});
+  }
+  trim(d);
+  return !!minutes;
 }
 async function api(client:DiscordClient,path:string,body?:object) {
   return client.request("https://discord.com/api/v10/channels/"+path,{
@@ -55,8 +85,25 @@ export async function deliver(event:DocumentReference,id:unknown,round:unknown,c
     const row=await tx.get(ref);
     const d=row.get("delivery") as Delivery|undefined;
     if(!d || row.get("round")!==round || !d.messages.length || (d.failed && !retry) || (d.until??0)>Date.now()) return;
-    tx.update(ref,{"delivery.claim":claim,"delivery.until":Date.now()+30000});
-    return {channel:d.channel,batch:d.messages.slice(0,5)};
+    // 時刻通知は単独で送信し、期限切れの再送を防ぐ。
+    const now=Date.now();
+    const running=row.get("game.runningSince")!=null && !row.get("game.end");
+    const live=d.messages.filter(m=>!m.deadline || (running && m.deadline>now));
+    if(live.length!==d.messages.length) {
+      if(live[0]!==d.messages[0]) delete d.batchSize;
+      d.messages=live;
+      if(!live.length) {
+        d.failed=false;
+        tx.update(ref,{delivery:d});
+        return;
+      }
+    }
+    const timed=d.messages.findIndex(m=>m.deadline!==undefined);
+    d.batchSize??=timed===0?1:timed<0?Math.min(5,d.messages.length):Math.min(5,timed);
+    d.claim=claim;
+    d.until=now+30000;
+    tx.update(ref,{delivery:d});
+    return {channel:d.channel,batch:d.messages.slice(0,d.batchSize)};
   });
   if(!job) return {status:"idle"};
   let failed=false;
@@ -75,6 +122,7 @@ export async function deliver(event:DocumentReference,id:unknown,round:unknown,c
     if(!failed) {
       const sent=new Set(job.batch.map(m=>m.key));
       d.messages=d.messages.filter(m=>!sent.has(m.key));
+      delete d.batchSize;
       d.sent=Date.now();
     }
     delete d.claim;delete d.until;

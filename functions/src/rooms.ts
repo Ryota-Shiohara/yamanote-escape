@@ -1,4 +1,4 @@
-import { deliver, enqueue, notices, verifyDestination, type Delivery, type DiscordClient } from "./notices";
+import { deliver, progress, enqueue, notices, verifyDestination, type Delivery, type DiscordClient } from "./notices";
 import { visible, pairState, runnerGrid, type Feed } from "./visibility";
 import { createHash, randomBytes } from "node:crypto";
 import type { DocumentReference } from "firebase-admin/firestore";
@@ -111,9 +111,12 @@ export function roomStore(event:DocumentReference) {
       const collect=()=>{
         if(!room.delivery) return false;
         const changes=room.game?.history?.filter(e=>!before.includes(e))??[];
-        if(!changes.length) return false;
+        if(!room.game) return false;
+        const queued=room.delivery.messages.length;
         enqueue(room.delivery,changes,room.published);
-        return true;
+        const crossed=progress(room.delivery,room.game,changes,room.published.length,now);
+        // 読み取りごとの書き込みを避け、通知の境界だけを記録する。
+        return changes.length>0 || queued!==room.delivery.messages.length || crossed;
       };
       const locked=room.scheduled || room.game;
       if (command==="health" || command==="issue" || command==="withdraw") {
@@ -223,7 +226,10 @@ export function roomStore(event:DocumentReference) {
         } else if (command==="notifications") {
           if ((room.delivery?.until??0)>now) throw new Conflict();
           if (input.channel===null) delete room.delivery;
-          else room.delivery=notices(input.channel,input.kinds);
+          else {
+            room.delivery=notices(input.channel,input.kinds);
+            if(room.game) room.delivery.remaining=room.game.remaining;
+          }
         } else if (command==="reset") {
           if ((room.delivery?.until??0)>now) throw new Conflict();
           for (const device of Object.values(room.devices??{})) {

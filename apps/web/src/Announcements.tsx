@@ -4,11 +4,11 @@ import type { RoomInput } from "../../../functions/src/rooms";
 
 export type Notices={channel:string;kinds:string[];count:number;failed:boolean;sent:number|null};
 type Props={room:{id:string;round:string};delivery:Notices|null;run:(task:RoomInput)=>void;refresh:()=>void};
-const kinds={start:"開始",pause:"停止・再開",capture:"捕獲・訂正",end:"終了"};
+const kinds={start:"開始",pause:"停止・再開",capture:"捕獲・訂正",end:"終了",timeLeft:"残り10分・5分・1分",result:"終了時の陣営別組数"};
 
 export function Announcements({room,delivery,run,refresh}:Props) {
   const [channel,change]=useState(delivery?.channel??"");
-  const [selected,select]=useState(delivery?.kinds??Object.keys(kinds));
+  const [selected,select]=useState(delivery?.kinds??["start","pause","capture","end"]);
   const [busy,wait]=useState(false);
   const [error,notify]=useState("");
   const pending=useRef(false);
