@@ -1,0 +1,70 @@
+name: Firestore
+on:
+  workflow_dispatch:
+    inputs:
+      project_number:
+        description: Cloud Shell に表示されたプロジェクト番号
+        required: true
+        type: string
+      approved_sha:
+        description: 空欄で確認のみ。作成を承認する場合は確認済みの完全なコミット SHA
+        required: false
+        type: string
+
+permissions: {}
+concurrency:
+  group: firestore-production
+  cancel-in-progress: false
+
+jobs:
+  database:
+    if: github.repository_id == '1513087399' && github.actor_id == '169583185' && github.ref == 'refs/heads/main' && github.run_attempt == 1
+    environment: production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: 入力を確認
+        env:
+          NUMBER: ${{ inputs.project_number }}
+          APPROVED: ${{ inputs.approved_sha }}
+        run: |
+          [[ "$NUMBER" =~ ^[0-9]+$ ]]
+          [[ -z "$APPROVED" || "$APPROVED" == "$GITHUB_SHA" ]]
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e
+        with:
+          terraform_version: 1.13.5
+          terraform_wrapper: false
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77
+        with:
+          project_id: yamanote-escape
+          workload_identity_provider: projects/${{ inputs.project_number }}/locations/global/workloadIdentityPools/yamanote-github/providers/actions
+          service_account: github-firestore@yamanote-escape.iam.gserviceaccount.com
+      - name: 差分の種類を確認し、承認済みの場合だけ作成
+        working-directory: infra
+        shell: bash
+        env:
+          APPROVED: ${{ inputs.approved_sha }}
+        run: |
+          set -euo pipefail
+          umask 077
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          stage=init
+          trap 'echo "::error::Terraform $stage に失敗。管理端末で確認してください"' ERR
+          terraform init -input=false -lockfile=readonly >"$work/init" 2>&1
+          stage=plan
+          terraform plan -input=false -out="$work/plan" >"$work/log" 2>&1
+          stage=check
+          result=$(terraform show -json "$work/plan" 2>"$work/errors" | jq -er -f check-plan.jq)
+          echo "Tokyo / (default) / $result / $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$result" == create && "$APPROVED" == "$GITHUB_SHA" ]]; then
+            stage=apply
+            terraform apply -input=false "$work/plan" >"$work/log" 2>&1
+            echo "作成完了" >> "$GITHUB_STEP_SUMMARY"
+          fi

@@ -25,3 +25,26 @@ run "state_storage" {
     error_message = "削除対象は非現行になって30日以上経過した世代だけです。"
   }
 }
+
+run "github_scope" {
+  command = plan
+  assert {
+    condition = alltrue([for clause in [
+      "assertion.repository_owner_id == '169583185'",
+      "assertion.repository_id == '1513087399'",
+      "assertion.actor_id == '169583185'",
+      "assertion.ref == 'refs/heads/main'",
+      "assertion.event_name == 'workflow_dispatch'",
+      "assertion.environment == 'production'",
+      "assertion.workflow_ref == 'Ryota-Shiohara/yamanote-escape/.github/workflows/apply.yml@refs/heads/main'"
+    ] : contains(split(" && ", google_iam_workload_identity_pool_provider.github.attribute_condition), clause)])
+    error_message = "OIDC の信頼条件に不足があります。"
+  }
+  assert {
+    condition = (
+      alltrue([for p in google_project_iam_custom_role.database.permissions : !startswith(p, "datastore.entities.")]) &&
+      one(google_storage_bucket_iam_member.state.condition).expression == "resource.name in ['projects/_/buckets/yamanote-escape-tfstate/objects/terraform/infra/default.tfstate', 'projects/_/buckets/yamanote-escape-tfstate/objects/terraform/infra/default.tflock']"
+    )
+    error_message = "データまたは管理用stateへの権限を確認してください。"
+  }
+}
