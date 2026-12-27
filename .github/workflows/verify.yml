@@ -29,6 +29,12 @@ jobs:
       - run: pnpm test
       - run: node --test --test-isolation=none infra/publish-rules.test.mjs
       - run: pnpm smoke
+      - name: 認証関数の配布内容を確認
+        run: |
+          bash infra/package-login.sh "$RUNNER_TEMP/login"
+          cd "$RUNNER_TEMP/login"
+          npm ci --ignore-scripts --omit=dev
+          node -e 'require("node:assert/strict").deepEqual(Object.keys(require(".")), ["discordLogin"])'
       - run: pnpm test:rules
       - run: npm --prefix services/owntracks ci --ignore-scripts
       - run: pnpm test:field

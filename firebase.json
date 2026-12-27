@@ -1,10 +1,74 @@
 {
-  "firestore": { "rules": "firestore.rules" },
-  "functions": { "source": "functions" },
-  "hosting": { "public": "apps/web/dist", "ignore": ["**/.*", "**/node_modules/**", "**/*.map"], "rewrites": [{ "source": "**", "destination": "/index.html" }] },
+  "firestore": {
+    "rules": "firestore.rules"
+  },
+  "functions": {
+    "source": "functions"
+  },
+  "hosting": {
+    "public": "apps/web/dist",
+    "ignore": [
+      "**/.*",
+      "**/node_modules/**",
+      "**/*.map"
+    ],
+    "rewrites": [
+      {
+        "source": "/api/discord",
+        "function": {
+          "functionId": "discordLogin",
+          "region": "asia-northeast1"
+        }
+      },
+      {
+        "source": "**",
+        "destination": "/index.html"
+      }
+    ],
+    "headers": [
+      {
+        "source": "**",
+        "headers": [
+          {
+            "key": "Referrer-Policy",
+            "value": "no-referrer"
+          },
+          {
+            "key": "X-Content-Type-Options",
+            "value": "nosniff"
+          },
+          {
+            "key": "X-Frame-Options",
+            "value": "DENY"
+          },
+          {
+            "key": "Permissions-Policy",
+            "value": "geolocation=(), camera=(), microphone=()"
+          }
+        ]
+      },
+      {
+        "source": "/auth/discord/callback",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "private, no-store"
+          }
+        ]
+      }
+    ]
+  },
   "emulators": {
-    "firestore": { "host": "127.0.0.1", "port": 8181 },
-    "functions": { "host": "127.0.0.1", "port": 5001 },
-    "ui": { "enabled": false }
+    "firestore": {
+      "host": "127.0.0.1",
+      "port": 8181
+    },
+    "functions": {
+      "host": "127.0.0.1",
+      "port": 5001
+    },
+    "ui": {
+      "enabled": false
+    }
   }
 }

@@ -23,7 +23,7 @@ cd ~/yamanote-escape && git pull --ff-only origin main && bash infra/update-acce
 
 ## Functions と Hosting の有効化条件
 
-Functions は [OwnTracks の実機検証手順](../research/field-test.md) に従って有効にする。Hosting は未有効で、コードがない場合は認証前に終了する。Rules と Functions の権限追加は別々に行う。
+Functions は [OwnTracks の実機検証手順](../research/field-test.md) に従って有効にする。Hosting の配信前に配信元とログイン関数への転送設定を確認する。Rules と Functions の権限追加は別々に行う。
 
 | ワークフロー | 反映先と準備するもの |
 | --- | --- |
@@ -31,3 +31,19 @@ Functions は [OwnTracks の実機検証手順](../research/field-test.md) に�
 | Deploy Hosting | apps/web の build が生成する dist だけを Firebase Hosting に配信する。既定サイトの所有と既存配信の有無、ビルド成果物の機密情報を事前確認する。 |
 
 各対象でサービスアカウントと WIF プールを分ける。Rules 用ロールはプロジェクト単位でルールを変更できる。差分確認にも同じ主体を使うため、サービスの限定と SHA 照合はレビュー済みのワークフロー側で行う。ルール変更はデータの公開範囲に影響するので、権限とコードを同時に確認する。
+
+
+## ログイン画面の初回配信
+
+本番への反映は自動では行わない。ログインだけで名簿登録や位置取得をしない。画面の地図は説明用の模式図。
+
+1. [Discordログインの準備](discord-login.md)を済ませる。マージ後、Cloud Shell で最新の main を取得し、`bash infra/update-access.sh web` を実行する。初回の追加は15件。Hosting API、login と hosting のデプロイ用アカウント・WIF・IAM 各5件、API利用権限2件、ビルドと認証のサービスアカウント利用権限2件。変更・削除がなく対象を確認できた場合に `deploy-web` と入力する。
+2. [Deploy Discord Login](https://github.com/Ryota-Shiohara/yamanote-escape/actions/workflows/deploy-login.yml) を実行する。東京のビルド環境を再利用し、認証専用の実行アカウントで起動する。既存の OwnTracks やローカル検証用の関数は配布しない。Secret Manager のバージョンを変更した際は再デプロイする。
+3. `gcloud functions describe discordLogin --gen2 --region=asia-northeast1 --project=yamanote-escape --format='value(serviceConfig.service)'` で Cloud Run の対象を確認する。初回はログイン前の利用者から呼び出すため認証関数に限り公開が必要。外部からのリクエストで料金が発生し得る。公開を承認し、対象の末尾が discordlogin と一致した場合だけ管理者が実行する。
+
+   ```sh
+   gcloud run services add-iam-policy-binding discordlogin --region=asia-northeast1 --project=yamanote-escape --member=allUsers --role=roles/run.invoker
+   ```
+
+4. 既定の Hosting サイトの所有と既存コンテンツを確認してから [Deploy Hosting](https://github.com/Ryota-Shiohara/yamanote-escape/actions/workflows/deploy-hosting.yml) を実行する。`https://yamanote-escape.web.app/` で認証、キャンセル、未所属、再読み込み、ログアウトを確認する。認可コードを含むURLは共有しない。
+5. 公開停止時は上のコマンドの `add-iam-policy-binding` を `remove-iam-policy-binding` に置き換える。画面を戻す場合は Firebase Hosting のリリース履歴から直前の版に戻す。
