@@ -116,7 +116,7 @@ export function RoleTab({teams,practice,running,locate}:Props) {
     </>}
   </>;
 }
-const kinds = {start:"ゲーム開始",pause:"一時停止",resume:"ゲーム再開",capture:"鬼に転換",finish:"運営による終了",time:"時間終了",all:"全組捕獲"};
+const kinds = {start:"ゲーム開始",pause:"一時停止",resume:"ゲーム再開",capture:"鬼に転換",correct:"捕獲を訂正",finish:"運営による終了",time:"時間終了",all:"全組捕獲"};
 export function History({events,teams}:{events?:GameEvent[];teams:Team[]}) {
   return <><h2>進行履歴</h2><small>経過時間順・新しい順に最大40件</small>
     {!events?.length && <p>記録はまだありません。</p>}

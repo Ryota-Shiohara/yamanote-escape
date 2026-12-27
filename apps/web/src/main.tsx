@@ -1,12 +1,21 @@
 import { createRoot } from "react-dom/client";
-import { useEffect, useState } from "react";
+import { useEffect, useState, lazy, Suspense } from "react";
 import { BrowserRouter, Routes, Route } from "react-router";
 import { Entry } from "./Entry";
 import { MapArt } from "./Map";
 import { callbackPath, readCallback, start, finish, messages } from "./login";
 import "./style.css";
 
+const Rooms = lazy(()=>import("./Rooms"));
+const invite = /^#test=([a-f0-9]{32})$/.exec(location.hash)?.[1];
+function pendingInvite() {
+  try {
+    if (invite) sessionStorage.setItem("ye-test",invite);
+    return invite || (callback ? sessionStorage.getItem("ye-test") : null);
+  } catch { return invite; }
+}
 const callback = readCallback(new URL(location.href));
+const initialRoom=pendingInvite();
 if (callback) history.replaceState(null, "", "/");
 const hosted = location.hostname === "yamanote-escape.web.app";
 const session = () => import("./session");
@@ -32,6 +41,7 @@ function Discord() {
 
 function Login({ admin = false }: { admin?: boolean }) {
   const [busy, setBusy] = useState(Boolean(callback || hosted));
+  const [room,setRoom]=useState(initialRoom);
   const [signed, setSigned] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -44,6 +54,7 @@ function Login({ admin = false }: { admin?: boolean }) {
         if ("error" in callback) throw new Error(callback.error);
         const token = await finish(callback.code, callback.state);
         await (await session()).login(token);
+        if (initialRoom) history.replaceState(null,"","/#test="+initialRoom);
         setSigned(true);
       } else if (hosted) {
         setSigned(await (await session()).restore());
@@ -71,6 +82,11 @@ function Login({ admin = false }: { admin?: boolean }) {
     }
     setBusy(false);
   }
+  if (signed && room) return <Suspense fallback="読み込み中…"><Rooms invite={room} back={()=>{
+    try { sessionStorage.removeItem("ye-test"); } catch { /* 保存不可 */ }
+    history.replaceState(null,"","/");
+    setRoom(null);
+  }}/></Suspense>;
   if (signed) return <Entry key={admin ? "admin" : "player"} admin={admin} logout={act} busy={busy} error={error}/>;
   return <main>
     <Brand/>
@@ -80,6 +96,7 @@ function Login({ admin = false }: { admin?: boolean }) {
     </section>
     <MapArt/>
     <section className="actions">
+      {room && <strong>テストゲームへの招待</strong>}
       <p>第1回の専用サーバーに参加している<br className="wide"/>アカウントでログインしてください。</p>
       {error && <p role="alert" className="mt-3 text-red-800">{error}</p>}
       <button type="button" onClick={act} disabled={busy} aria-busy={busy}>

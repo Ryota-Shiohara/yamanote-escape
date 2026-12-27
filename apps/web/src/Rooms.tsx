@@ -1,0 +1,261 @@
+import { useEffect, useRef, useState } from "react";
+import { QRCodeSVG } from "qrcode.react";
+import { roster, demoCacheKey } from "./session";
+import { GameFrame } from "./Game";
+import { Capture } from "./Scan";
+import type { RoomInput } from "../../../functions/src/rooms";
+import type { GameEvent } from "../../../functions/src/game";
+import type { Pin } from "./Field";
+import { stations } from "../../../functions/src/simulation";
+import "./rooms.css";
+
+export type RoomTask=RoomInput & {action:"room"};
+type Team={name:string;members:string[];hunter:boolean;id:string};
+type Summary={title:string;id:string;created:number};
+type Room={
+  id:string;title:string;minutes:number;joined:boolean;closed?:boolean;scheduled:number|null;
+  operator:boolean;revision:number;round:string;phase:"waiting"|"running"|"paused"|"ended";
+  teams:{name:string;hunter:boolean;mine:boolean}[];pins:(Pin & {area:string})[];code:string|null;
+  admin?:{teams:Team[];people:{id:string;name:string}[];caught:number[];corrections:{target:number;reason:string;at:number}[]};
+  remaining:number;duration:number;fixed:boolean;end:"manual"|"all"|"time"|null;history:GameEvent[];
+};
+const errors:Record<string,string>={
+  conflict:"進行が更新されました。最新の状態を確認してください。",
+  room_denied:"招待が無効か、この操作の権限がありません。",
+  invalid_game:"現在の状態では実行できません。時刻・編成・QRの有効性を確認してください。",
+  invalid_teams:"各チームは1〜2人で、初期鬼は1組です。",
+  membership_required:"第1回のDiscordサーバーへの所属を確認してください。",
+  login_required:"再ログインしてください。",
+};
+const stamp=(value:number)=>new Date(value).toLocaleString("ja-JP",{timeZone:"Asia/Tokyo"});
+type Run=(task:RoomInput)=>void;
+export default function Rooms({invite,back}:{invite?:string;back:()=>void}) {
+  const [room,set]=useState<Room>();
+  const [list,show]=useState<Summary[]>([]);
+  const [issue,warn]=useState("");
+  const [busy,lock]=useState(false);
+  const [tab,select]=useState(0);
+  const [scan,open]=useState(false);
+  const [converted,celebrate]=useState(false);
+  const [time,tick]=useState(0);
+  const since=useRef(performance.now());
+  const pending=useRef<AbortController|null>(null);
+  const [queued,queue]=useState<string[]>([]);
+  const [storage,bind]=useState("");
+  const [failed,fail]=useState(false);
+  const [title,name]=useState("リハーサル");
+  const [minutes,duration]=useState("30");
+  const mine=room?.teams?.find(t=>t.mine);
+  const active=room?.phase==="running";
+  const admin=room?.admin;
+  const player=room?.joined && !admin;
+  const key=player && room.round;
+  useEffect(()=>{
+    bind("");queue([]);fail(false);
+    if (!key) return;
+    let cancelled=false;
+    void demoCacheKey().then(uid=>{
+      if(cancelled) return;
+      const k=uid+"-scan-"+key;
+      bind(k);
+      const stored=JSON.parse(sessionStorage.getItem(k)??"[]");
+      if(Array.isArray(stored)) queue(stored.filter(c=>typeof c==="string" && /^[a-f0-9]{32}$/.test(c)).slice(0,14));
+    }).catch(()=>fail(true));
+    return ()=>{cancelled=true;};
+  },[key]);
+  function persist(values:string[]) {
+    queue(values);
+    try {
+      if (!storage) throw new Error();
+      if(values.length) sessionStorage.setItem(storage,JSON.stringify(values));
+      else sessionStorage.removeItem(storage);
+    } catch { fail(true); }
+  }
+  async function run(task:RoomInput,background=false) {
+    if (pending.current) {
+      if (background || busy) return;
+      pending.current.abort();
+    }
+    const controller=new AbortController();
+    pending.current=controller;
+    if (!background) lock(true);
+    const timeout=window.setTimeout(()=>controller.abort(),18000);
+    const scanning=task.command==="scan";
+    try {
+      const next=await roster({action:"room",id:room?.id,manage:!!admin || !room && !invite,
+        revision:room?.revision,...task},controller.signal);
+      if(pending.current!==controller) return;
+      if(next.items) {show(next.items);set(undefined);}
+      else {
+        if (!admin && mine && !mine.hunter && next.round===room?.round && next.teams?.some((t:Team & {mine:boolean})=>t.mine && t.hunter)) {
+          celebrate(true);navigator.vibrate?.([150,70,150]);
+        }
+        if(next.id!==room?.id || next.round!==room?.round) select(0);
+        if(next.code!==room?.code || next.phase!=="running" || next.round!==room?.round) open(false);
+        since.current=performance.now();tick(0);set(next);
+      }
+      if(scanning) persist(queued.filter(v=>v!==task.code));
+      if (!background || scanning || issue.startsWith("通信")) warn("");
+    } catch(e) {
+      if(pending.current!==controller) return;
+      const message=e instanceof Error ? errors[e.message] : undefined;
+      if(scanning && message) persist(queued.filter(v=>v!==task.code));
+      if(message && e instanceof Error && ["login_required","membership_required","room_denied"].includes(e.message)) {
+        set(undefined);show([]);open(false);
+      }
+      warn(scanning && message?"捕獲を確認できません。ゲーム状況を確認し、必要なら運営に連絡してください。":
+        message || "通信できません。表示は前回の状態です。再確認してください。");
+    } finally {
+      clearTimeout(timeout);
+      if(pending.current===controller){pending.current=null;lock(false);}
+    }
+  }
+  const enter=()=>run(invite?{command:"read",id:invite}:{command:"list"});
+  const refresh=()=>run({command:"read"});
+  useEffect(()=>{
+    void enter();
+    return ()=>{pending.current?.abort();pending.current=null;};
+  },[]);
+  useEffect(()=>{
+    if(!room) return;
+    function sync(){
+      if(document.hidden || !navigator.onLine) return;
+      if(queued.length && storage.endsWith("-"+room!.round) && !admin)
+        void run({command:"scan",code:queued[0]},true);
+      else void run({command:"read"},true);
+    }
+    const poll=setInterval(sync,queued.length?5000:15000);
+    window.addEventListener("online",sync);
+    document.addEventListener("visibilitychange",sync);
+    return ()=>{clearInterval(poll);window.removeEventListener("online",sync);document.removeEventListener("visibilitychange",sync);};
+  },[room,queued,storage]);
+  useEffect(()=>{
+    const t=setInterval(()=>tick(performance.now()-since.current),500);
+    return ()=>clearInterval(t);
+  },[]);
+  const leave=()=>{if(queued.length && !confirm("未送信の捕獲があります。画面を離れますか？"))return;back();};
+  const alert=issue && <div className="sync-warning" role="alert">{issue}<button disabled={busy} onClick={room?refresh:enter}>再確認</button></div>;
+  const flip=converted && <div className="converted" role="alert"><small>捕獲されました</small><strong>鬼に転換</strong>
+    <p>チーム全員が鬼になりました。</p><button onClick={()=>celebrate(false)}>確認する</button></div>;
+  if (room && player && room.phase!=="waiting") {
+    const left=Math.max(0,room.remaining-(active || room.fixed?time:0));
+    return <>
+      <GameFrame demo phase={room.phase} duration={room.duration} left={left} end={room.end}
+        teams={room.teams.map((t,i)=>({...t,area:room.pins[i]?.area}))} events={room.history}
+        field={{pins:room.pins}} tab={tab} select={select}
+        tools={<button onClick={refresh} disabled={busy}>テスト・更新</button>}
+        warning={<>{alert}{queued.length>0 && <div className="sync-warning">捕獲 {queued.length} 件を再送待ち。タブを閉じないでください。</div>}
+          {failed && <div className="sync-warning">端末に保存できません。閉じる前に運営に連絡してください。</div>}
+          <div className="test-actions">
+            <button onClick={leave}>退出</button>
+            {room.operator && <button disabled={busy || !!queued.length} onClick={()=>run({command:"read",manage:true})}>運営</button>}
+            {active && mine && <button className="qr-btn" disabled={busy || !left} onClick={()=>open(true)}>{mine.hunter?"捕獲する":"QRを提示"}</button>}
+          </div></>}
+      >
+        {mine && active && <label className="test-move">架空の現在地
+          <select disabled={busy} value={room.pins.find(p=>p.selected)?.position} onChange={e=>run({command:"move",target:+e.target.value})}>
+            {stations.map((s,i)=><option key={s} value={i}>{s}</option>)}</select></label>}
+      </GameFrame>
+      {scan && mine && active && <Capture code={room.code} close={()=>open(false)} send={code=>{
+        open(false);
+        const next=[...new Set([...queued,code])];
+        if(next.length>14) {warn("再送待ちが多すぎます。運営に連絡してください。");return;}
+        persist(next);
+        if(navigator.onLine) void run({command:"scan",code});
+      }}/>}
+      {flip}
+    </>;
+  }
+  return <div className="entry test-room">
+    <div className="entry-bar"><b className="wordmark">YAMANOTE <span>ESCAPE</span></b>
+      <button className="text-action" onClick={leave}>戻る</button></div>
+    <main className="entry-body">
+      <div className="entry-label">第1回　／　テスト専用・架空位置</div>
+      <div className="entry-heading"><h1>{room?.title??"複数人テスト"}</h1>
+        {room && <button disabled={busy} className="text-action" onClick={refresh}>更新</button>}</div>
+      {alert}
+      <fieldset disabled={busy}>
+      {!room && !invite && <>
+        <form onSubmit={e=>{e.preventDefault();void run({command:"create",title,minutes:Number(minutes)});}}>
+          <label>ゲーム名<input required maxLength={48} value={title} onChange={e=>name(e.target.value)}/></label>
+          <label>制限時間（分）<input required type="number" min={1} max={1440} value={minutes} onChange={e=>duration(e.target.value)}/></label>
+          <button>テストゲームを作成</button>
+        </form>
+        <h2>作成済み</h2>
+        {list.map(r=><button className="outline-btn" key={r.id} onClick={()=>run({command:"read",id:r.id,manage:true})}>
+          {r.title}　<small>{stamp(r.created)}</small></button>)}
+      </>}
+      {room && <>
+        <p>{room.minutes} 分　／　{room.scheduled?"開始予定 "+stamp(room.scheduled)+"（日本時間）":
+          room.phase==="ended"?"終了":active?"進行中":room.phase==="paused"?"停止中":"参加受付"}</p>
+        {!room.joined && !room.closed && !room.scheduled && (!admin || room.phase==="waiting") && <>
+          <p>参加するとDiscordの表示名がこのテストの運営に共有されます。実際の位置は使いません。</p>
+          <button onClick={()=>run({command:"join"})}>テストに参加する</button></>}
+        {room.closed && <p>参加受付を終了しました。</p>}
+        {room.joined && !admin && <p>参加済みです。開始までこの画面でお待ちください。</p>}
+        {room.operator && !admin && <button onClick={()=>run({command:"read",manage:true})}>運営画面へ</button>}
+        {admin && <>
+          {room.joined && <button className="outline-btn" onClick={()=>run({command:"read",manage:false})}>参加者画面へ</button>}
+          <Control key={room.id+room.round} room={room} run={run}/>
+          <button className="text-action" onClick={()=>run({command:"list"})}>← 一覧に戻る</button>
+        </>}
+      </>}
+      </fieldset>
+      {busy && <p role="status">通信中…</p>}
+    </main>{flip}
+  </div>;
+}
+
+function Control({room,run}:{room:Room;run:Run}) {
+  const admin=room.admin!;
+  const link=location.origin+"/#test="+room.id;
+  const [assigned,assign]=useState<Record<string,number>>({});
+  const [fixed,fix]=useState(false);
+  const [start,when]=useState("");
+  const [copied,copy]=useState("");
+  const groups=new Map<number,string[]>();
+  const open=room.phase==="waiting" && !room.scheduled;
+  const teams=admin.people.map((p,i)=>{
+    const old=admin.teams.find(t=>t.members.includes(p.id));
+    const n=assigned[p.id]??(old?Number(old.id):i+1);
+    groups.set(n,[...groups.get(n)??[],p.id]);
+    return <label key={p.id}><bdi>{p.name}</bdi>
+      <select value={n} onChange={e=>assign({...assigned,[p.id]:Number(e.target.value)})}>
+        {Array.from({length:14},(_,j)=><option key={j} value={j+1}>TEAM {j+1}{!j?"（鬼）":""}</option>)}
+      </select></label>;
+  });
+  const plan=[...groups].sort(([a],[b])=>a-b).map(([n,members])=>({id:String(n),members,hunter:n===1,name:"TEAM "+n}));
+  const ok=groups.has(1) && groups.size>=2 && plan.every(t=>t.members.length<=2);
+  return <>
+    {open && <>
+      <details><summary>招待QR・URLを表示</summary><QRCodeSVG value={link} marginSize={4} size={220}/>
+        <input readOnly value={link} aria-label="招待URL" onFocus={e=>e.target.select()}/>
+        <button className="outline-btn" onClick={()=>navigator.clipboard.writeText(link).then(()=>copy("コピーしました"),()=>copy("URLを選択してコピーしてください"))}>招待URLをコピー</button>
+        <p role="status">{copied}</p></details>
+      <h2>チーム編成　{teams.length}人</h2>
+      <p>TEAM 1 が鬼。各組1〜2人、合計2組以上で開始できます。</p>
+      {teams}
+      <label>予約開始（日本時間・任意）<input type="datetime-local" value={start} onChange={e=>when(e.target.value)}/></label>
+      <button disabled={!ok} onClick={()=>{if(confirm("この編成で参加受付を締め切りますか？"))
+        run(start?{command:"schedule",teams:plan,scheduled:Date.parse(start+":00+09:00")}:{command:"start",teams:plan});}}>
+        {start?"開始を予約":"今すぐ開始"}</button>
+    </>}
+    {room.phase!=="waiting" && <>
+      <h2>ゲーム進行</h2>
+      {room.phase==="running" && <>
+        <label><input type="checkbox" checked={fixed} onChange={e=>fix(e.target.checked)}/>停止中も終了予定時刻を維持する</label>
+        <button onClick={()=>run({command:"pause",fixed})}>一時停止</button></>}
+      {room.phase==="paused" && <button onClick={()=>run({command:"resume"})}>再開</button>}
+      {room.teams.map((t,i)=><div key={i} className="test-line"><b>{t.name}・{t.hunter?"鬼":"逃走"}</b>
+        {!t.hunter && room.phase==="running" && <button className="text-action" onClick={()=>{if(confirm(t.name+" を捕獲しますか？"))run({command:"capture",target:i});}}>代理捕獲</button>}
+        {admin.caught.includes(i) && (!room.end || room.end==="all") && <button className="text-action" onClick={()=>{
+          const reason=prompt("訂正理由（200字以内）。全組捕獲の訂正後は一時停止します。");
+          if(reason?.trim())run({command:"correct",target:i,reason});
+        }}>捕獲を訂正</button>}</div>)}
+      {admin.corrections.map((c,i)=><p key={i}>訂正　{stamp(c.at)}　{room.teams[c.target].name}　{c.reason}</p>)}
+      {room.phase!=="ended" && <button className="outline-btn" onClick={()=>{if(confirm("テストを終了しますか？"))run({command:"finish"});}}>終了する</button>}
+    </>}
+    <button className="outline-btn" onClick={()=>{const title=prompt("複製先のゲーム名",room.title+" 複製");if(title)run({command:"copy",title});}}>編成と設定を複製</button>
+    {!open && <button className="text-action" onClick={()=>{if(confirm("参加者と編成を残し、このテストの進行履歴・訂正を消去して受付に戻しますか？"))run({command:"reset"});}}>リセット</button>}
+  </>;
+}

@@ -2,7 +2,7 @@ export class Conflict extends Error {}
 export class InvalidGame extends Error {}
 export type Command = { command?: unknown; minutes?: unknown; target?: unknown; revision?: unknown };
 type Side = { name: string; hunter: boolean; members: string[] };
-export type GameEvent = { kind:"start"|"pause"|"resume"|"capture"|"finish"|"time"|"all"; elapsed:number; target?:number };
+export type GameEvent = { kind:"start"|"pause"|"resume"|"capture"|"correct"|"finish"|"time"|"all"; elapsed:number; target?:number };
 export type Game = {
   history?: GameEvent[];
   duration: number;

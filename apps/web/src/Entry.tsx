@@ -3,6 +3,7 @@ import { Game } from "./Game";
 import { Link } from "react-router";
 
 import { MyTeam, TeamEditor, type Person, type Task, type Plan, type Mine } from "./Teams";
+const Rooms = lazy(()=>import("./Rooms"));
 const Demo = lazy(()=>import("./Demo"));
 type Account = Person & { closed?: boolean; joined: boolean; operator: boolean; team: Mine | null };
 type Props = { admin: boolean; logout: () => Promise<void>; busy: boolean; error: string };
@@ -26,6 +27,7 @@ export function Entry({ admin, logout, busy, error }: Props) {
   const [account, setAccount] = useState<Account>();
   const [plan, setPlan] = useState<Plan>();
   const names = plan?.participants;
+  const [rooms,setRooms]=useState(false);
   const [demo, setDemo] = useState(false);
   const [control, setControl] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -79,10 +81,12 @@ export function Entry({ admin, logout, busy, error }: Props) {
   },[account,admin,task]);
 
   const back = () => {
+    setRooms(false);
     setDemo(false);
     setControl(false);
     setTask({action:admin ? "list" : "status"});
   };
+  if (admin && rooms && plan) return <Suspense fallback="読み込み中…"><Rooms back={back}/></Suspense>;
   if (admin && demo && plan) return <Suspense fallback="読み込み中…"><Demo back={back}/></Suspense>;
   if (admin && control) return <Game admin operator back={back} logout={logout}/>;
   const entry = <div className="entry">
@@ -102,6 +106,7 @@ export function Entry({ admin, logout, busy, error }: Props) {
       {task && task.action !== "join" && <p role="status" className="py-6">読み込み中…</p>}
       {admin && plan && names && <>
         {!editing && <button disabled={!!task} onClick={()=>setControl(true)}>ゲーム進行を管理する →</button>}
+        {!editing && <button disabled={!!task} className="outline-btn" onClick={()=>setRooms(true)}>複数人テストゲーム →</button>}
         {!editing && <button disabled={!!task} className="outline-btn" onClick={()=>setDemo(true)}>デモ・シミュレーション →</button>}
         {!plan.locked && <button className="text-action" disabled={!!task} onClick={() => { if (discard()) { setDirty(false); setEditing(!editing); } }}>{editing ? "← 名簿に戻る" : "チームを編成する →"}</button>}
         {editing && !plan.locked ? <TeamEditor key={plan.revision} plan={plan} dirty={dirty} setDirty={setDirty} submit={setTask} busy={!!task || busy}/> : <>
