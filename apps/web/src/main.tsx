@@ -1,6 +1,7 @@
 import { createRoot } from "react-dom/client";
 import { useEffect, useState } from "react";
 import { BrowserRouter, Routes, Route } from "react-router";
+import { Entry } from "./Entry";
 import { MapArt } from "./Map";
 import { callbackPath, readCallback, start, finish, messages } from "./login";
 import "./style.css";
@@ -29,7 +30,7 @@ function Discord() {
   </svg>;
 }
 
-function Login() {
+function Login({ admin = false }: { admin?: boolean }) {
   const [busy, setBusy] = useState(Boolean(callback || hosted));
   const [signed, setSigned] = useState(false);
   const [error, setError] = useState("");
@@ -70,6 +71,7 @@ function Login() {
     }
     setBusy(false);
   }
+  if (signed) return <Entry key={admin ? "admin" : "player"} admin={admin} logout={act} busy={busy} error={error}/>;
   return <main>
     <Brand/>
     <section className="title">
@@ -78,14 +80,11 @@ function Login() {
     </section>
     <MapArt/>
     <section className="actions">
-      {signed ? <>
-        <h2 className="font-bold text-xl">ログインしました</h2>
-        <p className="mt-2">第1回の参加登録はまだ始まっていません。</p>
-      </> : <p>第1回の専用サーバーに参加している<br className="wide"/>アカウントでログインしてください。</p>}
+      <p>第1回の専用サーバーに参加している<br className="wide"/>アカウントでログインしてください。</p>
       {error && <p role="alert" className="mt-3 text-red-800">{error}</p>}
       <button type="button" onClick={act} disabled={busy} aria-busy={busy}>
-        {!signed && <Discord/>}
-        {busy ? "処理中…" : signed ? "ログアウト" : "Discordでログイン"}
+        <Discord/>
+        {busy ? "処理中…" : "Discordでログイン"}
         <svg className="arrow" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M3 12H21M13 4l8 8-8 8"/></svg>
       </button>
       <details>
@@ -99,6 +98,7 @@ function Login() {
 createRoot(document.getElementById("root")!).render(
   <BrowserRouter><Routes>
     <Route path="/" element={<Login/>}/>
+    <Route path="/admin" element={<Login admin/>}/>
     <Route path={callbackPath} element={<Login/>}/>
     <Route path="*" element={<a className="block p-8 underline" href="/">ログイン画面へ戻る</a>}/>
   </Routes></BrowserRouter>

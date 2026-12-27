@@ -3,6 +3,8 @@ import { randomBytes } from "node:crypto";
 // Discord の Snowflake は JavaScript の安全な整数範囲を超える。
 export const applicationId = "1586687521025433623";
 export const firstEvent = {
+  id: "ye-001",
+  teamSize: 2,
   guildId: "1586686527625236583",
   operatorRoleId: "1586686747788709999",
 } as const;

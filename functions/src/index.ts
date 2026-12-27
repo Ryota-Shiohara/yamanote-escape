@@ -1,3 +1,4 @@
+export { eventRoster } from "./roster";
 export { discordLogin } from "./login";
 import { onRequest } from "firebase-functions/v2/https";
 import { receive } from "./receive";
