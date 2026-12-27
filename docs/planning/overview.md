@@ -21,4 +21,4 @@
 - 運営担当者も競技に参加する。ゲームの開始・終了は設定時刻で自動処理し、運営による手動操作も可能にする。
 - YAMANOTE ESCAPE専用のDiscordサーバーを運営が手動で作成する。サーバー内のチャンネル・ロールは原則Botが作成し、必要に応じて運営が手動で作成・調整できるようにする。
 - Botは通知、ロールの自動変更、コマンド操作を担当する。障害時の手動運用と復旧方法は[システム構成案](../design/architecture.md)を参照。
-- Web認証は未決定。DiscordログインならユーザーIDを直接取得できる。GoogleログインならDiscordとの紐付け手順が別途必要になる。
+- Web認証はDiscord OAuth2とFirebase Authenticationのカスタム認証を組み合わせる。[選定理由](../decisions/001-tech-stack.md)を参照。
