@@ -1,0 +1,23 @@
+def publisher($target):
+  . as $address |
+  any(["google_service_account.publisher", "google_project_iam_member.publisher",
+    "google_iam_workload_identity_pool.publisher",
+    "google_iam_workload_identity_pool_provider.publisher",
+    "google_service_account_iam_member.publisher"][];
+    $address == (. + "[\"" + $target + "\"]"));
+def trial:
+  IN("google_service_account.runtime[0]", "google_service_account_iam_member.runtime[0]",
+    "google_firestore_field.trial_expiry", "google_project_iam_custom_role.receiver",
+    "google_project_iam_member.receiver", "google_service_account.build",
+    "google_service_account_iam_member.build", "google_project_iam_member.build_log",
+    "google_project_iam_member.build_source", "google_artifact_registry_repository.trial",
+    "google_artifact_registry_repository_iam_member.build", "google_project_iam_member.invoke_services",
+    "google_project_service.publish[\"cloudfunctions.googleapis.com\"]",
+    "google_project_service.publish[\"cloudbuild.googleapis.com\"]",
+    "google_project_service.publish[\"artifactregistry.googleapis.com\"]",
+    "google_project_service.publish[\"run.googleapis.com\"]");
+all(.resource_changes[] | select(.change.actions != ["no-op"]);
+  .change.actions == ["create"] and
+  (.address | publisher($target) or
+    ($target == "rules" and . == "google_project_iam_custom_role.rules") or
+    ($target == "functions" and trial)))

@@ -21,3 +21,9 @@
 ## デプロイ権限の分離
 
 firebase-tools 15.40.0 の deploy は firestore 対象についてインデックス変更権限も確認する。初期ルールには [Firebase Rules API](https://firebase.google.com/docs/reference/rules/rest) を直接使い、エミュレーターでは同じファイルを Firebase CLI で検証する。専用のプールで対象ごとの信頼を分け、既存の DB 用 WIF に新しい認証経路を加えない。Functions は専用の実行主体を指定できる gcloud を想定する。[適用手順](../design/deploy.md)を参照。
+
+## 短時間の実機検証
+
+端末資格と最新位置を1ドキュメントに集約し、削除と再送の競合を Firestore のトランザクションで扱う。軌跡が必要な本番向けモデルは別に設計する。TTL は有料だが、管理端末が切断された場合の削除漏れに備える。認証主体には DB 全体に及ぶ権限があるため、検証中は本番データと混在させない。
+
+受信関数は Functions Framework と Firestore SDK を直接使用する。管理用 CLI を配布物に含めず、実機の接続には検証中だけ Cloud Run の起動権限を開く。ビルド用・実行用・デプロイ用のサービスアカウントを分ける。Cloud Build から単独で導入できるよう npm のロックファイルを分離し、間接依存の uuid は既知の脆弱性に対応した CommonJS 対応版に固定する。

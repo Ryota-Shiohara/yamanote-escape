@@ -1,6 +1,6 @@
 # OwnTracksの実機検証計画
 
-実機検証は未実施。検証参加者の同意を得て時間を区切り、iOSとAndroidで同じ移動条件を試す。
+[短時間検証の手順](field-test.md)を用意した。実機検証は未実施。検証参加者の同意を得て時間を区切り、iOSとAndroidで同じ移動条件を試す。
 
 [HTTPモード](https://owntracks.org/booklet/features/http/)と[メッセージ形式](https://owntracks.org/booklet/tech/json/)の公式資料で、認証方式、再送条件、受信応答、OSごとの項目差を確認する。
 
