@@ -32,6 +32,12 @@ jobs:
       - run: pnpm test:rules
       - run: npm --prefix services/owntracks ci --ignore-scripts
       - run: pnpm test:field
+      - name: 配布用ディレクトリから受信関数を読み込めることを確認
+        run: |
+          bash infra/package-owntracks.sh "$RUNNER_TEMP/owntracks"
+          cd "$RUNNER_TEMP/owntracks"
+          npm ci --ignore-scripts --omit=dev
+          node --input-type=module -e 'import { owntracks } from "./index.js"; if (typeof owntracks !== "function") process.exit(1)'
 
   terraform:
     runs-on: ubuntu-24.04
