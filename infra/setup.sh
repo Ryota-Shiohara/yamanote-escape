@@ -15,8 +15,25 @@ echo "対象 $project ($number) / $bucket / us-west1"
 gcloud auth list --filter=status:ACTIVE --format='value(account)'
 read -r -p 'アカウントと対象を確認し、続行する場合は yamanote-escape と入力 > ' answer
 [[ "$answer" == "$project" ]] || exit 1
+command -v jq >/dev/null || fail "jq が必要です"
+source ./terraform-cli.sh
+select_terraform
+# 旧版で案内だけが実行され、設定3ファイルだけが残ったケースに限定する。
+if [[ -f "$work/backend.tf" && ! -e "$work/.terraform" ]] &&
+   [[ $(find "$work" -mindepth 1 -maxdepth 1 | wc -l) -eq 3 ]] &&
+   cmp -s bootstrap/main.tf "$work/main.tf" &&
+   cmp -s bootstrap/backend.tf "$work/backend.tf" &&
+   cmp -s bootstrap/.terraform.lock.hcl "$work/.terraform.lock.hcl"; then
+  if message=$(gcloud storage buckets describe "gs://$bucket" 2>&1) ||
+     ! grep -Eq 'not found: 404|HTTPError 404' <<< "$message"; then
+    fail "バケットの未作成を確認できません。既存の作業場所を保持して停止します"
+  fi
+  backup=$(mktemp -d "$HOME/.yamanote-incomplete.XXXXXXXX")
+  mv "$work" "$backup/original"
+  echo "未初期化の設定を $backup に退避しました"
+fi
 mkdir -p "$work"
-tf() { terraform -chdir="$work" "$@"; }
+tf() { "$terraform_bin" -chdir="$work" "$@"; }
 # 先にバケットだけをローカルstateで作る。既存バケットを初回作成扱いしない。
 if [[ ! -e "$work/backend.tf" ]]; then
   if [[ ! -s "$work/terraform.tfstate" ]] && gcloud storage buckets describe "gs://$bucket" >/dev/null 2>&1; then
@@ -25,11 +42,13 @@ if [[ ! -e "$work/backend.tf" ]]; then
   cp bootstrap/main.tf bootstrap/.terraform.lock.hcl "$work/"
   tf init -lockfile=readonly
   tf apply
-  tf state show google_storage_bucket.state >/dev/null
-  cp bootstrap/backend.tf "$work/"
+  tf state list | grep -Fx google_storage_bucket.state >/dev/null
 fi
 owner=$(gcloud storage buckets describe "gs://$bucket" --format='value(projectNumber)' --raw)
 [[ "$owner" == "$number" ]] || fail "バケットの所有プロジェクトを確認できません"
+if [[ ! -e "$work/backend.tf" ]]; then
+  cp bootstrap/backend.tf "$work/"
+fi
 # Terraform 自身の対話確認を残す。移行先に既存データがある場合は上書きしない。
 tf init -migrate-state -lockfile=readonly
 tf state show google_storage_bucket.state >/dev/null

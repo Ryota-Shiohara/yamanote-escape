@@ -38,6 +38,14 @@ pnpm test:rules
 git clone --depth 1 --branch main https://github.com/Ryota-Shiohara/yamanote-escape.git && cd yamanote-escape && bash infra/setup.sh
 ```
 
+Cloud Shell で Terraform が未導入の場合、Linux x86_64 では HashiCorp 公式の 1.13.5 を取得して SHA-256 照合後に `~/.cache/yamanote-escape` へ展開する。sudo は不要。既存の Terraform 1.9 以上の 1.x が使える場合はそちらを優先する。
+
+旧版でインストール案内に続いてバケットの 404 が出た場合は、同じ Cloud Shell で以下を実行する。未初期化の設定3ファイルだけがあり、内容が一致し、バケットも未作成の場合にだけ元のディレクトリを退避する。state や .terraform が残っていれば手動で削除しない。
+
+```sh
+cd ~/yamanote-escape && git pull --ff-only origin main && bash infra/setup.sh
+```
+
 1. 対象アカウントを確認してプロジェクト ID を入力する。最初の apply で Storage API とオレゴンの非公開バケットだけを確認して yes と入力する。
 2. Terraform がローカル state を GCS にコピーする確認を出す。空の移行先であることを確認し、既存のリモート state があれば上書きせず中断する。
 3. 2回目の apply では API、専用サービスアカウント、WIF、カスタムロール、IAM の差分を確認する。想定外の更新や削除があれば中断する。この時点では DB は作成されない。

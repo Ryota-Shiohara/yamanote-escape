@@ -22,12 +22,19 @@ cat > "$tmp/gcloud" <<'MOCK'
 case "$1" in
   config) echo "${PROJECT:-yamanote-escape}" ;;
   projects) echo 123 ;;
-  storage) [[ -f "$HOME/created" ]] || exit 1; echo "${OWNER:-123}" ;;
+  storage)
+    if [[ ! -f "$HOME/created" ]]; then echo "not found: 404" >&2; exit 1; fi
+    echo "${OWNER:-123}" ;;
 esac
 MOCK
 cat > "$tmp/terraform" <<'MOCK'
 #!/usr/bin/env bash
 set -eu
+if [[ "$1" == version ]]; then
+  if [[ -n "${STUB:-}" ]]; then echo "Follow the instructions to install terraform"; exit 0; fi
+  echo '{"terraform_version":"1.13.5"}'
+  exit 0
+fi
 cd "${1#-chdir=}"
 case "$2" in
   apply)
@@ -36,7 +43,9 @@ case "$2" in
       touch "$HOME/iam"
     else
       touch "$HOME/created"
+      echo mock > terraform.tfstate
     fi ;;
+  state) echo google_storage_bucket.state ;;
   init) if [[ -f backend.tf ]]; then touch "$HOME/migrated"; fi ;;
 esac
 MOCK
@@ -44,7 +53,25 @@ chmod +x "$tmp/gcloud" "$tmp/terraform"
 if PROJECT=other bash setup.sh <<< yamanote-escape; then exit 1; fi
 if bash setup.sh <<< no; then exit 1; fi
 [[ ! -e "$tmp/created" ]]
+# 旧版で設定だけが残った場合。案内コマンドと不正なダウンロードを拒否する。
+work="$tmp/.yamanote-bootstrap"
+mkdir "$work"
+cp bootstrap/{main.tf,backend.tf,.terraform.lock.hcl} "$work/"
+cat > "$tmp/curl" <<'MOCK'
+#!/usr/bin/env bash
+echo invalid > "${!#}"
+touch "$HOME/downloaded"
+MOCK
+chmod +x "$tmp/curl"
+if STUB=yes bash setup.sh <<< yamanote-escape; then exit 1; fi
+[[ -f "$tmp/downloaded" && -f "$work/backend.tf" && ! -e "$tmp/created" ]]
+# 既存の state が少しでも残っていれば自動退避しない。
+echo keep > "$work/terraform.tfstate.backup"
+if bash setup.sh <<< yamanote-escape; then exit 1; fi
+[[ $(cat "$work/terraform.tfstate.backup") == keep && ! -e "$tmp/created" ]]
+mv "$work/terraform.tfstate.backup" "$tmp/saved"
 if OWNER=456 bash setup.sh <<< yamanote-escape; then exit 1; fi
-[[ ! -e "$tmp/migrated" ]]
+[[ -e "$tmp/created" && ! -e "$tmp/migrated" && ! -e "$work/backend.tf" ]]
+compgen -G "$tmp/.yamanote-incomplete.*/original/backend.tf" >/dev/null
 bash setup.sh <<< yamanote-escape
 [[ -e "$tmp/iam" ]]
