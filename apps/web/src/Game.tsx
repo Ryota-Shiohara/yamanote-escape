@@ -1,10 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
-import { Field } from "./Field";
+import { clock } from "./time";
+import { Navigation, History, Transport, LogUp, RoleTab, type Practice } from "./Tabs";
+import type { GameEvent } from "../../../functions/src/game";
+import type { Place } from "./transport";
+import { Field, type FieldProps } from "./Field";
 import "./game.css";
 
 export type GameTask = { action: "live" | "control"; command?: string; minutes?: number; target?: number; revision?: number };
 type State = {
+  history?: GameEvent[];
   phase: "waiting" | "running" | "paused" | "ended";
   revision: number; publishedRevision: number; duration: number; remaining: number;
   end: "time" | "all" | "manual" | null;
@@ -12,11 +17,6 @@ type State = {
 };
 const labels = {waiting:"開始待ち",running:"ゲーム進行中",paused:"一時停止中",ended:"ゲーム終了"};
 const interval = 15000;
-export function clock(ms: number) {
-  const s = Math.ceil(ms/1000);
-  return [Math.floor(s/3600), Math.floor(s/60)%60, s%60].map(v=>String(v).padStart(2,"0")).join(":");
-}
-
 export function Game({ admin, operator, back, logout, waiting, publishedRevision }: {
   admin: boolean; operator: boolean; back: () => void; logout: () => void;
   waiting?: React.ReactNode; publishedRevision?: number;
@@ -118,7 +118,7 @@ export function Game({ admin, operator, back, logout, waiting, publishedRevision
       minutes:command==="start"?Number(minutes):undefined});
   }
   return <GameFrame phase={phase} duration={state.duration} left={left} end={end} teams={teams}
-    admin={admin} tab={tab} select={select} warning={warning} field={<Field/>}
+    admin={admin} tab={tab} select={select} warning={warning} events={state.history}
     tools={<button disabled={pending} onClick={()=>request.current()}>↻ 更新</button>}
     teamAction={i=>admin && running && !teams[i].hunter && <button disabled={stale} onClick={()=>act("capture",
       teams[i].name+" の2人を鬼に変更します。"+(runners.length===1?"最後の1組のためゲームが終了します。":"")+"取り消せません。",i)}>鬼に変更</button>}
@@ -148,12 +148,12 @@ type FrameProps = Pick<State,"phase"|"duration"|"end"> & {
   teams: (State["teams"][number] & { area?: string })[];
   left: number; tab: number; select: (tab:number)=>void;
   admin?: boolean; demo?: boolean;
-  tools: React.ReactNode; field: React.ReactNode; warning?: React.ReactNode;
+  tools: React.ReactNode; field?: FieldProps; events?:GameEvent[]; practice?:Practice; warning?: React.ReactNode;
   controls?: React.ReactNode; children?: React.ReactNode;
   teamAction?: (index:number)=>React.ReactNode;
 };
 export function GameFrame({phase, duration, end, teams, left, tab, select, admin, demo,
-  tools, field, warning, controls, children, teamAction}: FrameProps) {
+  tools, field, events, practice, warning, controls, children, teamAction}: FrameProps) {
   const mine = teams.find(t=>t.mine);
   const runners = teams.filter(t=>!t.hunter);
   const done = phase==="ended";
@@ -164,7 +164,10 @@ export function GameFrame({phase, duration, end, teams, left, tab, select, admin
     {t.area && <small>{t.area}</small>}
     {teamAction?.(i)}
   </li>)}</ol>;
-  const panel = admin || done || tab===1;
+  const [focus,focusOn]=useState<Place>();
+  const locate=(place:Place)=>{focusOn({...place});select(0);};
+  const panel = admin || done || tab===4;
+  const viewer = teams.findIndex(t=>t.mine);
   return <div className="live">
     <div className="live-head">
       <div className="live-top"><strong>{admin?"運営　／　ゲーム進行":<bdi>{mine?.name ?? "運営視点"}</bdi>}</strong>
@@ -178,18 +181,21 @@ export function GameFrame({phase, duration, end, teams, left, tab, select, admin
     </div>
     {duration>0 && <div className="gauge"><div style={{width:100*left/duration+"%"}}/></div>}
     {warning}
-    {!panel ? field : <div className="live-panel">
+    {!admin && !done && <Field {...field} focus={focus} visible={tab===0}/>}
+    {!panel && tab!==0 && <div key={tab} className="live-panel feature">
+      {tab===1 && <Transport locate={locate}/>}
+      {tab===2 && <LogUp key={viewer} teams={teams} practice={practice} running={running}/>}
+      {tab===3 && <RoleTab teams={teams} practice={practice} running={running} locate={locate}/>}
+    </div>}
+    {panel && <div className="live-panel">
       {done && <Outcome demo={demo} end={end} runners={runners}/>}
       {controls}
       <h2>チーム状況</h2>{list}
+      <History events={events} teams={teams}/>
       {children}
     </div>}
     <div className="counts"><span>逃走 <b>{runners.length}</b> 組</span><span>鬼 <b>{teams.length-runners.length}</b> 組</span></div>
-    {!admin && !done && <nav aria-label="ゲーム画面">{["マップ","ゲーム状況"].map((name,i)=>
-      <button key={name} aria-pressed={i===tab} onClick={()=>select(i)}>
-        <svg viewBox="0 0 24 24" width="22" height="22" stroke="currentColor" strokeWidth="2" fill="none" aria-hidden="true">
-          <path d={i?"M3 6h3m3 0h12M3 12h3m3 0h12M3 18h3m3 0h12":"M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3ZM9 2v17m6-14v17"}/>
-        </svg>{name}</button>)}</nav>}
+    {!admin && !done && <Navigation hunter={!!mine?.hunter} tab={tab} select={select}/>}
   </div>;
 }
 

@@ -30,3 +30,12 @@ test("残り1組で続行、全組捕獲で終了。公開情報にはメンバ�
   assert.equal(done.end,"all");
   for (const cmd of ["start","pause","resume","finish"]) assert.throws(()=>step(done,cmd,5000));
 });
+
+test("停止時間を除く履歴と最後の転換、期限の再読取",()=>{
+  const a=step(step(game,"pause",5000),"resume",9000);
+  const b=step(step(a,"capture",10000,1),"capture",11000,2);
+  assert.deepEqual(b.history.map(e=>e.kind),["start","pause","resume","capture","capture","all"]);
+  assert.deepEqual(b.history.map(e=>e.elapsed),[0,4000,4000,5000,6000,6000]);
+  assert.equal(b.history[4].target,2);
+  assert.equal(current(current(game,61000),62000).history.length,2);
+});

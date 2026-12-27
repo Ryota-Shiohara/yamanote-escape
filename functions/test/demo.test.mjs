@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { preview, prepare, parseSnapshot, simulate, skip, scenarios, hunter } from "../lib/simulation.js";
+import { complete, preview, prepare, parseSnapshot, simulate, skip, scenarios, hunter } from "../lib/simulation.js";
 const config = {name:"検証",minutes:360,hunter:1,starts:[1,4,18,23],scenario:"waiting"};
 
 test("各シナリオが保存可能。自動移動と仮想時間、停止、リセット",()=>{
@@ -40,4 +40,16 @@ test("デモ用の位置表示は運営・自分・鬼同士のみ詳細、転�
   assert.equal(preview(s,1,0).coarse,true);
   const changed = simulate(s,"capture",0);
   assert.equal(preview(changed,0,1).coarse,false);
+});
+test("デモの投稿・任務は1組1回、転換後・停止中は制限し、保存時に画像を除外",()=>{
+  const s=prepare({...config,scenario:"start"});
+  const m=complete(complete(s,0,"park"),0,"photo");
+  assert.equal(complete(m,0,"photo"),m);
+  const c=simulate(m,"capture",0);
+  assert.equal(complete(c,0,"station"),c);
+  const paused=simulate(c,"pause");
+  assert.equal(complete(paused,1,"photo"),paused);
+  assert.deepEqual(parseSnapshot({...paused,activity:m.activity.map(a=>({...a,image:"dummy"}))}),paused);
+  assert.throws(()=>parseSnapshot({...paused,activity:[{team:999,kind:"photo",elapsed:0}]}));
+  assert.deepEqual(prepare(paused),s);
 });

@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { Field } from "./Field";
-import { clock, GameFrame } from "./Game";
+import { clock } from "./time";
+import { GameFrame } from "./Game";
 import { demoCacheKey, roster } from "./session";
 import {
-  hunter, parseSnapshot, prepare, preview, scenarios, simulate, skip, speeds, stations, teamName,
+  complete, hunter, parseSnapshot, prepare, preview, scenarios, simulate, skip, speeds, stations, teamName,
   type Saved, type Scenario, type Setup, type Snapshot,
 } from "../../../functions/src/simulation";
 import "./demo.css";
@@ -259,7 +259,9 @@ function Play({initial,cache,leave}:{initial:Saved;cache:string;leave:()=>void})
       end={g?.end ?? null} duration={s.minutes*60000} left={g?.remaining ?? s.minutes*60000}
       teams={sides.map((side,i)=>({...side,mine:i===view}))} tools={tools}
       tab={tab} select={switchTab} warning={warning}
-      field={<Field pins={sides} move={placing?move:undefined}/>}>
+      events={g?.history}
+      practice={{entries:s.activity??[],complete:kind=>change(complete(s,view,kind),true)}}
+      field={{pins:sides,move:placing?move:undefined}}>
       <button disabled={busy} onClick={exit}>デモ一覧に戻る</button>
     </GameFrame>
     <dialog className="demo-sheet" ref={sheet} aria-labelledby="demo-title"
