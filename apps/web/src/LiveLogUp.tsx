@@ -46,6 +46,7 @@ export function LogUpCamera({close,submit,shareAfterEnd=false,local=false}:{shar
   const [ready,setReady]=useState(false);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
+  const [attempt,retry]=useState(0);
   const video=useRef<HTMLVideoElement>(null);
   const stream=useRef<MediaStream|null>(null);
   const position=useRef<Promise<ShotLocation|null>>(Promise.resolve(null));
@@ -59,16 +60,33 @@ export function LogUpCamera({close,submit,shareAfterEnd=false,local=false}:{shar
     if(step>=2) return;
     let active=true;
     setReady(false);
+    setError("");
     async function start(){
       try {
-        const next=await navigator.mediaDevices.getUserMedia({
-          audio:false,video:{facingMode:{exact:step===0?"environment":"user"}},
-        });
+        if(!navigator.mediaDevices?.getUserMedia) {
+          setError("このブラウザではカメラを使えません。SafariまたはChromeでアプリを直接開いてください。");
+          return;
+        }
+        const facingMode=step===0?"environment":"user";
+        const devices=navigator.mediaDevices;
+        let next:MediaStream;
+        try {
+          next=await devices.getUserMedia({audio:false,video:{facingMode:{exact:facingMode}}});
+        } catch (reason) {
+          if(!active) return;
+          if(!(reason instanceof DOMException) || !["OverconstrainedError","NotFoundError"].includes(reason.name)) throw reason;
+          next=await devices.getUserMedia({audio:false,video:{facingMode:{ideal:facingMode}}});
+        }
         if(!active || !video.current){next.getTracks().forEach(track=>track.stop());return;}
         stream.current=next;
         video.current.srcObject=next;
-      } catch {
-        if(active) setError("カメラを開けませんでした。端末のカメラ権限と対応状況を確認してください。");
+        await video.current.play();
+      } catch (reason) {
+        if(!active) return;
+        const denied=reason instanceof DOMException && reason.name==="NotAllowedError";
+        setError(denied
+          ?"カメラを許可してから再試行してください。アプリ内ブラウザで開いている場合はSafariまたはChromeで開いてください。"
+          :"カメラを起動できませんでした。他のアプリでカメラを使用中なら閉じて、再試行してください。");
       }
     }
     void start();
@@ -77,7 +95,7 @@ export function LogUpCamera({close,submit,shareAfterEnd=false,local=false}:{shar
       stream.current?.getTracks().forEach(track=>track.stop());
       stream.current=null;
     };
-  },[step]);
+  },[step,attempt]);
   function shoot(){
     if(!video.current) return;
     try {
@@ -96,7 +114,8 @@ export function LogUpCamera({close,submit,shareAfterEnd=false,local=false}:{shar
     </label>}
     {step<2 ? <>
       <video key={step} ref={video} autoPlay muted playsInline onCanPlay={()=>setReady(true)}/>
-      <button className="call" disabled={!ready} onClick={shoot}>撮影</button>
+      <button className="call" disabled={!ready || !!error} onClick={shoot}>{!ready && !error?"カメラ起動中…":"撮影"}</button>
+      {error && <button onClick={()=>retry(n=>n+1)}>カメラを再試行</button>}
     </> : <>
       <PhotoPair photos={photos}/>
       <button className="call" disabled={busy} onClick={async()=>{
