@@ -48,3 +48,9 @@ select.transit-search {background:white;color:#134bde;font-weight:600}
 
 .field .poi.stations.guide:is([data-station="渋谷"],[data-station="新宿"],[data-station="池袋"])::after {left:-36px}
 .field .poi.stations.guide:is([data-station="上野"],[data-station="東京"],[data-station="品川"])::after {left:36px}
+.poi.stations {box-shadow:0 0 0 1px #20324a70}
+.poi.stations.interchange:not(.guide) {width:20px;height:20px}
+.poi.stations.interchange.compact:not(.guide) {width:13px;height:13px}
+.poi.stations.interchange.named::after {left:20px}
+.live .field>button.station-detail {flex-wrap:wrap;gap:6px 10px}
+.station-detail .line-name {border-left:4px solid;padding-left:5px;font-size:13px}
