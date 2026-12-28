@@ -1,12 +1,15 @@
 import {boundary,districts} from "../../../functions/src/fieldData";
+import {railSource,routeColor,stationPaint,yamanote} from "./railStyle";
+import {fieldStyle} from "./fieldStyle";
 import {pinGroups} from "./pinGroups";
 import { useEffect, useRef, useState } from "react";
 import type {Marker as LocationPin} from "../../../functions/src/visibility";
 import { MapArt } from "./Map";
 import "maplibre-gl/dist/maplibre-gl.css";
 
-import { loop, layers, tracks, routes, routeColor, matches, bus, stops, missions, type Place, type Layer } from "./transport";
-const railSource=(route:string)=>({type:"MultiLineString" as const,coordinates:route?tracks[route]:Object.values(tracks).flat()});
+import { loop, layers, tracks, routes, matches, bus, stops, missions, type Place, type Layer } from "./transport";
+// 境界上のピンを避け、全域図では山手線の外の余白に目印を置く。
+const guides=new Set(["池袋","上野","東京","品川","渋谷","新宿"]);
 const bounds: [[number,number],[number,number]] = [[139.698,35.616],[139.781,35.741]];
 export type Pin = { position: number; point?:[number,number]; hunter: boolean; selected: boolean; coarse?: boolean };
 export type FieldProps = {solo?:boolean;placePoint?:(point:[number,number])=>void;locations?:LocationPin[];pins?: Pin[]};
@@ -14,6 +17,7 @@ export function Field({solo,placePoint,locations,pins,focus,visible}: FieldProps
   const instance = useRef<import("maplibre-gl").Map | null>(null);
   const sheet = useRef<HTMLDialogElement>(null);
   const [show,set] = useState({teams:true,tracks:false,stations:false,bus:false,stops:false,missions:false,boundary:true});
+  const [surroundings,reveal]=useState(false);
   const [detail,inspect]=useState<LocationPin[]>([]);
   const signature=locations?.map(m=>[m.team,m.member,m.area].join("/")).join(",");
   const [label,highlight] = useState<Place>();
@@ -41,15 +45,8 @@ export function Field({solo,placePoint,locations,pins,focus,visible}: FieldProps
       map = new Map({
         container:host.current, bounds, fitBoundsOptions:{padding},
         dragRotate:false, touchPitch:false, maxZoom:17, minZoom:8,
-        style:{version:8,sources:{
-          gsi:{type:"raster",tileSize:256,tiles:["https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png"],
-            attribution:'<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">地理院タイル（淡色地図）</a>'},
-          loop:{type:"geojson",data:{type:"LineString",coordinates:boundary}},
-        }, layers:[
-          {id:"base",type:"raster",source:"gsi"},
-          {id:"edge",type:"line",source:"loop",paint:{"line-color":"#fff","line-width":7}},
-          {id:"rail",type:"line",source:"loop",paint:{"line-color":"#134bde","line-width":3.5}},
-        ]},
+        style:fieldStyle(boundary),
+        renderWorldCopies:false,
       });
       instance.current=map;
       map.touchZoomRotate.disableRotation();
@@ -81,20 +78,27 @@ export function Field({solo,placePoint,locations,pins,focus,visible}: FieldProps
       map.once("load",()=>{
         if (!active || !map) return;
         window.clearTimeout(timer);
-        for (const key of ["tracks","bus"] as const) {
-          map.addSource(key,{type:"geojson",data:key==="tracks"?railSource(""):{type:"LineString",coordinates:bus.map(p=>p.point)}});
-          if(key==="tracks") map.addLayer({id:"track-edge",type:"line",source:key,layout:{visibility:"none"},
-            paint:{"line-color":"white","line-width":6,"line-opacity":0.82}});
-          map.addLayer({id:key,type:"line",source:key,layout:{visibility:"none"},
-            paint:{"line-width":2.5,"line-color":key==="bus"?"#9e4700":"#00775a","line-dasharray":[2,1]}});
+        map.addSource("tracks",{type:"geojson",data:railSource(tracks,"")});
+        for(const id of ["track-edge","tracks"]){
+          const edge=id==="track-edge";
+          map.addLayer({id,type:"line",source:"tracks",
+            layout:{visibility:"none","line-cap":"round","line-join":"round"},
+            paint:{
+              "line-color":edge?"#fff":["get","color"],
+              "line-offset":["interpolate",["linear"],["zoom"],11,["*",1.55,["get","offset"]],15,["*",2.5,["get","offset"]]],
+              "line-width":["interpolate",["linear"],["zoom"],11,edge?4:2.2,15,edge?6:4],
+            }},"outside");
         }
+        map.addSource("bus",{type:"geojson",data:{type:"LineString",coordinates:bus.map(p=>p.point)}});
+        map.addLayer({id:"bus",type:"line",source:"bus",layout:{visibility:"none"},
+          paint:{"line-width":2.5,"line-color":"#9e4700","line-dasharray":[2,1]}},"outside");
         map.addSource("areas",{type:"geojson",data:{type:"FeatureCollection",features:[]}});
         map.addLayer({id:"areas",source:"areas",type:"fill",paint:{
           "fill-color":["case",["get","hunter"],"#111419","#134bde"],"fill-opacity":0.15,
-        }});
+        }},"outside");
         map.addLayer({id:"area-edge",source:"areas",type:"line",paint:{
           "line-color":["case",["get","hunter"],"#111419","#134bde"],"line-width":1.8,"line-dasharray":[3,2],
-        }});
+        }},"outside");
         setZoom(map.getZoom());loaded(true);
       });
     }
@@ -114,29 +118,35 @@ export function Field({solo,placePoint,locations,pins,focus,visible}: FieldProps
   useEffect(()=>{
     const map=instance.current;
     if(!ready || !map?.getLayer("tracks")) return;
-    map.getSource<import("maplibre-gl").GeoJSONSource>("tracks")?.setData(railSource(route));
-    map.setPaintProperty("tracks","line-color",routeColor(route));
-    map.setPaintProperty("tracks","line-dasharray",route?[1,0]:[2,1]);
-    map.setPaintProperty("tracks","line-width",route?4:2.5);
+    map.getSource<import("maplibre-gl").GeoJSONSource>("tracks")?.setData(railSource(tracks,route));
   },[route,ready]);
   useEffect(()=>{
     if(!ready) return;
     const map=instance.current;
+    if(map?.getLayer("outside")) map.setLayoutProperty("outside","visibility",surroundings?"none":"visible");
+    const loopVisible=show.tracks && (!route || route===yamanote);
+    if(map?.getLayer("rail")) map.setPaintProperty("rail","line-color",loopVisible?routeColor(yamanote):"#134bde");
     for(const key of ["edge","rail","tracks","bus"] as const) {
-      const enabled=show[key==="edge"||key==="rail"?"boundary":key];
+      const enabled=show[key==="edge"||key==="rail"?"boundary":key] || (loopVisible && (key==="rail" || key==="edge"));
       if (map?.getLayer(key)) map.setLayoutProperty(key,"visibility",enabled?"visible":"none");
     }
     if(map?.getLayer("track-edge")) map.setLayoutProperty("track-edge","visibility",show.tracks?"visible":"none");
     for(const {place,marker} of points.current) {
       const el=marker.getElement();
-      if(place.layer==="stations") el.style.backgroundColor=routeColor(route);
-      el.style.display=show[place.layer] && matches(place,route)?"":"none";
+      if(place.lines){
+        el.style.background=stationPaint(place.lines,route);
+        el.classList.toggle("interchange",!route && place.lines.length>1);
+      }
+      const guide=place.layer==="stations" && !show.stations && zoom<13.5 && guides.has(place.name);
+      el.classList.toggle("guide",guide);
+      el.setAttribute("aria-hidden",String(guide));
+      el.style.display=guide || (show[place.layer] && matches(place,route))?"":"none";
       el.classList.toggle("named",zoom>=14 || (!!route && zoom>=12));
       el.classList.toggle("compact",zoom<13 && !route);
       el.classList.toggle("focused",place.name===label?.name && place.layer===label.layer);
     }
     for(const marker of markers.current) marker.getElement().style.display=show.teams?"":"none";
-  },[show,label,ready,route,zoom]);
+  },[show,label,ready,route,zoom,surroundings]);
   useEffect(()=>{
     if (!ready) return;
     pins?.forEach(({position:p,point,hunter,selected,coarse},i)=>{
@@ -191,7 +201,7 @@ export function Field({solo,placePoint,locations,pins,focus,visible}: FieldProps
   },[locations,show.teams,visible,ready,offline]);
   return <div className="field" hidden={!visible}>
     <div ref={host} style={{position:"absolute",inset:0,visibility:offline?"hidden":"visible"}}/>
-    {(offline || !ready) && <MapArt field boundary={show.boundary} pins={show.teams?pins:undefined}/>}
+    {(offline || !ready) && <MapArt field mask={!surroundings} boundary={show.boundary} pins={show.teams?pins:undefined}/>}
     <div className="key">{offline?"模式図":ready?"山手線（参考境界）":"地図を読込中"}　·　{locations?(offline?"位置表示不可":locations.length?(solo?"模擬GPS・点線は概略":"実GPS・点線は概略"):"共有位置なし"):pins?(pins.some(p=>p.coarse)?"点線は概略（仮）":"架空位置"):"位置共有なし"}</div>
     {route && (show.stations || show.tracks) && !offline &&
       <button className="rail-filter" style={{borderLeft:"5px solid "+routeColor(route)}} onClick={()=>choose("")}>{route}　×</button>}
@@ -201,11 +211,13 @@ export function Field({solo,placePoint,locations,pins,focus,visible}: FieldProps
     {!!detail.length && !label && <button className="pin-label gps-info" onClick={()=>inspect([])}>
       {detail.map(m=><span key={m.team+"-"+m.member}>TEAM {m.label}{m.member===undefined?"":"-"+(m.member+1)}　{m.area}</span>)}　閉じる
     </button>}
-    {label && matches(label,route) && show[label.layer] && <button className="pin-label" onClick={()=>highlight(undefined)}>{label.name}　{offline?"表示不可":label.line} ×</button>}
+    {label && matches(label,route) && show[label.layer] && <button className="pin-label station-detail" onClick={()=>highlight(undefined)}>{label.name}　{offline?"表示不可":label.lines?label.lines.map(line=>
+        <span key={line} className="line-name" style={{borderColor:routeColor(line)}}>{line}</span>):label.line} ×</button>}
     <dialog className="layers" ref={sheet} aria-label="地図レイヤー">
       <div><strong>地図レイヤー</strong><button onClick={()=>sheet.current?.close()}>閉じる</button></div>
       <p>境界・駅・区は国土数値情報（鉄道2024年・行政区域2025年）を加工。境界は目安です。ピンをタップすると公開範囲を確認できます。</p>
-      <p>線は一部区間の概略です。利用できる経路は未確認です。背景地図の表記は残ります。</p>
+      <p>外側を隠しても、範囲外のチームのピンは残ります。</p>
+      <label>山手線の外側を表示<input type="checkbox" checked={surroundings} onChange={e=>reveal(e.target.checked)}/></label>
       <select aria-label="駅・鉄道路線の絞り込み" className="transit-search" value={route} disabled={offline} onChange={e=>{
         choose(e.target.value);highlight(undefined);set({...show,stations:true});
       }}>

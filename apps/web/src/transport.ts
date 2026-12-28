@@ -1,24 +1,17 @@
 import {interchanges,sections,loop} from "./transitData";
 import { stations } from "../../../functions/src/simulation";
-import {boundary} from "../../../functions/src/fieldData";
+import {yamanote} from "./railStyle";
 export {loop};
 
 export type Place = { name:string; point:number[]; line:string; layer:"stations"|"stops"|"missions"; lines?:string[]; edge?:boolean };
 const names=[...stations,...Object.keys(interchanges).filter(name=>!stations.includes(name)).sort((a,b)=>a.localeCompare(b,"ja"))];
 export const rail:Place[] = names.map((name,i)=>{
   const [point,other,inside]=interchanges[name]??[null,[],false];
-  const lines=i<30?["JR 山手線",...other]:other;
+  const lines=i<30?[yamanote,...other]:other;
   return {name,point:i<30?loop[i]:point,lines,line:lines.join(" ／ "),layer:"stations",edge:i<30||!inside};
 });
-export const routes=["JR 山手線",...Object.keys(sections)];
-export const tracks={"JR 山手線":[boundary],...sections} as Record<string,number[][][]>;
-const colors:Record<string,string>={
-  "山手線":"#668f10","中央線":"#d64d06","総武線":"#a47800",
-  "銀座線":"#d87600","丸ノ内線":"#dc2020","日比谷線":"#566d80","東西線":"#0089b2",
-  "千代田線":"#008560","有楽町線":"#937829","半蔵門線":"#7053ba","南北線":"#008b85",
-  "副都心線":"#9c582b","浅草線":"#d34160","三田線":"#006ab9","新宿線":"#558b18","大江戸線":"#b10060",
-};
-export const routeColor=(route:string)=>colors[route.split(" ")[1]]??"#00775a";
+export const routes=[yamanote,...Object.keys(sections)];
+export const tracks=sections;
 export function matches(place:Place,route:string){
   return !route || place.layer!=="stations" || place.lines?.includes(route);
 }
