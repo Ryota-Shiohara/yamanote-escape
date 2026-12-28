@@ -1,4 +1,4 @@
-import { collection, connect, credentials, nowSeconds } from "./session.js";
+import { collection, connect, credentials, deviceCredentials, nowSeconds } from "./session.js";
 import { receive } from "./receive.ts";
 
 const db = connect();
@@ -77,17 +77,40 @@ export async function ingest(db, auth, body, arrival, clock = nowSeconds, game =
   });
 }
 
+// Traccar Client SDK のフォーム値だけを共通の受信判定に渡す。
+function decimal(value) {
+  return typeof value === "string" && /^-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(value)
+    ? Number(value) : NaN;
+}
+
+export function traccar(body) {
+  const { id, lat, lon, timestamp, accuracy, batt } = body ?? {};
+  const parts = typeof id === "string" ? id.split(".") : [];
+  const auth = parts.length === 2 ? deviceCredentials(parts[0], parts[1]) : undefined;
+  const point = {
+    _type: "location", lat: decimal(lat), lon: decimal(lon), tst: decimal(timestamp),
+    acc: accuracy === undefined ? undefined : decimal(accuracy),
+    batt: batt === undefined ? undefined : decimal(batt),
+  };
+  return { auth, point };
+}
+
 export async function owntracks(req, res) {
   res.set("Cache-Control", "no-store");
   if (req.method !== "POST") return res.set("Allow", "POST").status(405).end();
-  if (!["/","/game"].includes(req.path) || req.originalUrl.includes("?")) return res.status(404).end();
-  const auth = credentials(req.get("authorization"));
-  if (!auth) return res.set("WWW-Authenticate", 'Basic realm="OwnTracks"').status(401).end();
+  const form = req.path === "/game/traccar";
+  if ((!form && !["/","/game"].includes(req.path)) || req.originalUrl.includes("?")) return res.status(404).end();
   if (req.rawBody?.length > 16384) return res.status(413).end();
-  if (!req.is("application/json")) return res.status(415).end();
+  if (form && !req.is("application/x-www-form-urlencoded")) return res.status(415).end();
+  const {auth, point} = form ? traccar(req.body) : {auth: credentials(req.get("authorization")), point: req.body};
+  if (!auth) {
+    if (!form) res.set("WWW-Authenticate", 'Basic realm="OwnTracks"');
+    return res.status(401).end();
+  }
+  if (!form && !req.is("application/json")) return res.status(415).end();
   try {
-    const status = await ingest(db, auth, req.body, nowSeconds(), nowSeconds, req.path==="/game");
-    if (status === 401) res.set("WWW-Authenticate", 'Basic realm="OwnTracks"');
+    const status = await ingest(db, auth, point, nowSeconds(), nowSeconds, form || req.path==="/game");
+    if (!form && status === 401) res.set("WWW-Authenticate", 'Basic realm="OwnTracks"');
     return res.status(status).json([]);
   } catch {
     // 例外には本文や識別子が含まれる可能性がある。

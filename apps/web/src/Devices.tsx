@@ -9,11 +9,13 @@ type Row={name:string;own:boolean;enabled:boolean;measuredAt:number|null;receive
 type Props={format?:Format;fine?:number;share?:boolean;id:string;round:string;joined:boolean;admin?:unknown;phase:string};
 type FileData={device:string;password:string};
 
+const endpoint="https://asia-northeast1-yamanote-escape.cloudfunctions.net/owntracks/game";
+
 function download({device,password}:FileData) {
   // 端末設定は本人の操作時のみ生成し、URL・永続ストレージに入れない。
   const file=new Blob([JSON.stringify({
     _type:"configuration",mode:3,monitoring:0,
-    url:"https://asia-northeast1-yamanote-escape.cloudfunctions.net/owntracks/game",
+    url:endpoint,
     auth:true,usePassword:true,username:device,password,deviceId:device,tid:device.slice(0,2).toUpperCase(),
     extendedData:false,cmd:false,allowRemoteLocation:false,remoteConfiguration:false,
   })],{type:"application/octet-stream"});
@@ -28,6 +30,14 @@ function time(seconds:number) {
   return new Date(seconds*1000).toLocaleTimeString("ja-JP",{timeZone:"Asia/Tokyo"});
 }
 export function Devices({room,clear}:{room:Props;clear:()=>void}) {
+  const [app,selectApp]=useState("owntracks");
+  const traccar=app==="traccar";
+  async function copy(value:string,label:string) {
+    try {
+      await navigator.clipboard.writeText(value);
+      notify(label+"をコピーしました。");
+    } catch {notify("コピーできません。ブラウザのクリップボード権限を確認してください。");}
+  }
   const [rows,show]=useState<Row[]>([]);
   const [now,tick]=useState(0);
   const [busy,lock]=useState(false);
@@ -53,7 +63,7 @@ export function Devices({room,clear}:{room:Props;clear:()=>void}) {
       }
       const data=await roster({...task,command:"health"},c.signal);
       show(data.rows);tick(data.now/1000);
-    } catch {show([]);notify("結果を確認できません。更新し、撤回できない場合はOwnTracksを停止して運営に連絡してください。");}
+    } catch {show([]);notify("結果を確認できません。更新し、撤回できない場合は位置送信を停止して運営に連絡してください。");}
     finally {clearTimeout(timer);pending.current=null;lock(false);}
   }
   useEffect(()=>()=>pending.current?.abort(),[]);
@@ -61,7 +71,7 @@ export function Devices({room,clear}:{room:Props;clear:()=>void}) {
   return <>
     <button className="gps-btn" onClick={()=>{dialog.current?.showModal();void request("health");}}>GPS</button>
     <dialog className="device-sheet" ref={dialog} onClose={()=>{save(undefined);check(false);notify("");show([]);}}>
-      <div><h2>OwnTracks 接続確認</h2><button onClick={()=>dialog.current?.close()}>閉じる</button></div>
+      <div><h2>GPS 接続確認</h2><button onClick={()=>dialog.current?.close()}>閉じる</button></div>
       <p>日本時間・確認時点の状態です。測位から3分を超えると遅延と表示します。</p>
       {rows.map((r,i)=><article key={i}>
         <b>{r.name}{r.own?"（自分）":""}</b>
@@ -71,14 +81,27 @@ export function Devices({room,clear}:{room:Props;clear:()=>void}) {
       </article>)}
       <button disabled={busy} onClick={()=>request("health")}>接続状況を更新</button>
       {message && <p role="status">{message}</p>}
-      {file && <button className="primary" onClick={()=>{download(file);save(undefined);notify("取込後はファイルを削除してください。");}}>本人専用設定を保存（.otrc）</button>}
+      {file && traccar && <>
+        <p>送信停止中に①をサーバーURLに設定し、送信先を確認してから②をデバイスIDに貼り付けてください。IDは秘密です。設定後はクリップボードから削除してください。</p>
+        <button onClick={()=>copy(endpoint+"/traccar","サーバーURL")}>① サーバーURLをコピー</button>
+        <button className="primary" onClick={()=>copy(file.device+"."+file.password,"デバイスID")}>② 本人専用デバイスIDをコピー</button>
+        <button onClick={()=>{save(undefined);notify("試合中に送信を開始し、接続状況を更新してください。");}}>設定を完了</button>
+      </>}
+      {file && !traccar && <button className="primary" onClick={()=>{download(file);save(undefined);notify("取込後はファイルを削除してください。");}}>本人専用設定を保存（.otrc）</button>}
       {room.joined && <>
         {enabled && <button disabled={busy} onClick={()=>{if(confirm("位置送信の同意を撤回し、最新位置を削除しますか？"))void request("withdraw");}}>撤回・最新位置を削除</button>}
         {room.phase!=="ended" && <>
           <h3>このテストの端末設定</h3>
           <p>進行中の最新位置・精度・電池・測位時刻・受信時刻を保存します。運営は接続状態を確認できます。{room.share?"運営と自チーム、鬼同士には詳細位置を、それ以外には概略範囲を地図で共有します。更新間隔ごとに直近の測位点を保存します。ペアが離れ続けると位置の公開精度が上がります。":"位置の地図共有はありません。"}発行から30日で失効し、順次削除します。撤回時は即時削除します。</p>
           {room.share && <p>鬼に公開する逃走者の位置は「{modeNames[room.format??"mesh"]}」です。メッシュは一辺{room.fine??500}m〜2kmです。区や駅を判定できない場合もメッシュで示します。逃走ペアの離脱が続くと、他の逃走者にも一辺200m、鬼には最小{Math.min(200,room.fine??500)}mの区画で表示することがあります。</p>}
-          <p>設定は手動送信用です。自分の端末だけに取り込み、設定ファイルは共有せず削除してください。終了・撤回後はOwnTracksもQuietに戻してください。</p>
+          <label>送信アプリ
+            <select value={app} disabled={busy || !!file} onChange={e=>{selectApp(e.target.value);check(false);}}>
+              <option value="owntracks">OwnTracks</option>
+              <option value="traccar">Traccar Client</option>
+            </select>
+          </label>
+          {traccar ? <p>Android・iPhoneのフォーム送信版向けです。精度「中」、間隔60秒、距離50mを目安に試してください。試合終了・撤回時は送信を停止し、別の送信先に変える前にデバイスIDを消去または変更してください。</p>
+          : <p>設定は手動送信用です。自分の端末だけに取り込み、設定ファイルは共有せず削除してください。終了・撤回後はOwnTracksもQuietに戻してください。</p>}
           <label><input type="checkbox" checked={agree} onChange={e=>check(e.target.checked)}/> {room.share?"位置情報の保存・地図共有に同意する":"位置情報の取扱いに同意する"}</label>
           <button disabled={busy || !agree || !!file} className="primary" onClick={()=>{
             if(!enabled || confirm("現在の端末設定と最新位置を消去して再発行しますか？"))void request("issue");
