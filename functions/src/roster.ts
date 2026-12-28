@@ -1,3 +1,4 @@
+import {logUpStore,LogUpError,type LogUpInput} from "./log-up";
 import { roomStore, Forbidden, type RoomInput } from "./rooms";
 import { getApps, initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
@@ -11,6 +12,7 @@ import { Closed, Invalid, teamStore, type Person } from "./teams";
 import { demoStore, Full, type DemoInput } from "./demos";
 import { InvalidDemo } from "./simulation";
 type Store = {
+  logUp: ReturnType<typeof logUpStore>;
   rooms: ReturnType<typeof roomStore>;
   demos: ReturnType<typeof demoStore>;
   registered: (uid: string) => Promise<boolean>;
@@ -31,6 +33,7 @@ export function firestoreRoster(db: Firestore): Store {
         tx.create(row, { ...person, joinedAt: FieldValue.serverTimestamp() });
       });
     },
+    logUp: logUpStore(event),
     rooms: roomStore(event),
     demos: demoStore(db, firstEvent.id),
     teams: teamStore(event, firstEvent.teamSize),
@@ -44,9 +47,9 @@ type Dependencies = {
   store: Store;
 };
 
-export async function handleRoster(action: unknown, authorization: string | undefined, deps: Dependencies, input: RoomInput & DemoInput & {name?: unknown; teams?: unknown; revision?: unknown} = {}) {
+export async function handleRoster(action: unknown, authorization: string | undefined, deps: Dependencies, input: RoomInput & DemoInput & LogUpInput & {name?: unknown; teams?: unknown; revision?: unknown} = {}) {
   const failure = (status: number, error: string) => ({ status, body: { error } });
-  if (typeof action !== "string" || !["status","join","list","save","publish","rename","live","control","demo","room"].includes(action)) return failure(400, "invalid");
+  if (typeof action !== "string" || !["status","join","list","save","publish","rename","live","control","demo","room","log_up"].includes(action)) return failure(400, "invalid");
   const bearer = /^Bearer ([^\s]+)$/.exec(authorization ?? "");
   const unauthorized = failure(401, "login_required");
   if (!bearer) return unauthorized;
@@ -74,6 +77,7 @@ export async function handleRoster(action: unknown, authorization: string | unde
     if (member.user?.id !== id || !Array.isArray(member.roles) ||
         !member.roles.every((role: unknown) => typeof role === "string")) return unavailable;
     const operator = member.roles.includes(firstEvent.operatorRoleId);
+    if (action === "log_up") return {status:200,body:await deps.store.logUp(uid,operator,input)};
     if (action === "demo") {
       if (!operator) return failure(403, "operator_required");
       return { status: 200, body: await deps.store.demos(input) };
@@ -106,6 +110,7 @@ export async function handleRoster(action: unknown, authorization: string | unde
     const closed = !team && await deps.store.teams.closed();
     return { status: 200, body: { name, username, operator, joined, team, closed } };
   } catch (error) {
+    if (error instanceof LogUpError) return failure(error.status,error.message);
     if (error instanceof Forbidden) return failure(403, "room_denied");
     if (error instanceof InvalidDemo) return failure(400, "invalid_demo");
     if (error instanceof Full) return failure(409, "library_full");

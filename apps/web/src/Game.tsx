@@ -1,3 +1,4 @@
+import {LiveLogUp} from "./LiveLogUp";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { clock } from "./time";
@@ -118,7 +119,7 @@ export function Game({ admin, operator, back, logout, waiting, publishedRevision
       minutes:command==="start"?Number(minutes):undefined});
   }
   return <GameFrame phase={phase} duration={state.duration} left={left} end={end} teams={teams}
-    admin={admin} tab={tab} select={select} warning={warning} events={state.history}
+    liveLogUp admin={admin} tab={tab} select={select} warning={warning} events={state.history}
     tools={<button disabled={pending} onClick={()=>request.current()}>↻ 更新</button>}
     teamAction={i=>admin && running && !teams[i].hunter && <button disabled={stale} onClick={()=>act("capture",
       teams[i].name+" の2人を鬼に変更します。"+(runners.length===1?"最後の1組のためゲームが終了します。":"")+"取り消せません。",i)}>鬼に変更</button>}
@@ -147,13 +148,13 @@ export function Game({ admin, operator, back, logout, waiting, publishedRevision
 type FrameProps = Pick<State,"phase"|"duration"|"end"> & {
   teams: (State["teams"][number] & { area?: string })[];
   left: number; tab: number; select: (tab:number)=>void;
-  admin?: boolean; demo?: boolean;
+  admin?: boolean; demo?: boolean; liveLogUp?:boolean;
   tools: React.ReactNode; field?: FieldProps; events?:GameEvent[]; practice?:Practice; warning?: React.ReactNode;
   controls?: React.ReactNode; children?: React.ReactNode;
   teamAction?: (index:number)=>React.ReactNode;
 };
 export function GameFrame({phase, duration, end, teams, left, tab, select, admin, demo,
-  tools, field, events, practice, warning, controls, children, teamAction}: FrameProps) {
+  tools, field, events, practice, warning, controls, children, teamAction,liveLogUp}: FrameProps) {
   const mine = teams.find(t=>t.mine);
   const runners = teams.filter(t=>!t.hunter);
   const done = phase==="ended";
@@ -196,12 +197,13 @@ export function GameFrame({phase, duration, end, teams, left, tab, select, admin
     {!admin && !done && <Field {...field} focus={focus} visible={tab===0}/>}
     {!panel && tab!==0 && <div key={tab} className="live-panel feature">
       {tab===1 && <Transport locate={locate}/>}
-      {tab===2 && <LogUp key={viewer} teams={teams} practice={practice} running={running}/>}
+      {tab===2 && (liveLogUp?<LiveLogUp running={running}/>:<LogUp key={viewer} teams={teams} practice={practice} running={running}/>)}
       {tab===3 && <RoleTab teams={teams} practice={practice} running={running} locate={locate}/>}
     </div>}
     {panel && <div className="live-panel">
       {done && <Outcome demo={demo} end={end} runners={runners}/>}
       {controls}
+      {liveLogUp && (admin || done) && <LiveLogUp operator={admin} running={running}/>}
       <h2>チーム状況</h2>{list}
       <History events={events} teams={teams}/>
       {children}
