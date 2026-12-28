@@ -22,7 +22,7 @@
 
 ## データと再生成
 
-国土交通省「国土数値情報」の[鉄道（2024年）](https://nlftp.mlit.go.jp/ksj/gml/data/N02/N02-24/N02-24_GML.zip)と[行政区域（東京都、2025年1月1日）](https://nlftp.mlit.go.jp/ksj/gml/data/N03/N03-2025/N03-20250101_13_GML.zip)を加工して作成。[国土数値情報ダウンロードサイト](https://nlftp.mlit.go.jp/ksj/)の利用条件を参照。背景は地理院タイル（淡色地図）。
+国土交通省「国土数値情報」の[鉄道（2024年）](https://nlftp.mlit.go.jp/ksj/gml/data/N02/N02-24/N02-24_GML.zip)と[行政区域（東京都、2025年1月1日）](https://nlftp.mlit.go.jp/ksj/gml/data/N03/N03-2025/N03-20250101_13_GML.zip)を加工して作成。[国土数値情報ダウンロードサイト](https://nlftp.mlit.go.jp/ksj/)の利用条件を参照。背景は[国土地理院のベクトルタイル](https://maps.gsi.go.jp/vector/)（experimental_bvmap）の道路・水域を加工。外側のマスクは表示専用で、測位・位置公開・範囲外判定には影響しない。
 
 Python と Shapely 2.2.0 を使い、取得したZIPを展開せずに次を実行する。実行時の外部検索や追加サービスは不要。
 
