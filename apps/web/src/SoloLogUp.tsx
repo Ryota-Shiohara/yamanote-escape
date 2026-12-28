@@ -24,7 +24,7 @@ export function SoloLogUp({active,view,simulation,refresh}:{active:boolean;view:
     })),
   }))};
 
-  return <LogUpPanel key={view} feed={feed} running={simulation.running} localMap
+  return <LogUpPanel key={view} feed={feed} running={simulation.running} simulatedNow={now()} localMap
     openRound={operator?async()=>{
       if(!simulation.running || simulation.game?.end) throw new Error("log_up_closed");
       const openedAt=now();
