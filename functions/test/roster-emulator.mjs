@@ -63,7 +63,9 @@ try {
   await logUpSettings.set({photoDays:7,locationDays:3});
   await assert.rejects(logUp(ids[2],"open"), {message:"operator_required"});
   await logUp(uid,"open",{},true);
-  const [round]=(await logUp(ids[2],"list")).rounds;
+  const feed=await logUp(ids[2],"list");
+  assert.deepEqual(feed.teams,[{id:"a",name:"Star"},{id:"b",name:"TEAM 02"}]);
+  const [round]=feed.rounds;
   assert.equal(round.canPost,true);
   const sample="/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAABAAEDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD3+iiigD//2Q==";
   // JPEGのAPP1に位置メタデータの代わりとなる文字列を挿入。
@@ -76,23 +78,38 @@ try {
   assert.equal(submissions.filter(result=>result.status==="fulfilled").length,1);
   assert.equal(submissions.find(result=>result.status==="rejected").reason.message,"already_posted");
   await assert.rejects(logUp("outsider","list"),{message:"assignment_required"});
-  assert.deepEqual((await logUp(ids[1],"list")).rounds[0].posts[0].location,position);
+  const postedByB=async member=>(await logUp(member,"list")).rounds.find(item=>item.id===round.id).posts.find(post=>post.team==="b");
+  assert.deepEqual((await postedByB(ids[1])).location,position);
+  assert.equal((await postedByB(ids[1])).late,false);
   assert.deepEqual((await logUp(uid,"list",{},true)).rounds[0].posts[0].location,position);
-  assert.equal((await logUp(uid,"list")).rounds[0].posts[0].location,null);
+  assert.equal((await postedByB(uid)).location,null);
   const photo=await logUp(uid,"photo",{round:round.id,team:"b"});
   assert.equal(photo.photos.length,2);
   assert(!Buffer.from(photo.photos[0],"base64").includes(marker));
   const row=db.doc("events/"+firstEvent.id+"/logUpRounds/"+round.id);
   await row.update({closesAt:Date.now()-1});
-  await assert.rejects(logUp(uid,"submit",input),{message:"log_up_closed"});
+  const olderId=String(round.hour-1).padStart(8,"0");
+  const older=row.parent.doc(olderId);
+  await older.create({hour:round.hour-1,closesAt:Date.now()-1});
+  const listed=(await logUp(uid,"list")).rounds;
+  assert.equal(listed.find(item=>item.id===round.id).canPost,true);
+  assert.equal(listed.find(item=>item.id===olderId).canPost,false);
+  await assert.rejects(logUp(uid,"submit",{...input,round:olderId}),{message:"log_up_closed"});
+  await logUp(uid,"submit",{...input,location:null});
+  const lateRound=(await logUp(uid,"list")).rounds[0];
+  assert.equal(lateRound.canPost,false);
+  assert.equal(lateRound.posts.find(post=>post.team==="a").late,true);
+  assert.equal((await row.collection("logUpPosts").doc("a").get()).get("late"),true);
+  await assert.rejects(logUp(uid,"submit",input),{message:"already_posted"});
   const done = await api.control(uid,{revision:live.revision,command:"capture",target:1});
   assert.equal(done.end,"all");
+  await assert.rejects(logUp(uid,"submit",input),{message:"log_up_closed"});
   assert.equal((await api.live(ids[1],false)).teams[1].hunter,true);
 
   await logUpSettings.update({shareAfterEnd:true});
-  assert.deepEqual((await logUp(uid,"list")).rounds[0].posts[0].location,position);
+  assert.deepEqual((await postedByB(uid)).location,position);
   await row.collection("logUpLocations").doc("b").update({expiresAt:new Date(0)});
-  assert.equal((await logUp(uid,"list")).rounds[0].posts[0].location,null);
+  assert.equal((await postedByB(uid)).location,null);
   await row.collection("logUpPosts").doc("b").update({expiresAt:new Date(0)});
   await assert.rejects(logUp(uid,"photo",{round:round.id,team:"b"}),{message:"photo_expired"});
 
