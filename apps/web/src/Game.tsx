@@ -170,13 +170,25 @@ export function GameFrame({phase, duration, end, teams, left, tab, select, admin
   const viewer = teams.findIndex(t=>t.mine);
   return <div className="live">
     <div className="live-head">
-      <div className="live-top"><strong>{admin?"運営　／　ゲーム進行":<bdi>{mine?.name ?? "運営視点"}</bdi>}</strong>
-        {tools}</div>
       <div className="live-top">
-        <div><small>{done?"プレイ時間":phase==="waiting"?"第1回":"残り時間"}</small>
-          <div className="digits">{phase==="waiting"?"開始待ち":clock(done?duration-left:left)}</div></div>
-        <div className="role">{!admin && mine && <b className={mine?.hunter?"dark":""}>{mine?.hunter?"鬼":"逃走者"}</b>}
-          <small role="status">{running && !left?"終了確認中":labels[phase]}</small></div>
+        <div className="identity">
+          <strong>{admin?"運営　／　ゲーム進行":<bdi>{mine?.name ?? "運営視点"}</bdi>}</strong>
+          {!admin && mine && <b className={mine.hunter?"role dark":"role"}>{mine.hunter?"鬼":"逃走者"}</b>}
+        </div>
+        {tools}
+      </div>
+      <div className="live-summary">
+        <div>
+          <small>{done?"プレイ時間":phase==="waiting"?"第1回":"残り時間"}</small>
+          <div className="digits">{phase==="waiting"?"開始待ち":clock(done?duration-left:left)}</div>
+        </div>
+        <div className="game-progress">
+          <small role="status">{running && !left?"終了確認中":labels[phase]}</small>
+          <div className="counts">
+            <span>逃走 <b>{runners.length}</b> 組</span>
+            <span>鬼 <b>{teams.length-runners.length}</b> 組</span>
+          </div>
+        </div>
       </div>
     </div>
     {duration>0 && <div className="gauge"><div style={{width:100*left/duration+"%"}}/></div>}
@@ -194,7 +206,6 @@ export function GameFrame({phase, duration, end, teams, left, tab, select, admin
       <History events={events} teams={teams}/>
       {children}
     </div>}
-    <div className="counts"><span>逃走 <b>{runners.length}</b> 組</span><span>鬼 <b>{teams.length-runners.length}</b> 組</span></div>
     {!admin && !done && <Navigation hunter={!!mine?.hunter} tab={tab} select={select}/>}
   </div>;
 }
