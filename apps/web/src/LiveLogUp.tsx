@@ -26,11 +26,9 @@ function locate(): Promise<ShotLocation|null> {
   });
 }
 
-function encode(video:HTMLVideoElement,fullFrame=false) {
-  if (!video.videoWidth || !video.videoHeight || !video.clientWidth || !video.clientHeight) throw new Error();
-  const aspect=video.clientWidth/video.clientHeight;
-  const width=fullFrame?video.videoWidth:Math.min(video.videoWidth,video.videoHeight*aspect);
-  const height=fullFrame?video.videoHeight:Math.min(video.videoHeight,video.videoWidth/aspect);
+function encode(video:HTMLVideoElement) {
+  const {videoWidth:width,videoHeight:height}=video;
+  if(!width || !height) throw new Error();
   const canvas=document.createElement("canvas");
   const ratio=Math.min(1,logUpPhotoDimension/Math.max(width,height));
   const prefix="data:image/jpeg;base64,";
@@ -41,7 +39,7 @@ function encode(video:HTMLVideoElement,fullFrame=false) {
     canvas.width=Math.max(1,Math.round(width*ratio*scale));
     canvas.height=Math.max(1,Math.round(height*ratio*scale));
     ctx.imageSmoothingQuality="high";
-    ctx.drawImage(video,(video.videoWidth-width)/2,(video.videoHeight-height)/2,width,height,0,0,canvas.width,canvas.height);
+    ctx.drawImage(video,0,0,canvas.width,canvas.height);
     for(const quality of [.9,.83,.76,.69]){
       const image=canvas.toDataURL("image/jpeg",quality);
       if(image.startsWith(prefix) && image.length<=maxLength) return image;
@@ -132,7 +130,7 @@ function LogUpCamera({close,submit,seconds,available,late}:{
       timer=window.setTimeout(()=>{
         if(!active) return;
         try {
-          const photo=encode(element,true);
+          const photo=encode(element);
           // 投稿と表示は既存の外カメラ・内カメラの並びに合わせる。
           setPhotos(([inner])=>[photo,inner]);
         } catch {
@@ -197,7 +195,7 @@ function LogUpCamera({close,submit,seconds,available,late}:{
       {!available && seconds>0 && <p>現在は投稿できません。</p>}
     </>}>
     {step===2 ? <PhotoPair photos={photos}/> : <>
-      {available && <video key={step} ref={video} autoPlay muted playsInline/>}
+      {available && <video key={step} className={step===0?"log-front-view":undefined} ref={video} autoPlay muted playsInline/>}
       {step===1 && <img className="log-captured-inset" src={photos[0]} alt="内カメラの写真"/>}
       {available && step===0 && !ready && !error && <span className="log-viewfinder-status" role="status">カメラ起動中…</span>}
     </>}
