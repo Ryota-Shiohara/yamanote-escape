@@ -25,15 +25,18 @@ export function SoloLogUp({active,view,running,teams,practice}:Props){
     if(!active || !running) setShooting(false);
   },[active,running]);
 
-  if(!active) return null;
-  if(!test) return <>
-    <button onClick={()=>setTest(true)}>実機テストを開く</button>
-    <LogUp key={view} teams={teams} practice={practice} running={running}/>
-  </>;
-
   const visible=posts.filter(post=>post.round===round);
   const sent=visible.some(post=>post.team===view);
   const canShoot=running && view>=0 && round===current && !sent;
+  if(!active) return null;
+  if(!test) return <>
+    <button onClick={()=>{
+      setTest(true);
+      setShooting(canShoot);
+    }}>実機テストを開く</button>
+    <LogUp key={view} teams={teams} practice={practice} running={running}/>
+  </>;
+
   const roundName=(index:number)=>`${(14+index)%24}時回`;
   return <section className="live-log-up">
     <h2>LOG UP 実機テスト</h2>
@@ -54,6 +57,7 @@ export function SoloLogUp({active,view,running,teams,practice}:Props){
       setShooting(false);
     }}/> : <>
       {canShoot && <button className="call" onClick={()=>setShooting(true)}>撮影する</button>}
+      {view>=0 && !running && <p>試合の進行中に撮影できます。開始または再開してください。</p>}
       {view<0 && <p>チーム視点に切り替えると撮影できます。</p>}
       {view>=0 && sent && <p>この回は投稿済みです。</p>}
       <h3>{roundName(round)}の投稿</h3>
