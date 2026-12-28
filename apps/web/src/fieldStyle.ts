@@ -11,7 +11,7 @@ export function fieldStyle(boundary:number[][]):StyleSpecification {
         tiles:["https://cyberjapandata.gsi.go.jp/xyz/experimental_bvmap/{z}/{x}/{y}.pbf"],
         attribution:'<a href="https://maps.gsi.go.jp/vector/" target="_blank" rel="noopener">国土地理院 ベクトルタイルを加工</a>',
       },
-      loop:{type:"geojson",tolerance:0,data:{type:"LineString",coordinates:boundary}},
+      loop:{type:"geojson",attribution:'<a href="https://nlftp.mlit.go.jp/ksj/" target="_blank" rel="noopener">国土数値情報（鉄道2024年・行政区域2025年）を加工</a>', tolerance:0,data:{type:"LineString",coordinates:boundary}},
       outside:{type:"geojson",tolerance:0,data:{type:"Polygon",coordinates:[
         [[-179,-85],[179,-85],[179,85],[-179,85],[-179,-85]],boundary,
       ]}},

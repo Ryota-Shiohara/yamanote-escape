@@ -1,5 +1,6 @@
 import {boundary,districts} from "../../../functions/src/fieldData";
 import {railSource,routeColor,stationPaint,yamanote} from "./railStyle";
+import {LayerSheet} from "./LayerSheet";
 import {Icon,MapInfo,LineInfo} from "./MapTools";
 import {constrainCenter} from "./fieldCamera";
 import {fieldStyle} from "./fieldStyle";
@@ -9,7 +10,7 @@ import type {Marker as LocationPin} from "../../../functions/src/visibility";
 import { MapArt } from "./Map";
 import "maplibre-gl/dist/maplibre-gl.css";
 
-import { loop, layers, tracks, routes, matches, bus, stops, missions, type Place, type Layer } from "./transport";
+import { loop, tracks, matches, bus, stops, missions, type Place } from "./transport";
 // 境界上のピンを避け、全域図では山手線の外の余白に目印を置く。
 const guides=new Set(["東京","上野","西日暮里","駒込","池袋","新宿","渋谷","目黒","品川","新橋"]);
 const bounds: [[number,number],[number,number]] = [[139.698,35.616],[139.781,35.741]];
@@ -327,24 +328,12 @@ export function Field({solo,placePoint,locations,pins,focus,visible}: FieldProps
       <strong>{label.name}</strong>{offline?"表示不可":label.lines?label.lines.map(line=>
         <span key={line} className="line-name" style={{borderColor:routeColor(line)}}>{line}</span>):label.line}
     </div></MapInfo>}
-    <dialog className="layers" ref={sheet} aria-label="地図レイヤー">
-      <div><strong>地図レイヤー</strong><button onClick={()=>sheet.current?.close()}>閉じる</button></div>
-      <p>境界・駅・区は国土数値情報（鉄道2024年・行政区域2025年）を加工。境界は目安です。ピンをタップすると公開範囲を確認できます。</p>
-      <p>{solo?"模擬GPS":locations?"実GPS":pins?"架空位置":""}　点線は概略位置。外側を隠してもチームのピンは残ります。</p>
-      <label>山手線の外側を表示<input type="checkbox" checked={surroundings} onChange={e=>{lineInfo([]);reveal(e.target.checked);}}/></label>
-      <label>建物の形状<small>拡大時のみ</small><input type="checkbox" disabled={offline} checked={buildings} onChange={e=>showBuildings(e.target.checked)}/></label>
-      <select aria-label="駅・鉄道路線の絞り込み" className="transit-search" value={route} disabled={offline} onChange={e=>{
-        filterRail(e.target.value);
-      }}>
-        <option value="">すべての路線</option>{routes.map(r=><option key={r}>{r}</option>)}
-      </select>
-      {(Object.keys(layers) as Layer[]).map(key=>{
-        const reason=(!count && (key==="teams" && !locations || key==="missions" && !solo))?"デモのみ":
-          offline && (key!=="teams" || !!locations) && key!=="boundary"?"模式図では無効":"";
-        return <label key={key}><span>{layers[key]}</span><small>{reason}</small>
-          <input type="checkbox" disabled={!!reason} checked={!reason && show[key]}
-            onChange={()=>{clearInfo();set({...show,[key]:!show[key]});}}/></label>;
-      })}
-    </dialog>
+    <LayerSheet sheet={sheet} route={route} filter={filterRail} offline={offline}
+      values={{...show,surroundings,buildings}} pins={!!count} locations={!!locations} solo={!!solo}
+      toggle={key=>{
+        if(key==="surroundings"){lineInfo([]);reveal(!surroundings);}
+        else if(key==="buildings") showBuildings(!buildings);
+        else {clearInfo();set({...show,[key]:!show[key]});}
+      }}/>
   </div>;
 }

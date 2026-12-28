@@ -1,0 +1,40 @@
+dialog.layers {
+  --pad:clamp(13px,4vw,20px);
+  margin:auto auto max(10px,env(safe-area-inset-bottom));width:min(480px,calc(100% - 24px));
+  max-height:calc(100dvh - max(44px,env(safe-area-inset-top)) - max(10px,env(safe-area-inset-bottom)));
+  overflow-y:auto;overscroll-behavior:contain;padding:0 var(--pad) 16px;border:0;border-radius:20px;
+  background:#fff;color:#121a29;box-shadow:0 8px 28px #06163344;line-height:1.35
+}
+.layers::backdrop {background:#10244375}
+.layers .layer-head,.layers label {display:flex;align-items:center;gap:10px}
+.layer-head {position:sticky;top:0;z-index:2;background:white;padding:24px 0 14px;touch-action:none}
+.layer-head::before {content:"";position:absolute;top:9px;left:50%;transform:translateX(-50%);width:40px;height:4px;border-radius:4px;background:#bec5d1}
+.layers i {display:grid;place-items:center;flex:none;width:30px;height:30px;background:#eef3ff;color:#263e68;border-radius:8px}
+.layers i svg {width:19px;height:19px}
+.layer-head i {width:40px;height:40px;border-radius:11px;color:var(--blue);background:#e7efff}
+.layer-head i svg {width:26px;height:26px}
+.layers h2 {font-size:20px;font-weight:800;margin:0}
+.layers p {font-size:12px;color:#505c70;margin:2px 0 0}
+.live .layer-head button {width:44px;height:44px;flex:none;margin:0 -7px 0 auto;color:#162035}
+.layer-head button svg {width:29px;height:29px;padding:6px;border-radius:50%;background:#e7ebf1}
+.layer-route {position:relative;color:var(--blue)}
+.layer-route svg {position:absolute;top:50%;transform:translateY(-50%);width:19px;pointer-events:none}
+.layer-route svg:first-child {left:12px}
+.layer-route svg:last-child {right:12px}
+.layers select {appearance:none;width:100%;height:44px;padding:0 39px;font-size:16px;font-weight:700;background:#f2f6ff;color:inherit;border:1px solid #c2d2f1;border-radius:10px;text-overflow:ellipsis}
+.layers fieldset {margin:14px 0 0;min-width:0;border:0;padding:0}
+.layers legend {color:#545f72;font-weight:700;font-size:13px;padding:0 0 3px}
+.layers label {min-height:52px;padding:6px 0;cursor:pointer;font-size:14px}
+.layers label+label {border-top:1px solid #e2e6ee}
+.layers em {display:inline-block;background:#edf3ff;color:#1646bc;font:700 11px/1.5 sans-serif;padding:0 6px;border-radius:10px;margin-left:6px}
+.live .layers small {display:block;color:#536074;font-size:11.5px;font-weight:500;margin-top:2px}
+.layers input {appearance:none;flex:none;width:44px;height:25px;margin:0 0 0 auto;background:#bbc3d0;border-radius:16px;cursor:pointer;padding:3px}
+.layers input::before {content:"";display:block;width:19px;height:19px;border-radius:50%;background:white;box-shadow:0 1px 3px #13203b30}
+.layers input:checked {background:var(--blue)}
+.layers input:checked::before {transform:translateX(19px)}
+.layers label:has(:disabled),.layers select:disabled {opacity:.65;cursor:default}
+@media (prefers-reduced-motion:no-preference){
+  .layers[open] {animation:layer-in .18s ease-out}
+  .layers input::before {transition:transform .15s}
+}
+@keyframes layer-in {from{opacity:0;transform:translateY(36px)}}
