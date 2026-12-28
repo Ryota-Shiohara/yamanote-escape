@@ -1,14 +1,7 @@
 .live nav[aria-label] {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-top:1px solid #ced7e2}
 .live nav[aria-label] button {min-width:0;white-space:nowrap;font-size:clamp(11px,3vw,13px)}
 .live .field[hidden] {display:none}
-.layers {margin:auto auto 0;width:min(100%,480px);padding:10px 20px max(18px,env(safe-area-inset-bottom));color:inherit}
-.layers::backdrop {background:#07172880}
-.layers>div,.layers label {display:flex;align-items:center;gap:8px;min-height:50px;font-weight:700}
-.layers>div {justify-content:space-between;font-size:19px}
-.layers>div button {width:auto}
-.layers label {border-top:1px solid #d2dbe7}
-.layers input {margin-left:auto;width:22px;height:22px;accent-color:var(--blue)}
-.layers p,.feature .notice {color:#465568;font-size:14px;line-height:1.6;margin:8px 0 16px}
+.feature .notice {color:#465568;font-size:14px;line-height:1.6;margin:8px 0 16px}
 .poi {width:14px;height:14px;border:2px solid white;background:#00775a;box-shadow:0 0 0 1px #134633;border-radius:50%;cursor:pointer}
 .poi.stops {background:#9e4700;box-shadow:0 0 0 1px #793500;border-radius:2px}
 .poi.missions {background:#7023bf;box-shadow:0 0 0 1px #391062;width:19px;height:19px}
@@ -16,7 +9,7 @@
 .feature h3 {font-size:18px;font-weight:800;margin:18px 0 10px}
 .feature article {padding:18px 0;border-top:1px solid #c9d0db}
 .feature article h3,.feature h4 {font-weight:700;margin:4px 0 12px}
-.feature small,.history time,.layers small {color:#465568}
+.feature small,.history time {color:#465568}
 .segment,.pair-shots {display:grid;grid-template-columns:1fr 1fr;gap:5px}
 .segment {background:#edf0f4;padding:4px;border-radius:6px}
 .live .segment button {background:transparent;color:#435268}
@@ -31,7 +24,7 @@
 .shot {width:100%;min-width:0}
 .history li {display:flex;align-items:baseline;gap:16px;padding:13px 0;border-bottom:1px solid #d2dbe7}
 .history time {font:700 14px Arial,sans-serif;font-variant-numeric:tabular-nums}
-.live .feature button:not(.call):hover,.live .layers button:hover {background:#edf2ff;color:var(--blue)}
+.live .feature button:not(.call):hover {background:#edf2ff;color:var(--blue)}
 .live .feature .call:hover {background:#0b38ae}
 .poi.stations.compact {width:9px;height:9px;border-width:1px}
 .poi.stations::before {content:"";position:absolute;inset:-6px}
