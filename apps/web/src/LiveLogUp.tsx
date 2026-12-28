@@ -1,7 +1,7 @@
 import {useEffect,useEffectEvent,useRef,useState} from "react";
 import {LogUpMap} from "./LogUpMap";
 import {roster} from "./session";
-import {LogUpCaptureScreen,LogUpCountdown,LogUpPair,LogUpShutter} from "./LogUpMedia";
+import {LogUpCaptureScreen,LogUpCountdown,LogUpPair,LogUpShutter,logUpCameraDelay} from "./LogUpMedia";
 
 export type LogUpTask = {
   action:"log_up"; command:"list"|"photo"|"submit"|"open"; round?:string;team?:string;
@@ -24,11 +24,11 @@ function locate(): Promise<ShotLocation|null> {
   });
 }
 
-function encode(video:HTMLVideoElement) {
+function encode(video:HTMLVideoElement,fullFrame=false) {
   if (!video.videoWidth || !video.videoHeight || !video.clientWidth || !video.clientHeight) throw new Error();
   const aspect=video.clientWidth/video.clientHeight;
-  const width=Math.min(video.videoWidth,video.videoHeight*aspect);
-  const height=Math.min(video.videoHeight,video.videoWidth/aspect);
+  const width=fullFrame?video.videoWidth:Math.min(video.videoWidth,video.videoHeight*aspect);
+  const height=fullFrame?video.videoHeight:Math.min(video.videoHeight,video.videoWidth/aspect);
   const canvas=document.createElement("canvas");
   const ratio=Math.min(1,1280/Math.max(width,height));
   canvas.width=Math.max(1,Math.round(width*ratio));
@@ -74,15 +74,40 @@ function LogUpCamera({close,submit,seconds,available}:{
           setError("このブラウザではカメラを使えません。SafariまたはChromeで開いてください。");
           return;
         }
-        const facingMode=step===0?"environment":"user";
-        try {
-          stream=await devices.getUserMedia({audio:false,video:{facingMode:{exact:facingMode}}});
-        } catch(reason) {
+        const facingMode=step===0?"user":"environment";
+        if(step===1 && devices.enumerateDevices){
+          const cameras=await devices.enumerateDevices().catch(()=>[]);
           if(!active) return;
-          if(!(reason instanceof DOMException) || !["OverconstrainedError","NotFoundError"].includes(reason.name)) throw reason;
-          stream=await devices.getUserMedia({audio:false,video:{facingMode:{ideal:facingMode}}});
+          const wide=cameras.find(camera=>camera.kind==="videoinput" && camera.deviceId
+            && /ultra[\s-]?wide|超広角|超廣角|0[.,]5\s*[×x]/i.test(camera.label)
+            && !/front|user|前面|内側|内蔵|インカメラ/i.test(camera.label));
+          if(wide){
+            // 広角を個別に公開する端末では、背面の広角レンズを直接指定する。
+            stream=await devices.getUserMedia({audio:false,video:{deviceId:{exact:wide.deviceId}}}).catch(()=>undefined);
+            if(stream?.getVideoTracks()[0]?.getSettings().facingMode==="user"){
+              stream.getTracks().forEach(track=>track.stop());
+              stream=undefined;
+            }
+          }
+        }
+        if(!active){stream?.getTracks().forEach(track=>track.stop());return;}
+        if(!stream){
+          try {
+            stream=await devices.getUserMedia({audio:false,video:{facingMode:{exact:facingMode}}});
+          } catch(reason) {
+            if(!active) return;
+            if(!(reason instanceof DOMException) || !["OverconstrainedError","NotFoundError"].includes(reason.name)) throw reason;
+            stream=await devices.getUserMedia({audio:false,video:{facingMode:{ideal:facingMode}}});
+          }
         }
         if(!active){stream.getTracks().forEach(track=>track.stop());return;}
+        if(step===1){
+          // 複数の背面レンズを一つのデバイスとして公開する端末では、最も広い画角を選ぶ。
+          const track=stream.getVideoTracks()[0];
+          const zoom=(track?.getCapabilities?.() as (MediaTrackCapabilities & {zoom?:{min:number}})|undefined)?.zoom?.min;
+          if(zoom!==undefined) await track.applyConstraints({advanced:[{zoom} as MediaTrackConstraintSet]}).catch(()=>{});
+          if(!active) return;
+        }
         element.srcObject=stream;
         await element.play();
       } catch(reason) {
@@ -95,16 +120,19 @@ function LogUpCamera({close,submit,seconds,available}:{
       if(!active) return;
       if(step===0){setReady(true);return;}
       try {
-        const photo=encode(element);
-        setPhotos(current=>[...current,photo]);
+        const photo=encode(element,true);
+        // 投稿と表示は既存の外カメラ・内カメラの並びに合わせる。
+        setPhotos(([inner])=>[photo,inner]);
       } catch {
         stream?.getTracks().forEach(track=>track.stop());
-        setError("内カメラの写真を作成できませんでした。");
+        setError("外カメラの写真を作成できませんでした。");
       }
     }
 
-    void start(preview);
+    const timer=step===1?window.setTimeout(()=>void start(preview),logUpCameraDelay):undefined;
+    if(step===0) void start(preview);
     return ()=>{
+      window.clearTimeout(timer);
       active=false;
       stream?.getTracks().forEach(track=>track.stop());
       preview.srcObject=null;
@@ -147,7 +175,7 @@ function LogUpCamera({close,submit,seconds,available}:{
       {error && <p className="log-camera-error" role="alert">{error}</p>}
       {available && step<2 && <div className="log-capture-actions">
         {error && !ready ? <button className="call" onClick={retake}>{step===0?"再試行":"最初から撮り直す"}</button>
-          : step===0 ? <LogUpShutter disabled={!ready} shoot={shoot}/> : <p role="status">内カメラで撮影中…</p>}
+          : step===0 ? <LogUpShutter disabled={!ready} shoot={shoot}/> : <p role="status">外カメラで撮影中…</p>}
       </div>}
       {step===2 && <div className="log-review-actions">
         <button disabled={busy || !available} onClick={retake}>撮り直す</button>
@@ -157,7 +185,7 @@ function LogUpCamera({close,submit,seconds,available}:{
     </>}>
     {step===2 ? <PhotoPair photos={photos}/> : <>
       {available && <video key={step} ref={video} autoPlay muted playsInline/>}
-      {step===1 && <img className="log-captured-inset" src={photos[0]} alt="外カメラの写真"/>}
+      {step===1 && <img className="log-captured-inset" src={photos[0]} alt="内カメラの写真"/>}
       {available && step===0 && !ready && !error && <span className="log-viewfinder-status" role="status">カメラ起動中…</span>}
     </>}
   </LogUpCaptureScreen>;

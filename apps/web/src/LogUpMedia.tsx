@@ -1,6 +1,8 @@
 import {useEffect,useRef,useState,type ReactNode} from "react";
 import "./log-up.css";
 
+export const logUpCameraDelay=500;
+
 export function LogUpPair({outer,inner}:{outer:ReactNode;inner:ReactNode}){
   const [swapped,swap]=useState(false);
   return <div className="log-photo-frame">
