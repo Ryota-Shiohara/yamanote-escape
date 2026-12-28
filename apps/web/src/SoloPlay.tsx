@@ -127,8 +127,8 @@ export default function SoloPlay({exit,initial}:{exit:()=>void;initial?:Snapshot
         {!g && <div className="standby">{!s.ready?"未参加あり・編成を確認":s.scheduled?"開始まで "+(s.scheduled-s.now)+"秒":"受付中"}<button disabled={!s.ready} onClick={()=>{s.start();refresh();}}>開始</button></div>}
       </>}
       field={{solo:true,locations:markers,placePoint:placing?p=>move(p,whole):undefined}}
-      soloLogUp={<SoloLogUp key={s.generation} active={tab===2} running={phase==="running"}
-        view={view} teams={teamsWithView} practice={practice}/>}
+      soloLogUp={<SoloLogUp key={s.generation} active={tab===2} view={view}
+        simulation={s} refresh={refresh}/>}
       practice={practice}>
       {markers.map(m=><p key={m.team+"-"+m.member}>{teamName(m.team)}　{m.area}　{s.now-m.measuredAt}秒前</p>)}
       <button onClick={()=>open(0)}>シミュレーション操作</button>

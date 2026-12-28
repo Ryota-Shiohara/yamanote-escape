@@ -10,7 +10,7 @@ export type LogUpTask = {
 export type ShotLocation = {latitude:number;longitude:number;accuracy:number;capturedAt:number};
 type Post = {team:string;name:string;location:ShotLocation|null};
 type Round = {id:string;hour:number;closesAt:number;canPost:boolean;posts:Post[]};
-type Feed = {configured:boolean;rounds:Round[];shareAfterEnd:boolean};
+export type LogUpFeed = {configured:boolean;rounds:Round[];shareAfterEnd:boolean};
 const send = (task:Omit<LogUpTask,"action">) =>
   roster({action:"log_up",...task},AbortSignal.timeout(15000));
 const date = new Intl.DateTimeFormat("ja-JP",{timeZone:"Asia/Tokyo",month:"numeric",day:"numeric",hour:"numeric"});
@@ -40,7 +40,7 @@ function encode(video:HTMLVideoElement) {
   throw new Error();
 }
 
-export function LogUpCamera({close,submit,shareAfterEnd=false,local=false}:{shareAfterEnd?:boolean;local?:boolean;close:()=>void;submit:(photos:string[],position:ShotLocation|null)=>Promise<void>}){
+function LogUpCamera({close,submit,shareAfterEnd=false}:{shareAfterEnd?:boolean;close:()=>void;submit:(photos:string[],position:ShotLocation|null)=>Promise<void>}){
   const [photos,setPhotos]=useState<string[]>([]);
   const [consent,setConsent]=useState(false);
   const [ready,setReady]=useState(false);
@@ -110,7 +110,7 @@ export function LogUpCamera({close,submit,shareAfterEnd=false,local=false}:{shar
     <h3>{step===0?"外カメラで撮影":step===1?"内カメラで撮影":"投稿内容を確認"}</h3>
     <p>安全に立ち止まれる場所で、周囲の人が写り込まないように撮影してください。</p>
     {step===0 && <label className="log-consent"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/>
-      {local?"撮影地点をこのシミュレーションに保存する":`撮影地点を保存する（開催中は自チームと運営${shareAfterEnd?"。終了後は全チームが閲覧できます":"が閲覧できます"}）`}
+      {`撮影地点を保存する（開催中は自チームと運営${shareAfterEnd?"。終了後は全チームが閲覧できます":"が閲覧できます"}）`}
     </label>}
     {step<2 ? <>
       <video key={step} ref={video} autoPlay muted playsInline onCanPlay={()=>setReady(true)}/>
@@ -126,7 +126,7 @@ export function LogUpCamera({close,submit,shareAfterEnd=false,local=false}:{shar
         }
         catch (e) {setError(message(e));}
         finally {setBusy(false);}
-      }}>{busy?(local?"保存中…":"送信中…"):(local?"テスト投稿":"2枚を投稿")}</button>
+      }}>{busy?"送信中…":"2枚を投稿"}</button>
     </>}
     {step>0 && <button disabled={busy} onClick={()=>{setError("");setReady(false);setPhotos([]);}}>撮り直す</button>}
     {error && <p role="alert">{error}</p>}
@@ -144,11 +144,11 @@ function message(error:unknown) {
   }
 }
 
-export function PhotoPair({photos}:{photos:string[]}){
+function PhotoPair({photos}:{photos:string[]}){
   return <div className="pair-shots">{photos.map((photo,i)=><img key={i} src={photo} alt={i===0?"外カメラの写真":"内カメラの写真"}/>)}</div>;
 }
 
-function Published({post,round}:{post:Post;round:string}){
+function Published({post,loadPhotos,localMap}:{post:Post;loadPhotos:()=>Promise<string[]>;localMap:boolean}){
   const [photos,setPhotos]=useState<string[]>([]);
   const [mapOpen,setMapOpen]=useState(false);
   const [loading,setLoading]=useState(false);
@@ -158,66 +158,86 @@ function Published({post,round}:{post:Post;round:string}){
     {photos.length>0 ? <PhotoPair photos={photos}/> : <button disabled={loading} onClick={async()=>{
       setLoading(true);setError("");
       try {
-        const data:{photos:string[]}=await send({command:"photo",round,team:post.team});
-        setPhotos(data.photos.map(photo=>"data:image/jpeg;base64,"+photo));
+        const images=await loadPhotos();
+        setPhotos(images.map(photo=>"data:image/jpeg;base64,"+photo));
       } catch(e){setError(message(e));}
       finally {setLoading(false);}
     }}>{loading?"読込中…":"写真を見る"}</button>}
     {post.location && <details onToggle={e=>setMapOpen(e.currentTarget.open)}><summary>撮影地点</summary><p>
       {post.location.latitude.toFixed(5)}, {post.location.longitude.toFixed(5)}（精度 ±{Math.round(post.location.accuracy)}m）
-    </p>{mapOpen && <LogUpMap {...post.location}/>}</details>}
+    </p>{mapOpen && <LogUpMap {...post.location} local={localMap}/>}</details>}
     {error && <p role="alert">{error}</p>}
   </article>;
 }
 
 export function LiveLogUp({operator=false,running}:{operator?:boolean;running:boolean}){
-  const [feed,setFeed]=useState<Feed>();
-  const [camera,setCamera]=useState<string>();
+  const [feed,setFeed]=useState<LogUpFeed>();
   const [error,setError]=useState("");
-  const [loading,setLoading]=useState(false);
-  const [selected,select]=useState<string>();
-  async function refresh(){
-    const data:Feed=await send({command:"list"});
-    setFeed(data);
-  }
   useEffect(()=>{
     let active=true;
     send({command:"list"}).then(data=>{if(active)setFeed(data);})
       .catch(e=>{if(active)setError(message(e));});
     return ()=>{active=false;};
   },[]);
+  return <LogUpPanel feed={feed} running={running} initialError={error}
+    refresh={async()=>setFeed(await send({command:"list"}))}
+    openRound={operator?async()=>{await send({command:"open"});}:undefined}
+    loadPhotos={async(round,team)=>(await send({command:"photo",round,team})).photos}
+    submit={async(round,photos,location)=>{await send({command:"submit",round,photos,location});}}/>;
+}
+
+type PanelProps = {
+  feed?:LogUpFeed;
+  running:boolean;
+  initialError?:string;
+  localMap?:boolean;
+  refresh?:()=>Promise<void>;
+  openRound?:()=>Promise<void>;
+  loadPhotos:(round:string,team:string)=>Promise<string[]>;
+  submit:(round:string,photos:string[],location:ShotLocation|null)=>Promise<void>;
+};
+
+export function LogUpPanel({feed,running,initialError="",localMap=false,refresh,openRound,loadPhotos,submit}:PanelProps){
+  const [camera,setCamera]=useState<string>();
+  const [error,setError]=useState<string>();
+  const [loading,setLoading]=useState(false);
+  const [selected,select]=useState<string>();
   async function update(open=false){
     setLoading(true);setError("");
     try {
-      if(open) await send({command:"open"});
-      await refresh();
+      if(open){
+        await openRound?.();
+        select(undefined);
+      }
+      await refresh?.();
     } catch(e){setError(message(e));}
     finally {setLoading(false);}
   }
+  const issue=error??initialError;
   const round=feed?.rounds.find(row=>row.id===selected) ?? feed?.rounds[0];
   return <section className="live-log-up">
     <h2>LOG UP</h2>
-    <div className="actions-row">
-      <button disabled={loading} onClick={()=>void update()}>更新</button>
-      {operator && running && <button className="call" disabled={loading || !feed?.configured}
+    {(refresh || (openRound && running)) && <div className="actions-row">
+      {refresh && <button disabled={loading} onClick={()=>void update()}>更新</button>}
+      {openRound && running && <button className="call" disabled={loading || !feed?.configured}
         onClick={()=>void update(true)}>受付を開始（3分）</button>}
-    </div>
-    {operator && feed && !feed.configured && <p>イベントの写真・撮影地点の保存日数を設定すると、受付を開始できます。</p>}
-    {error && <p role="alert">{error}</p>}
+    </div>}
+    {openRound && feed && !feed.configured && <p>イベントの写真・撮影地点の保存日数を設定すると、受付を開始できます。</p>}
+    {issue && <p role="alert">{issue}</p>}
     {feed && !round && <p>受付回はまだありません。</p>}
-    {!feed && !error && <p role="status">読込中…</p>}
+    {!feed && !issue && <p role="status">読込中…</p>}
     {round && feed && <>
       <label>受付回 <select value={round.id} onChange={e=>{select(e.target.value);setCamera(undefined);}}>
         {feed.rounds.map(row=><option key={row.id} value={row.id}>{date.format(row.hour*3600000)}回</option>)}
       </select></label>
       <p>受付締切 {new Intl.DateTimeFormat("ja-JP",{timeZone:"Asia/Tokyo",hour:"2-digit",minute:"2-digit",second:"2-digit"}).format(round.closesAt)}</p>
       {camera===round.id ? <LogUpCamera shareAfterEnd={feed.shareAfterEnd} close={()=>setCamera(undefined)} submit={async (photos,location)=>{
-        await send({command:"submit",round:round.id,photos,location});
+        await submit(round.id,photos,location);
         setCamera(undefined);
         await update();
       }}/> : round.canPost && running && <button className="call" onClick={()=>setCamera(round.id)}>撮影する</button>}
       {!round.posts.length && <p>この回の投稿はまだありません。</p>}
-      {round.posts.map(post=><Published key={round.id+":"+post.team} post={post} round={round.id}/>)}
+      {round.posts.map(post=><Published key={round.id+":"+post.team} post={post} localMap={localMap} loadPhotos={()=>loadPhotos(round.id,post.team)}/>)}
     </>}
   </section>;
 }
