@@ -10,6 +10,8 @@
 
 **[機能一覧・優先度案・実装状況・関連PR](FEATURES.md)**
 
+[複数人テストの操作・QR捕獲・実GPSの同意と撤回・Discord通知](docs/design/test-games.md) · [α版の合意事項](docs/planning/alpha.md)
+
 [運営用デモプレイの操作と共有保存](docs/design/demo.md)
 
 [ゲーム進行・地図・結果表示と運営手順](docs/design/game.md)
@@ -59,3 +61,15 @@ pnpm smoke
 `pnpm test` はWebと認証、受信判定の単体テストです。`pnpm smoke` はFunctionsエミュレーターを起動し、架空のメッセージ7件をHTTPで送信してから停止します。両方のテストでTypeScriptをコンパイルします。
 
 手動で試す場合は `pnpm lab` で起動し、別のターミナルから `node functions/test/smoke.mjs` を実行します。終了は Ctrl+C です。実端末は接続しないでください。[検証範囲と制約](docs/research/owntracks.md#ローカル受信テスト)も確認してください。
+
+## スマートフォン2台分の動作テスト
+
+Chrome または Chromium、Firestoreエミュレーター用のJavaを用意し、依存関係をインストールした後に実行します。ブラウザを自動検出できない場合は環境変数 CHROME_BIN に実行ファイルの場所を指定します。
+
+```sh
+pnpm build
+pnpm test:rules
+pnpm test:rooms
+```
+
+別々のブラウザセッションで運営兼鬼と逃走者が参加します。認証は架空の応答で置き換え、ゲーム状態をローカルのFirestoreで共有します。逃走者の画面に表示されたQRを模擬カメラで読み、圏外で保留した捕獲が通信復帰後に両画面へ反映されることを確認します。外部サービスへの書き込み、実機カメラと実測位置は使いません。

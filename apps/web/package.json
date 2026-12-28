@@ -9,7 +9,9 @@
   },
   "dependencies": {
     "firebase": "^12.0.0",
+    "jsqr": "^1.4.0",
     "maplibre-gl": "^5.24.2",
+    "qrcode.react": "^4.2.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "react-router": "^7.12.0"

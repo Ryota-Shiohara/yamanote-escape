@@ -76,3 +76,12 @@ test("デモは運営ロールを毎回照合し、試合の操作に転送し�
   assert.equal((await list()).status,403);
   assert.equal(calls,1);
 });
+
+test("複数人テストではリクエストの運営フラグや表示名を使わない",async()=>{
+  const {deps}=fixture();
+  let who;
+  deps.store.rooms=async (person)=>{ who=person;return {}; };
+  const input={command:"read",operator:true,uid:"other",name:"fake"};
+  assert.equal((await handleRoster("room","Bearer fixture",deps,input)).status,200);
+  assert.deepEqual(who,{uid,name:person.name,operator:false});
+});

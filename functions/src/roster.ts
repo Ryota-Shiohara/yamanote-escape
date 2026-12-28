@@ -1,3 +1,4 @@
+import { roomStore, Forbidden, type RoomInput } from "./rooms";
 import { getApps, initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { FieldValue, getFirestore, type Firestore } from "firebase-admin/firestore";
@@ -5,11 +6,12 @@ import { defineSecret } from "firebase-functions/params";
 import { onRequest } from "firebase-functions/v2/https";
 import { firstEvent, origin } from "./discord";
 
-import { Conflict, InvalidGame, type Command } from "./game";
+import { Conflict, InvalidGame } from "./game";
 import { Closed, Invalid, teamStore, type Person } from "./teams";
 import { demoStore, Full, type DemoInput } from "./demos";
 import { InvalidDemo } from "./simulation";
 type Store = {
+  rooms: ReturnType<typeof roomStore>;
   demos: ReturnType<typeof demoStore>;
   registered: (uid: string) => Promise<boolean>;
   register: (uid: string, person: Person) => Promise<void>;
@@ -29,6 +31,7 @@ export function firestoreRoster(db: Firestore): Store {
         tx.create(row, { ...person, joinedAt: FieldValue.serverTimestamp() });
       });
     },
+    rooms: roomStore(event),
     demos: demoStore(db, firstEvent.id),
     teams: teamStore(event, firstEvent.teamSize),
   };
@@ -41,9 +44,9 @@ type Dependencies = {
   store: Store;
 };
 
-export async function handleRoster(action: unknown, authorization: string | undefined, deps: Dependencies, input: Command & DemoInput & {name?: unknown; teams?: unknown; revision?: unknown} = {}) {
+export async function handleRoster(action: unknown, authorization: string | undefined, deps: Dependencies, input: RoomInput & DemoInput & {name?: unknown; teams?: unknown; revision?: unknown} = {}) {
   const failure = (status: number, error: string) => ({ status, body: { error } });
-  if (typeof action !== "string" || !["status","join","list","save","publish","rename","live","control","demo"].includes(action)) return failure(400, "invalid");
+  if (typeof action !== "string" || !["status","join","list","save","publish","rename","live","control","demo","room"].includes(action)) return failure(400, "invalid");
   const bearer = /^Bearer ([^\s]+)$/.exec(authorization ?? "");
   const unauthorized = failure(401, "login_required");
   if (!bearer) return unauthorized;
@@ -92,6 +95,7 @@ export async function handleRoster(action: unknown, authorization: string | unde
     const username = member.user.username;
     const name = member.nick || member.user.global_name || username;
     if (typeof name !== "string" || typeof username !== "string" || !username) return unavailable;
+    if (action === "room") return {status:200,body:await deps.store.rooms({uid,name,operator},input,{bot:deps.bot,request:deps.request})};
     if (action === "join") await deps.store.register(uid, { name, username });
     const joined = action === "join" || await deps.store.registered(uid);
     if (action === "rename") {
@@ -102,6 +106,7 @@ export async function handleRoster(action: unknown, authorization: string | unde
     const closed = !team && await deps.store.teams.closed();
     return { status: 200, body: { name, username, operator, joined, team, closed } };
   } catch (error) {
+    if (error instanceof Forbidden) return failure(403, "room_denied");
     if (error instanceof InvalidDemo) return failure(400, "invalid_demo");
     if (error instanceof Full) return failure(409, "library_full");
     if (error instanceof Closed) return failure(409, "closed");

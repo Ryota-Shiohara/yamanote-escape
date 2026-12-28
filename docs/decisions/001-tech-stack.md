@@ -30,3 +30,7 @@ Cloud Functionsで署名を検証してコマンドを受け付け、通知、�
 - 課金プランはBlazeを想定し、無料枠内での運用を目指す。料金は未確認。開催月と休止月で[負荷と費用](../research/tech-stack.md)を試算し、請求アラートを設定する。アラートだけでは課金は止まらない。
 - 地図タイル配信元は未決定。日本語の駅名、利用条件、帰属表示、通信量、料金を比較する。
 - [OwnTracksの実機検証](../research/owntracks.md)に加え、Functionsの初回起動時にもDiscordの応答期限を守れるか確認する。
+
+## 入室通知
+
+入室検知には [Gateway の Voice State Update](https://discord.com/developers/docs/events/gateway-events#voice-state-update) が必要なため、[独立したNode.jsプロセス](../../services/voice/README.md)を追加する。discord.js に接続維持と再接続を任せる。試遊では開催中だけ運営端末で1プロセス動かすことができる。常駐先は未決定。Cloud Run はインスタンスベースの課金と最小台数、Compute Engine はVMの保守と通信費を考慮する。

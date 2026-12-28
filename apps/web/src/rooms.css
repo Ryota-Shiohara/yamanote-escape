@@ -1,0 +1,42 @@
+.test-room fieldset {min-width:0;overflow-wrap:anywhere}
+.test-room h1 {overflow-wrap:anywhere}
+.test-room h2,.test-room p,.test-room details {margin:16px 0}
+.test-room summary {cursor:pointer;font-weight:bold;color:var(--blue);padding:12px 0}
+.test-room label,.test-line,.test-move {display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 0;border-bottom:1px solid #dbe0e8;flex-wrap:wrap}
+.test-room input,.test-room select,.test-move select {min-width:0;max-width:100%;min-height:44px;padding:8px;border:1px solid #8898b0;background:white;border-radius:4px;font-size:16px}
+.test-room input:not([type=checkbox]) {width:100%}
+.test-room input[type=checkbox] {width:22px;accent-color:var(--blue)}
+.test-room svg,.catch-dialog svg,.catch-dialog video {margin:12px auto;max-width:100%}
+.catch-dialog video {width:100%;aspect-ratio:1;object-fit:cover;background:#111}
+.catch-dialog {margin:auto;padding:20px;width:min(90%,420px);color:#111419}
+.catch-dialog::backdrop {background:#081732aa}
+.catch-dialog h2 {font-weight:800;font-size:22px;margin-bottom:10px}
+.test-actions {display:flex;align-items:center;gap:6px;padding:4px 12px;border-bottom:1px solid #ced7e2}
+.live .test-actions button {width:auto;padding-inline:10px}
+.live .test-actions .qr-btn {margin-left:auto;background:var(--blue);color:white;border-radius:5px}
+.converted {position:fixed;inset:0;background:#111419;color:white;display:grid;justify-items:center;align-content:center;z-index:30}
+.converted strong {font-size:clamp(40px,12vw,72px);font-weight:900}
+.converted button {width:min(85%,350px)}
+.device-sheet {margin:auto auto 0;width:min(100%,520px);padding:14px 20px max(18px,env(safe-area-inset-bottom));max-height:92dvh;overflow:auto;color:#111419;line-height:1.6}
+.device-sheet::backdrop {background:#07172899}
+.device-sheet>div {display:flex;align-items:center;justify-content:space-between}
+.device-sheet h2,.device-sheet h3 {font-size:18px;font-weight:800;margin:8px 0}
+.device-sheet article {border-bottom:1px solid #d2dbe7;padding:10px 0}
+.device-sheet p {font-size:14px;margin:8px 0}
+.device-sheet button,.live .device-sheet button {font-size:15px;background:white;color:var(--blue);margin:6px 0;min-height:46px;border:1px solid #bcc9dc;border-radius:4px}
+.device-sheet>div button {width:auto;border:0}
+.device-sheet button.primary,.live .device-sheet button.primary {background:var(--blue);color:white}
+.device-sheet label {display:flex;align-items:center;justify-content:flex-start;padding:10px 0;gap:8px}
+.device-sheet input[type=checkbox] {width:22px;height:22px;accent-color:var(--blue)}
+.live .test-actions .gps-btn {padding-inline:4px}
+.live.test-monitor {height:auto;min-height:0;padding:0}
+.test-monitor .field {height:420px;flex:none}
+.location-list {margin:16px 0}
+.location-list p {display:flex;flex-wrap:wrap;gap:8px;align-items:center;border-bottom:1px solid #d2dbe7;padding:10px 0;font-size:14px}
+.location-list small {margin-left:auto}
+.field .gps-marker {display:grid;place-items:center;min-width:28px;height:28px;border:2px solid white;background:#134bde;color:white;font:bold 13px Arial;border-radius:50%;padding:3px;box-shadow:0 1px 3px #0007}
+.field .gps-marker.hunter {border-radius:4px;background:#111419}
+.field .gps-marker.wide {border-style:dashed}
+.live .field .gps-marker {width:auto;min-height:34px;min-width:34px;cursor:pointer}
+.live .field>button.gps-info {display:block;max-width:calc(100% - 24px);max-height:45%;height:auto;overflow:auto;text-align:left;line-height:1.6;white-space:normal}
+.gps-info span {display:block}
