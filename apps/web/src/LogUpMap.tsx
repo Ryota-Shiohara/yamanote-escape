@@ -26,5 +26,5 @@ export function LogUpMap({latitude,longitude,local=false}:{latitude:number;longi
     return ()=>{active=false;map?.remove();};
   },[latitude,longitude,local]);
   return <><div ref={host} className="log-up-map" aria-label="撮影地点の地図" hidden={failed}/>
-    {failed && <p>地図を表示できません。座標を確認できます。</p>}</>;
+    {failed && <p>地図を表示できません。<br/>{latitude.toFixed(5)}, {longitude.toFixed(5)}</p>}</>;
 }

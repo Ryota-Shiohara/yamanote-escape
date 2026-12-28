@@ -3,6 +3,7 @@ import { missions, stops, routes, matches, normalize, type Place } from "./trans
 import type { GameEvent } from "../../../functions/src/game";
 import type { Activity } from "../../../functions/src/simulation";
 import { clock } from "./time";
+import {LogUpPair,LogUpShutter,LogUpViewfinder} from "./LogUpMedia";
 import "./tabs.css";
 
 type Team = {name:string; hunter:boolean; mine:boolean; area?:string};
@@ -50,7 +51,7 @@ export function Transport({locate}:Pick<Props,"locate">) {
 
 // デモの撮影素材。端末のカメラやファイルにはアクセスしない。
 function Shot({self=false,variant=0}:{self?:boolean;variant?:number}) {
-  return <svg className="shot" viewBox="0 0 200 130" role="img" aria-label={self?"内カメラの見本":"外カメラの見本"}>
+  return <svg viewBox="0 0 200 130" role="img" aria-label={self?"内カメラの見本":"外カメラの見本"}>
     <rect width="200" height="130" fill={variant%2?"#d7ebe6":"#dae7fa"}/>
     <circle cx={variant%2?40:150} cy="32" r="17" fill="#fff"/>
     {[0,1,2,3,4,5,6,7].map(i=><rect key={i} x={i*26} y={32+(i*43+variant*11)%62} width="23" height="110" fill="#96adc7"/>)}
@@ -67,33 +68,35 @@ export function LogUp({teams,practice,running}:Omit<Props,"locate">) {
   const posts=practice?.entries.filter(a=>a.kind==="photo")??[];
   const sent=posts.some(a=>a.team===me);
   const ready=practice && running && me>=0 && !sent;
-  const other=teams.findIndex((_,i)=>i!==me && !posts.some(p=>p.team===i));
-  return <>
+  return <section className="live-log-up">
     <h2>LOG UP</h2>
-    <p className="notice">{practice?"デモ用の画像で練習します。カメラは起動しません。":"写真投稿は準備中です。"}</p>
-    {ready && step>0 ? <div className="mock-shot">
-      <h3>{step===1?"1 / 2　外カメラ":step===2?"2 / 2　内カメラ":"投稿内容を確認"}</h3>
-      {step===3?<div className="pair-shots"><Shot/><Shot self/></div>:<Shot self={step===2}/>}
-      <button className="call" onClick={()=>{
-        if(step<3) set(step+1);
-        else {practice.complete("photo");set(0);}
-      }}>{step===3?"デモに投稿":step===1?"外カメラで撮影":"内カメラで撮影"}</button>
-      {step>1 && <button onClick={()=>set(1)}>撮り直す</button>}
-      <button onClick={()=>set(0)}>キャンセル</button>
-    </div> : <>
-      {practice && <p>{me<0?"チーム視点に切り替えると撮影できます。":sent?"投稿済み":!running?"進行中に撮影できます。":teams[me].hunter?"鬼は任意投稿です。":"逃走者はチームで1回投稿します。"}</p>}
-      {ready && <button className="call" onClick={()=>set(1)}>撮影する</button>}
-      <h3>みんなの投稿</h3>
-      {!practice ? <p>投稿はまだありません。</p> : <>
-        {[...posts].reverse().map(p=><article key={p.team}>
-          <h4>{teams[p.team].name}　<small>経過 {clock(p.elapsed)}</small></h4>
-          <div className="pair-shots"><Shot/><Shot self/></div>
-        </article>)}
-        {other>=0 && <article><h4>{teams[other].name}　<small>投稿例</small></h4>
-          <div className="pair-shots"><Shot variant={1}/><Shot self variant={1}/></div></article>}
+    {ready && step>0 ? <section className="log-camera">
+      <header className="log-camera-header">
+        <h3>{step===1?"外カメラ":step===2?"内カメラ":"投稿内容を確認"}</h3>
+        <button onClick={()=>set(0)}>キャンセル</button>
+      </header>
+      {step===3 ? <>
+        <LogUpPair outer={<Shot variant={me}/>} inner={<Shot self variant={me}/>}/>
+        <div className="log-review-actions">
+          <button onClick={()=>set(1)}>撮り直す</button>
+          <button className="call" onClick={()=>{practice.complete("photo");set(0);}}>2枚を投稿</button>
+        </div>
+      </> : <>
+        <LogUpViewfinder previous={step===2 && <Shot variant={me}/>}><Shot self={step===2} variant={me}/></LogUpViewfinder>
+        <div className="log-capture-actions">
+          {step===2 && <button className="log-retake" onClick={()=>set(1)}>撮り直す</button>}
+          <LogUpShutter shoot={()=>set(step+1)}/>
+        </div>
       </>}
+    </section> : <>
+      {ready && <button className="call" onClick={()=>set(1)}>撮影する</button>}
+      {posts.length===0 && <p>{practice?"投稿はまだありません。":"写真投稿は準備中です。"}</p>}
+      {[...posts].reverse().map(p=><article key={p.team}>
+        <h4><bdi>{teams[p.team].name}</bdi></h4>
+        <LogUpPair outer={<Shot variant={p.team}/>} inner={<Shot self variant={p.team}/>}/>
+      </article>)}
     </>}
-  </>;
+  </section>;
 }
 export function RoleTab({teams,practice,running,locate}:Props) {
   const me=teams.findIndex(t=>t.mine);
