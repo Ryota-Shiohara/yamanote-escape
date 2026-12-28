@@ -38,6 +38,8 @@ jobs:
           node -e 'require("node:assert/strict").deepEqual(Object.keys(require(".")), ["discordLogin"])'
           cd "$GITHUB_WORKSPACE"
           bash infra/package-roster.sh "$RUNNER_TEMP/roster"
+          find "$RUNNER_TEMP/roster" -type f -printf "%P\n" | grep -Fxv ".gcloudignore" | LC_ALL=C sort > "$RUNNER_TEMP/roster-files"
+          diff -u infra/roster-files.txt "$RUNNER_TEMP/roster-files"
           cd "$RUNNER_TEMP/roster"
           npm ci --ignore-scripts --omit=dev
           node -e 'require("node:assert/strict").deepEqual(Object.keys(require(".")), ["eventRoster"])'
