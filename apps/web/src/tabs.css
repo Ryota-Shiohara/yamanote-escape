@@ -10,7 +10,7 @@
 .feature article {padding:18px 0;border-top:1px solid #c9d0db}
 .feature article h3,.feature h4 {font-weight:700;margin:4px 0 12px}
 .feature small,.history time {color:#465568}
-.segment,.pair-shots {display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.segment {display:grid;grid-template-columns:1fr 1fr;gap:5px}
 .segment {background:#edf0f4;padding:4px;border-radius:6px}
 .live .segment button {background:transparent;color:#435268}
 .live .segment button[aria-pressed=true] {background:white;color:var(--blue);box-shadow:0 1px 3px #21314928;border-radius:4px}
@@ -20,8 +20,7 @@
 .stop b {color:#111419;font-size:17px}
 .stop span:first-of-type {font-size:12px;color:#465568}
 .live .feature .call {background:var(--blue);color:white;min-height:50px;border-radius:5px;border:0}
-.live .feature>.call,.mock-shot .call {margin:14px 0 8px}
-.shot {width:100%;min-width:0}
+.live .feature>.call {margin:14px 0 8px}
 .history li {display:flex;align-items:baseline;gap:16px;padding:13px 0;border-bottom:1px solid #d2dbe7}
 .history time {font:700 14px Arial,sans-serif;font-variant-numeric:tabular-nums}
 .live .feature button:not(.call):hover {background:#edf2ff;color:var(--blue)}

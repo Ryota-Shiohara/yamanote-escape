@@ -1,7 +1,7 @@
-import {useEffect,useRef,useState} from "react";
+import {useEffect,useEffectEvent,useRef,useState} from "react";
 import {LogUpMap} from "./LogUpMap";
 import {roster} from "./session";
-import "./log-up.css";
+import {LogUpPair,LogUpShutter,LogUpViewfinder} from "./LogUpMedia";
 
 export type LogUpTask = {
   action:"log_up"; command:"list"|"photo"|"submit"|"open"; round?:string;team?:string;
@@ -83,6 +83,7 @@ function LogUpCamera({close,submit,shareAfterEnd=false}:{shareAfterEnd?:boolean;
         await video.current.play();
       } catch (reason) {
         if(!active) return;
+        setReady(false);
         const denied=reason instanceof DOMException && reason.name==="NotAllowedError";
         setError(denied
           ?"カメラを許可してから再試行してください。アプリ内ブラウザで開いている場合はSafariまたはChromeで開いてください。"
@@ -107,30 +108,41 @@ function LogUpCamera({close,submit,shareAfterEnd=false}:{shareAfterEnd?:boolean;
     } catch {setError("写真を作成できませんでした。もう一度撮影してください。");}
   }
   return <section className="log-camera">
-    <h3>{step===0?"外カメラで撮影":step===1?"内カメラで撮影":"投稿内容を確認"}</h3>
-    <p>安全に立ち止まれる場所で、周囲の人が写り込まないように撮影してください。</p>
-    {step===0 && <label className="log-consent"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/>
-      {`撮影地点を保存する（開催中は自チームと運営${shareAfterEnd?"。終了後は全チームが閲覧できます":"が閲覧できます"}）`}
-    </label>}
+    <header className="log-camera-header">
+      <h3>{step===0?"外カメラ":step===1?"内カメラ":"投稿内容を確認"}</h3>
+      <button disabled={busy} onClick={close}>キャンセル</button>
+    </header>
     {step<2 ? <>
-      <video key={step} ref={video} autoPlay muted playsInline onCanPlay={()=>setReady(true)}/>
-      <button className="call" disabled={!ready || !!error} onClick={shoot}>{!ready && !error?"カメラ起動中…":"撮影"}</button>
-      {error && <button onClick={()=>retry(n=>n+1)}>カメラを再試行</button>}
+      <LogUpViewfinder previous={step===1 && <img src={photos[0]} alt="外カメラの写真"/>}>
+        <video key={step} ref={video} autoPlay muted playsInline onCanPlay={()=>setReady(true)}/>
+        {!ready && !error && <span className="log-viewfinder-status" role="status">カメラ起動中…</span>}
+      </LogUpViewfinder>
+      {step===0 && <label className="log-consent">
+        <input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/>
+        <span>撮影地点を保存する<small>開催中は自チームと運営のみ{shareAfterEnd && "・終了後は全チームに公開"}</small></span>
+      </label>}
+      {step===0 && <small className="log-shoot-note">立ち止まり、周囲の写り込みに注意してください。</small>}
+      <div className="log-capture-actions">
+        {step>0 && <button className="log-retake" onClick={()=>{setReady(false);setPhotos([]);}}>撮り直す</button>}
+        {error && !ready ? <button className="call" onClick={()=>retry(n=>n+1)}>カメラを再試行</button>
+          : <LogUpShutter disabled={!ready} shoot={shoot}/>}
+      </div>
     </> : <>
       <PhotoPair photos={photos}/>
-      <button className="call" disabled={busy} onClick={async()=>{
-        setBusy(true);setError("");
-        try {
-          const capturedLocation=await position.current;
-          if(mounted.current) await submit(photos.map(photo=>photo.split(",")[1]),capturedLocation);
-        }
-        catch (e) {setError(message(e));}
-        finally {setBusy(false);}
-      }}>{busy?"送信中…":"2枚を投稿"}</button>
+      <div className="log-review-actions">
+        <button disabled={busy} onClick={()=>{setReady(false);setPhotos([]);}}>撮り直す</button>
+        <button className="call" disabled={busy} onClick={async()=>{
+          setBusy(true);setError("");
+          try {
+            const capturedLocation=await position.current;
+            if(mounted.current) await submit(photos.map(photo=>photo.split(",")[1]),capturedLocation);
+          }
+          catch (e) {setError(message(e));}
+          finally {setBusy(false);}
+        }}>{busy?"送信中…":"2枚を投稿"}</button>
+      </div>
     </>}
-    {step>0 && <button disabled={busy} onClick={()=>{setError("");setReady(false);setPhotos([]);}}>撮り直す</button>}
     {error && <p role="alert">{error}</p>}
-    <button disabled={busy} onClick={close}>キャンセル</button>
   </section>;
 }
 
@@ -145,28 +157,45 @@ function message(error:unknown) {
 }
 
 function PhotoPair({photos}:{photos:string[]}){
-  return <div className="pair-shots">{photos.map((photo,i)=><img key={i} src={photo} alt={i===0?"外カメラの写真":"内カメラの写真"}/>)}</div>;
+  return <LogUpPair outer={<img src={photos[0]} alt="外カメラの写真"/>}
+    inner={<img src={photos[1]} alt="内カメラの写真"/>}/>;
 }
 
 function Published({post,loadPhotos,localMap}:{post:Post;loadPhotos:()=>Promise<string[]>;localMap:boolean}){
   const [photos,setPhotos]=useState<string[]>([]);
   const [mapOpen,setMapOpen]=useState(false);
-  const [loading,setLoading]=useState(false);
   const [error,setError]=useState("");
+  const [attempt,retry]=useState(0);
+  const placeholder=useRef<HTMLDivElement>(null);
+  const fetchPhotos=useEffectEvent(()=>loadPhotos());
+  useEffect(()=>{
+    const target=placeholder.current;
+    if(!target) return;
+    let active=true;
+    function load(){
+      void fetchPhotos().then(images=>{
+        if(active) setPhotos(images.map(photo=>"data:image/jpeg;base64,"+photo));
+      }).catch(e=>{if(active) setError(message(e));});
+    }
+    const observer=new IntersectionObserver(entries=>{
+      if(entries.some(entry=>entry.isIntersecting)){
+        observer.disconnect();
+        load();
+      }
+    },{rootMargin:"160px"});
+    observer.observe(target);
+    return ()=>{active=false;observer.disconnect();};
+  },[attempt]);
   return <article>
-    <h4>{post.name}</h4>
-    {photos.length>0 ? <PhotoPair photos={photos}/> : <button disabled={loading} onClick={async()=>{
-      setLoading(true);setError("");
-      try {
-        const images=await loadPhotos();
-        setPhotos(images.map(photo=>"data:image/jpeg;base64,"+photo));
-      } catch(e){setError(message(e));}
-      finally {setLoading(false);}
-    }}>{loading?"読込中…":"写真を見る"}</button>}
-    {post.location && <details onToggle={e=>setMapOpen(e.currentTarget.open)}><summary>撮影地点</summary><p>
-      {post.location.latitude.toFixed(5)}, {post.location.longitude.toFixed(5)}（精度 ±{Math.round(post.location.accuracy)}m）
-    </p>{mapOpen && <LogUpMap {...post.location} local={localMap}/>}</details>}
-    {error && <p role="alert">{error}</p>}
+    <h4><bdi>{post.name}</bdi></h4>
+    {photos.length>0 ? <PhotoPair photos={photos}/> : <div ref={placeholder} className="log-photo-frame log-photo-placeholder">
+      {error ? <div><p role="alert">{error}</p><button onClick={()=>{setError("");retry(n=>n+1);}}>再試行</button></div>
+        : <span role="status">写真を読み込み中…</span>}
+    </div>}
+    {post.location && <details onToggle={e=>setMapOpen(e.currentTarget.open)}>
+      <summary>撮影地点</summary>
+      {mapOpen && <LogUpMap {...post.location} local={localMap}/>}
+    </details>}
   </article>;
 }
 
@@ -216,21 +245,23 @@ export function LogUpPanel({feed,running,initialError="",localMap=false,refresh,
   const issue=error??initialError;
   const round=feed?.rounds.find(row=>row.id===selected) ?? feed?.rounds[0];
   return <section className="live-log-up">
-    <h2>LOG UP</h2>
-    {(refresh || (openRound && running)) && <div className="actions-row">
+    <header className="log-feed-heading">
+      <h2>LOG UP</h2>
       {refresh && <button disabled={loading} onClick={()=>void update()}>更新</button>}
-      {openRound && running && <button className="call" disabled={loading || !feed?.configured}
-        onClick={()=>void update(true)}>受付を開始（3分）</button>}
-    </div>}
-    {openRound && feed && !feed.configured && <p>イベントの写真・撮影地点の保存日数を設定すると、受付を開始できます。</p>}
+    </header>
+    {openRound && running && <button className="call" disabled={loading || !feed?.configured}
+      onClick={()=>void update(true)}>受付を開始（3分）</button>}
+    {openRound && feed && !feed.configured && <p>写真と撮影地点の保存期間が未設定です。</p>}
     {issue && <p role="alert">{issue}</p>}
     {feed && !round && <p>受付回はまだありません。</p>}
     {!feed && !issue && <p role="status">読込中…</p>}
     {round && feed && <>
-      <label>受付回 <select value={round.id} onChange={e=>{select(e.target.value);setCamera(undefined);}}>
-        {feed.rounds.map(row=><option key={row.id} value={row.id}>{date.format(row.hour*3600000)}回</option>)}
-      </select></label>
-      <p>受付締切 {new Intl.DateTimeFormat("ja-JP",{timeZone:"Asia/Tokyo",hour:"2-digit",minute:"2-digit",second:"2-digit"}).format(round.closesAt)}</p>
+      <div className="log-round-heading">
+        <select aria-label="受付回" value={round.id} onChange={e=>{select(e.target.value);setCamera(undefined);}}>
+          {feed.rounds.map(row=><option key={row.id} value={row.id}>{date.format(row.hour*3600000)}回</option>)}
+        </select>
+        <small>締切 {new Intl.DateTimeFormat("ja-JP",{timeZone:"Asia/Tokyo",hour:"2-digit",minute:"2-digit",second:"2-digit"}).format(round.closesAt)}</small>
+      </div>
       {camera===round.id ? <LogUpCamera shareAfterEnd={feed.shareAfterEnd} close={()=>setCamera(undefined)} submit={async (photos,location)=>{
         await submit(round.id,photos,location);
         setCamera(undefined);
