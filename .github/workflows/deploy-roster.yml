@@ -1,5 +1,10 @@
 name: Deploy Event Roster
 on:
+  workflow_call:
+    inputs:
+      approved_sha:
+        type: string
+        required: true
   workflow_dispatch:
     inputs:
       approved_sha:
@@ -42,6 +47,10 @@ jobs:
           cd "$RUNNER_TEMP/roster"
           gcloud meta list-files-for-upload | sed -e 's|^\./||' -e '/^\.gcloudignore$/d' | LC_ALL=C sort > "$RUNNER_TEMP/files"
           diff -u "$GITHUB_WORKSPACE/infra/roster-files.txt" "$RUNNER_TEMP/files"
+      - name: 公開直前に main の先頭を再確認
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
       - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77
         id: auth
         with:
@@ -58,3 +67,7 @@ jobs:
             --docker-repository=projects/yamanote-escape/locations/asia-northeast1/repositories/owntracks-trial \
             --set-secrets=DISCORD_BOT_TOKEN=DISCORD_BOT_TOKEN:latest \
             --min-instances=0 --max-instances=2 --quiet
+      - name: 関数の稼働状態を確認
+        run: |
+          state=$(gcloud functions describe eventRoster --gen2 --region=asia-northeast1 --project=yamanote-escape --format='value(state)')
+          test "$state" = ACTIVE

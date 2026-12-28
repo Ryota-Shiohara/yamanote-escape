@@ -1,0 +1,144 @@
+name: Release
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+concurrency:
+  group: app-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/verify.yml
+
+  plan:
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      functions: ${{ steps.plan.outputs.functions }}
+      login: ${{ steps.plan.outputs.login }}
+      roster: ${{ steps.plan.outputs.roster }}
+      hosting: ${{ steps.plan.outputs.hosting }}
+      targets: ${{ steps.plan.outputs.targets }}
+    steps:
+      - name: 発行元・main・初回実行を確認
+        env:
+          TRUSTED: ${{ github.repository_id == '1513087399' && github.actor_id == '169583185' && github.ref == 'refs/heads/main' && github.run_attempt == 1 }}
+        run: test "$TRUSTED" = true
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: plan
+        name: 前回成功以降の反映対象を判定
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          BASE=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/runs?branch=main&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // empty')
+          HEAD_SHA=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          export BASE HEAD_SHA
+          node infra/release.mjs
+
+  functions:
+    needs: [plan]
+    if: >-
+      !cancelled() && !failure() && needs.plan.result == 'success' &&
+      needs.plan.outputs.functions == 'true'
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/deploy-functions.yml
+    with:
+      approved_sha: ${{ github.sha }}
+
+  login:
+    needs: [plan, functions]
+    if: >-
+      !cancelled() && !failure() && needs.plan.result == 'success' &&
+      needs.plan.outputs.login == 'true'
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/deploy-login.yml
+    with:
+      approved_sha: ${{ github.sha }}
+
+  roster:
+    needs: [plan, functions, login]
+    if: >-
+      !cancelled() && !failure() && needs.plan.result == 'success' &&
+      needs.plan.outputs.roster == 'true'
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/deploy-roster.yml
+    with:
+      approved_sha: ${{ github.sha }}
+
+  hosting:
+    needs: [plan, functions, login, roster]
+    if: >-
+      !cancelled() && !failure() && needs.plan.result == 'success' &&
+      needs.plan.outputs.hosting == 'true'
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/deploy-hosting.yml
+    with:
+      approved_sha: ${{ github.sha }}
+
+  check:
+    needs: [plan, functions, login, roster, hosting]
+    if: "!cancelled() && needs.plan.result == 'success'"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: 配布予定と実行結果の照合
+        env:
+          JOBS: ${{ toJSON(needs) }}
+        run: |
+          node <<'JS'
+          const jobs=JSON.parse(process.env.JOBS);
+          for(const name of ["functions","login","roster","hosting"]){
+            const expected=jobs.plan.outputs[name]==="true"?"success":"skipped";
+            if(jobs[name].result!==expected) throw Error(name+" "+jobs[name].result);
+          }
+          JS
+
+  notify:
+    needs: [plan, check]
+    if: >-
+      !cancelled() && github.repository_id == '1513087399' && github.ref == 'refs/heads/main' &&
+      github.actor_id == '169583185' && github.run_attempt == 1 &&
+      (failure() || needs.plan.outputs.targets != '')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: 設定済みの場合のみ Discord に通知
+        env:
+          WEBHOOK: ${{ secrets.CD_DISCORD_WEBHOOK }}
+          TARGETS: ${{ needs.plan.outputs.targets }}
+          RESULT: ${{ needs.check.result != 'success' && '失敗' || '成功' }}
+        run: |
+          if [[ -z "$WEBHOOK" ]]; then echo "通知先未設定"; exit 0; fi
+          node <<'JS'
+          const {WEBHOOK, TARGETS, RESULT, GITHUB_SHA, GITHUB_REPOSITORY, GITHUB_RUN_ID}=process.env;
+          async function send(){
+            if(!/^https:\/\/discord\.com\/api\/webhooks\/\d+\/[\w-]+$/.test(WEBHOOK)) throw Error();
+            const content="YAMANOTE ESCAPE 配布"+RESULT+" "+GITHUB_SHA.slice(0,7)+" "+(TARGETS||"検証・判定")+
+              "\nhttps://github.com/"+GITHUB_REPOSITORY+"/actions/runs/"+GITHUB_RUN_ID;
+            const r=await fetch(WEBHOOK,{method:"POST",redirect:"error",signal:AbortSignal.timeout(10000),
+              headers:{"Content-Type":"application/json"},body:JSON.stringify({content,allowed_mentions:{parse:[]}})});
+            if(!r.ok) throw Error();
+          }
+          send().catch(()=>console.log("::warning::Discord 通知に失敗しました"));
+          JS
