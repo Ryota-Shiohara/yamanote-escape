@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
 import { prepare } from "../lib/simulation.js";
+import { firstEvent } from "../lib/discord.js";
 import { firestoreRoster } from "../lib/roster.js";
 
 assert.match(process.env.FIRESTORE_EMULATOR_HOST ?? "", /^127\.0\.0\.1:\d+$/);
@@ -57,9 +58,43 @@ try {
   await assert.rejects(store.register("late",person));
   await assert.rejects(api.edit({revision:live.revision,teams},true));
   await assert.rejects(api.rename(uid,{revision:(await api.admin()).publishedRevision,name:"late"}));
+  const logUpSettings=db.doc("events/"+firstEvent.id+"/setup/logUp");
+  const logUp=(member, command, fields={}, operator=false)=>store.logUp(member,operator,{command,...fields});
+  await logUpSettings.set({photoDays:7,locationDays:3});
+  await assert.rejects(logUp(ids[2],"open"), {message:"operator_required"});
+  await logUp(uid,"open",{},true);
+  const [round]=(await logUp(ids[2],"list")).rounds;
+  assert.equal(round.canPost,true);
+  const sample="/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAABAAEDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD3+iiigD//2Q==";
+  // JPEGのAPP1に位置メタデータの代わりとなる文字列を挿入。
+  const bytes=Buffer.from(sample,"base64");
+  const marker=Buffer.concat([Buffer.from([255,225,0,8]),Buffer.from("GPS123")]);
+  const image=Buffer.concat([bytes.subarray(0,2),marker,bytes.subarray(2)]).toString("base64");
+  const position={latitude:35.68,longitude:139.74,accuracy:10,capturedAt:Date.now()};
+  const input={round:round.id,photos:[image,image],location:position};
+  const submissions=await Promise.allSettled([logUp(ids[1],"submit",input),logUp(ids[3],"submit",input)]);
+  assert.equal(submissions.filter(result=>result.status==="fulfilled").length,1);
+  assert.equal(submissions.find(result=>result.status==="rejected").reason.message,"already_posted");
+  await assert.rejects(logUp("outsider","list"),{message:"assignment_required"});
+  assert.deepEqual((await logUp(ids[1],"list")).rounds[0].posts[0].location,position);
+  assert.deepEqual((await logUp(uid,"list",{},true)).rounds[0].posts[0].location,position);
+  assert.equal((await logUp(uid,"list")).rounds[0].posts[0].location,null);
+  const photo=await logUp(uid,"photo",{round:round.id,team:"b"});
+  assert.equal(photo.photos.length,2);
+  assert(!Buffer.from(photo.photos[0],"base64").includes(marker));
+  const row=db.doc("events/"+firstEvent.id+"/logUpRounds/"+round.id);
+  await row.update({closesAt:Date.now()-1});
+  await assert.rejects(logUp(uid,"submit",input),{message:"log_up_closed"});
   const done = await api.control(uid,{revision:live.revision,command:"capture",target:1});
   assert.equal(done.end,"all");
   assert.equal((await api.live(ids[1],false)).teams[1].hunter,true);
+
+  await logUpSettings.update({shareAfterEnd:true});
+  assert.deepEqual((await logUp(uid,"list")).rounds[0].posts[0].location,position);
+  await row.collection("logUpLocations").doc("b").update({expiresAt:new Date(0)});
+  assert.equal((await logUp(uid,"list")).rounds[0].posts[0].location,null);
+  await row.collection("logUpPosts").doc("b").update({expiresAt:new Date(0)});
+  await assert.rejects(logUp(uid,"photo",{round:round.id,team:"b"}),{message:"photo_expired"});
 
   const before = await api.admin();
   const snapshot = prepare({name:"試遊",minutes:30,starts:[1,10],hunter:0,scenario:"waiting"});

@@ -1,0 +1,9 @@
+.live-log-up {max-width:580px;margin-inline:auto}
+.live-log-up select {min-height:44px;border:1px solid #a8b7ca;border-radius:6px;background:white;padding:0 10px}
+.live-log-up article {border-top:1px solid #d2dbe7;margin-top:14px;padding:10px 0}
+.live-log-up article h4 {font-weight:700}
+.log-camera {margin:14px 0}
+.log-camera video,.live-log-up .pair-shots img {display:block;width:100%;aspect-ratio:4/3;object-fit:contain;background:#edf0f4}
+.log-consent {display:flex;align-items:center;gap:8px;min-height:44px}
+.log-consent input {width:22px;height:22px;flex:none;accent-color:var(--blue)}
+.log-up-map {width:100%;height:240px;margin-top:8px}
