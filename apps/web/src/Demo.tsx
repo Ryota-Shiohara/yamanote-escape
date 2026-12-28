@@ -7,6 +7,7 @@ import {
   type Saved, type Scenario, type Setup, type Snapshot,
 } from "../../../functions/src/simulation";
 import "./demo.css";
+import SoloPlay from "./SoloPlay";
 
 export type DemoTask = {
   action: "demo"; command: "list" | "create" | "save" | "remove";
@@ -68,6 +69,7 @@ function Create({create,busy}:{create:(s:Snapshot)=>void;busy:boolean}) {
 }
 
 export default function Demo({back}:{back:()=>void}) {
+  const [solo,practice]=useState<Snapshot|true>();
   const [items,setItems] = useState<Saved[]>([]);
   const [creating,form] = useState(false);
   const [current,open] = useState<Saved>();
@@ -102,12 +104,17 @@ export default function Demo({back}:{back:()=>void}) {
   function create(snapshot: Snapshot) {
     void run(async()=>start((await send({command:"create",snapshot})).item));
   }
+  if (solo) return <SoloPlay initial={solo===true?undefined:solo} exit={()=>practice(undefined)}/>;
   if (current) return <Play initial={current} cache={cache.current} leave={()=>{open(undefined);refresh();}}/>;
   return <div className="entry demo-home"><main className="entry-body">
     <button className="text-action" disabled={busy} onClick={()=>creating?form(false):back()}>← {creating?"一覧":"運営名簿"}に戻る</button>
     <div className="entry-label">DEMO　／　運営限定</div>
     <div className="entry-heading"><h1>{creating?"デモを作成":"デモプレイ"}</h1>
       {!creating && <button className="text-action" disabled={busy} onClick={refresh}>一覧を更新</button>}</div>
+    {!creating && <section className="solo-entry">
+      <button onClick={()=>practice(true)}>ひとりで試す →</button>
+      <p>架空の4チームで即スタート。視点・位置公開・QR捕獲・通信断・Discord通知をこの画面だけで試せます。共有保存や外部通知は行いません。</p>
+    </section>}
     <p>保存したデモは運営全員が再開できます。本番の試合・位置情報・Discord通知には影響しません。</p>
     {error && <p role="alert">{error}</p>}
     {busy && <p role="status">通信中…</p>}
@@ -124,6 +131,7 @@ export default function Demo({back}:{back:()=>void}) {
         const s = item.snapshot;
         return <article key={item.id}><strong>{s.name}</strong>
           <p>{s.starts.length}組　{!s.game?"開始前":s.game.end?"終了":"残り "+clock(s.game.remaining)}　保存 {date(item.updated)}</p>
+          <button className="text-action" onClick={()=>practice(s)}>この状態からひとりで試す →</button>
           <div className="demo-row">
             <button disabled={busy || !!backup} onClick={()=>start(item)}>開く</button>
             <button className="outline-btn" disabled={busy || !!backup} onClick={()=>create(copy(s))}>複製</button>
