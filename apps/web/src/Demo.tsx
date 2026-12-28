@@ -1,3 +1,4 @@
+import {useDemoGps} from "./DemoGps";
 import { useEffect, useRef, useState } from "react";
 import {rail} from "./transport";
 import { clock } from "./time";
@@ -161,6 +162,8 @@ function Play({initial,cache,leave}:{initial:Saved;cache:string;leave:()=>void})
   const [s,display] = useState(initial.snapshot);
   const [view,setView] = useState(()=>initial.snapshot.starts.findIndex((_,i)=>!hunter(initial.snapshot,i)));
   const sheet = useRef<HTMLDialogElement>(null);
+  const gps=useDemoGps();
+  useEffect(()=>{if(gps.real)place(false);},[gps.real]);
   const [placing,place] = useState(false);
   const [target,choose] = useState(view<0?0:view);
   const [tab,select] = useState(0);
@@ -276,11 +279,11 @@ function Play({initial,cache,leave}:{initial:Saved;cache:string;leave:()=>void})
   return <>
     <GameFrame demo phase={!g?"waiting":done?"ended":running?"running":"paused"}
       end={g?.end ?? null} duration={s.minutes*60000} left={g?.remaining ?? s.minutes*60000}
-      teams={sides.map((side,i)=>({...side,mine:i===view}))} tools={tools}
+      teams={sides.map((side,i)=>({...side,mine:i===view}))} tools={<>{gps.button}{tools}</>}
       tab={tab} select={switchTab} warning={warning}
       events={g?.history}
       practice={{entries:s.activity??[],complete:kind=>change(complete(s,view,kind),true)}}
-      field={{pins:sides,placePoint:placing?move:undefined}}>
+      field={gps.real?{locations:gps.locations}:{pins:sides,placePoint:placing?move:undefined}}>
       <button disabled={busy} onClick={exit}>デモ一覧に戻る</button>
     </GameFrame>
     <dialog className="demo-sheet" ref={sheet} aria-labelledby="demo-title"
@@ -311,7 +314,7 @@ function Play({initial,cache,leave}:{initial:Saved;cache:string;leave:()=>void})
             <label>操作チーム<select value={target} onChange={e=>choose(+e.target.value)}>{teamOptions(sides.length)}</select></label>
             <div className="demo-row">
               <select aria-label="移動先" value="" onChange={e=>move(rail[+e.target.value].point)}><option value="" disabled>駅へ移動</option>{options()}</select>
-              <button onClick={()=>{select(0);outOfBounds(false);place(true);close();}}>地図で移動</button>
+              <button disabled={gps.real} onClick={()=>{select(0);outOfBounds(false);place(true);close();}}>地図で移動</button>
               <button disabled={!running || sides[target].hunter} onClick={()=>command("capture")}>捕獲</button>
             </div>
             <button aria-pressed={s.auto} onClick={()=>change({...s,auto:!s.auto})}>自動移動 {s.auto?"ON":"OFF"}</button>

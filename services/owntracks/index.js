@@ -15,7 +15,10 @@ export async function ingest(db, auth, body, arrival, clock = nowSeconds, game =
         arrival < trial.start || now >= trial.end || arrival >= trial.end) return 403;
 
     let sharing=false,partnerId;
-    if (game) {
+    // デモ専用の発行記録だけを試合外で受け付け、公開用スロットは作らない。
+    if (game && trial.demoGps===true) {
+      if (trial.roomId || trial.share || trial.end-trial.start>7200) return 403;
+    } else if (game) {
       if (!/^[a-f0-9]{32}$/.test(trial.roomId)) return 403;
       const room=(await tx.get(event.collection("testGames").doc(trial.roomId))).data();
       if (!room?.gps || !trial.round || room.round!==trial.round || room.devices?.[trial.owner]!==auth.id ||

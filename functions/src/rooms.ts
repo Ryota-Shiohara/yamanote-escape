@@ -20,7 +20,7 @@ type Room = {
 };
 export type RoomInput = Command & {
   format?:unknown; fine?:unknown; syncRooms?:unknown; voice?:unknown; channel?:unknown; kinds?:unknown; retry?:unknown; id?:unknown; teams?:unknown; title?:unknown; code?:unknown; reason?:unknown;
-  share?:unknown; gps?:unknown; consent?:unknown; round?:unknown; scheduled?:unknown; fixed?:unknown; manage?:unknown;
+  demoGps?:unknown; share?:unknown; gps?:unknown; consent?:unknown; round?:unknown; scheduled?:unknown; fixed?:unknown; manage?:unknown;
 };
 const key = () => randomBytes(16).toString("hex");
 function requireValid(ok: unknown): asserts ok { if (!ok) throw new InvalidGame(); }
@@ -75,6 +75,36 @@ export function roomStore(event:DocumentReference) {
   return async (user:User,input:RoomInput,client?:DiscordClient) => {
     const {command,id,manage}=input;
     requireValid(typeof command==="string");
+    // デモは試合・保存スナップショットから独立。対象者をリクエストから選ばせない。
+    if (input.demoGps===true) {
+      requireAccess(user.operator);
+      requireValid(command==="health" || command==="issue" || command==="withdraw");
+      const device=createHash("sha256").update("demo-gps:"+user.uid).digest("hex").slice(0,32);
+      const ref=devices.doc(device);
+      const now=Date.now();
+      if (command==="health") {
+        const data=(await ref.get()).data();
+        const enabled=data?.demoGps===true && data.owner===user.uid && data.active===true &&
+          data.consent===true && data.end*1000>now;
+        const last=enabled?data?.latest:undefined;
+        return {now,rows:[{name:"デモ端末",own:true,enabled,
+          measuredAt:last?.measuredAt??null,receivedAt:last?.receivedAt??null,
+          accuracy:last?.accuracy??null,battery:last?.battery??null}],
+          point:last && input.share===true && now/1000-last.measuredAt<=180
+            ? [last.longitude,last.latitude] : null};
+      }
+      if (command==="withdraw") {
+        await ref.delete();
+        return {withdrawn:true};
+      }
+      requireValid(input.consent===true);
+      const password=randomBytes(32).toString("base64url");
+      const start=Math.floor(now/1000),end=start+7200;
+      await ref.set({demoGps:true,owner:user.uid,hash:createHash("sha256").update(password).digest("hex"),
+        active:true,consent:true,consentedAt:now,start,end,expiresAt:new Date(end*1000),
+        count:0,maxGap:0,maxDelay:0});
+      return {device,password};
+    }
     if (manage || !["join","cancelJoin","read","scan","move","issue","withdraw","health"].includes(command)) requireAccess(user.operator);
     if (command==="list") {
       const list=await rooms.orderBy("created","desc").select("title","created").get();

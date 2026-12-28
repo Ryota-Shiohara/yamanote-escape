@@ -55,4 +55,18 @@ test("Traccarのフォーム受信も試合の端末認証・同意・時刻制�
   trial.consent = false;
   assert.equal(await send(), 403);
   assert.equal(trial.count, 1);
+
+  // 試合に所属しないデモ端末は有効な同意と短い期限が必要。
+  const demo={...trial, demoGps:true, consent:true, count:0};
+  delete demo.roomId;
+  delete demo.latest;
+  docs[path]=demo;
+  assert.equal(await send(),200);
+  assert.equal(demo.latest.battery,62);
+  assert.equal(demo.slots,undefined);
+  demo.consent=false;
+  assert.equal(await send(),403);
+  demo.consent=true;
+  demo.end=now;
+  assert.equal(await send(),403);
 });
