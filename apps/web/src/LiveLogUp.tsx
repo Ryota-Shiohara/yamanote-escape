@@ -10,7 +10,7 @@ export type LogUpTask = {
 export type ShotLocation = {latitude:number;longitude:number;accuracy:number;capturedAt:number};
 type Post = {team:string;name:string;location:ShotLocation|null};
 type Round = {id:string;hour:number;closesAt:number;canPost:boolean;posts:Post[]};
-export type LogUpFeed = {configured:boolean;rounds:Round[];shareAfterEnd:boolean};
+export type LogUpFeed = {configured:boolean;rounds:Round[]};
 const send = (task:Omit<LogUpTask,"action">) =>
   roster({action:"log_up",...task},AbortSignal.timeout(15000));
 const date = new Intl.DateTimeFormat("ja-JP",{timeZone:"Asia/Tokyo",month:"numeric",day:"numeric",hour:"numeric"});
@@ -43,12 +43,11 @@ function encode(video:HTMLVideoElement) {
   throw new Error();
 }
 
-function LogUpCamera({close,submit,seconds,available,shareAfterEnd}:{
+function LogUpCamera({close,submit,seconds,available}:{
   close:()=>void;submit:(photos:string[],position:ShotLocation|null)=>Promise<void>;
-  seconds:number;available:boolean;shareAfterEnd:boolean;
+  seconds:number;available:boolean;
 }){
   const [photos,setPhotos]=useState<string[]>([]);
-  const [consent,setConsent]=useState(false);
   const [ready,setReady]=useState(false);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
@@ -116,7 +115,7 @@ function LogUpCamera({close,submit,seconds,available,shareAfterEnd}:{
     if(!available || !ready || !video.current) return;
     try {
       const photo=encode(video.current);
-      position.current=consent?locate():Promise.resolve(null);
+      position.current=locate();
       setReady(false);
       setError("");
       setPhotos([photo]);
@@ -146,11 +145,6 @@ function LogUpCamera({close,submit,seconds,available,shareAfterEnd}:{
   return <LogUpCaptureScreen title={step===2?"投稿内容を確認":"LOG UP"} review={step===2}
     seconds={seconds} busy={busy} close={close} controls={<>
       {error && <p className="log-camera-error" role="alert">{error}</p>}
-      {available && step===0 && <label className="log-consent">
-        <input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/>
-        <span>撮影地点を保存する<small>開催中は自チームと運営のみ{shareAfterEnd && "・終了後は全チームに公開"}</small></span>
-      </label>}
-      {available && step===0 && <small className="log-shoot-note">立ち止まり、周囲の写り込みに注意してください。</small>}
       {available && step<2 && <div className="log-capture-actions">
         {error && !ready ? <button className="call" onClick={retake}>{step===0?"再試行":"最初から撮り直す"}</button>
           : step===0 ? <LogUpShutter disabled={!ready} shoot={shoot}/> : <p role="status">内カメラで撮影中…</p>}
@@ -299,7 +293,7 @@ export function LogUpPanel({feed,running,simulatedNow,initialError="",localMap=f
         </select>
         <LogUpCountdown seconds={seconds}/>
       </div>
-      {camera===round.id ? <LogUpCamera seconds={seconds} available={available} shareAfterEnd={feed.shareAfterEnd} close={()=>setCamera(undefined)} submit={async (photos,location)=>{
+      {camera===round.id ? <LogUpCamera seconds={seconds} available={available} close={()=>setCamera(undefined)} submit={async (photos,location)=>{
         if(simulatedNow===undefined && Date.now()>=round.closesAt) throw new Error("log_up_closed");
         await submit(round.id,photos,location);
         setCamera(undefined);

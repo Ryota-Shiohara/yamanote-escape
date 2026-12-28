@@ -43,9 +43,6 @@ dialog.log-camera[open] {display:grid;grid-template-rows:auto minmax(0,1fr) auto
 .log-camera-review .log-photo-frame {width:100%;height:100%;aspect-ratio:auto;background:#111419;border-radius:0}
 .log-camera-review .log-photo-inset {width:min(27%,144px)}
 .log-viewfinder-status {position:absolute;inset:50% 16px auto;text-align:center}
-.log-consent {display:flex;align-items:center;gap:8px;min-height:44px}
-.log-consent input {width:22px;height:22px;flex:none;accent-color:var(--blue,#134bde)}
-.live .log-camera small {display:block;color:#e0e8f4;font-size:13px}
 .log-camera-error {padding:4px 0;color:#ffd9d6}
 .log-capture-actions {display:flex;justify-content:center;align-items:center;min-height:60px;margin-top:8px}
 .log-review-actions {justify-content:flex-end}
