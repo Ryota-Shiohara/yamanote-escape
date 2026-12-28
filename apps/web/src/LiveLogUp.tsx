@@ -2,7 +2,7 @@ import {logUpPhotoBytes,logUpPhotoDimension} from "../../../functions/src/log-up
 import {useEffect,useEffectEvent,useRef,useState} from "react";
 import {LogUpMap} from "./LogUpMap";
 import {roster} from "./session";
-import {LogUpBlank,LogUpCaptureScreen,LogUpCountdown,LogUpPair,LogUpPhotoTile,LogUpShutter,logUpCameraDelay} from "./LogUpMedia";
+import {LogUpBlank,LogUpCaptureScreen,LogUpCountdown,LogUpPair,LogUpPhotoTile,LogUpShutter,logUpCameraDelay,logUpRearSettleTime} from "./LogUpMedia";
 
 export type LogUpTask = {
   action:"log_up"; command:"list"|"photo"|"submit"|"open"; round?:string;team?:string;
@@ -73,6 +73,7 @@ function LogUpCamera({close,submit,seconds,available,late}:{
     if(!preview) return;
     let active=true;
     let stream:MediaStream|undefined;
+    let timer:number|undefined;
 
     async function start(element:HTMLVideoElement){
       try {
@@ -127,17 +128,21 @@ function LogUpCamera({close,submit,seconds,available,late}:{
       }
       if(!active) return;
       if(step===0){setReady(true);return;}
-      try {
-        const photo=encode(element,true);
-        // 投稿と表示は既存の外カメラ・内カメラの並びに合わせる。
-        setPhotos(([inner])=>[photo,inner]);
-      } catch {
-        stream?.getTracks().forEach(track=>track.stop());
-        setError("外カメラの写真を作成できませんでした。");
-      }
+      // 背面映像が流れ始めてから、露出・ピントが落ち着く時間を取る。
+      timer=window.setTimeout(()=>{
+        if(!active) return;
+        try {
+          const photo=encode(element,true);
+          // 投稿と表示は既存の外カメラ・内カメラの並びに合わせる。
+          setPhotos(([inner])=>[photo,inner]);
+        } catch {
+          stream?.getTracks().forEach(track=>track.stop());
+          setError("外カメラの写真を作成できませんでした。");
+        }
+      },logUpRearSettleTime);
     }
 
-    const timer=step===1?window.setTimeout(()=>void start(preview),logUpCameraDelay):undefined;
+    if(step===1) timer=window.setTimeout(()=>void start(preview),logUpCameraDelay);
     if(step===0) void start(preview);
     return ()=>{
       window.clearTimeout(timer);

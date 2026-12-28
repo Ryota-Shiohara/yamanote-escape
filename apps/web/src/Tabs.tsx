@@ -3,7 +3,7 @@ import { missions, stops, routes, matches, normalize, type Place } from "./trans
 import type { GameEvent } from "../../../functions/src/game";
 import type { Activity } from "../../../functions/src/simulation";
 import { clock } from "./time";
-import {LogUpBlank,LogUpCaptureScreen,LogUpPair,LogUpPhotoTile,LogUpShutter,logUpCameraDelay} from "./LogUpMedia";
+import {LogUpBlank,LogUpCaptureScreen,LogUpPair,LogUpPhotoTile,LogUpShutter,logUpCameraDelay,logUpRearSettleTime} from "./LogUpMedia";
 import "./tabs.css";
 
 type Team = {name:string; hunter:boolean; mine:boolean; area?:string};
@@ -70,7 +70,7 @@ export function LogUp({teams,practice,running}:Omit<Props,"locate">) {
   const ready=practice && running && me>=0 && !sent;
   useEffect(()=>{
     if(step!=="switching") return;
-    const timer=window.setTimeout(()=>set("review"),logUpCameraDelay);
+    const timer=window.setTimeout(()=>set("review"),logUpCameraDelay+logUpRearSettleTime);
     return ()=>window.clearTimeout(timer);
   },[step]);
   return <section className="live-log-up">

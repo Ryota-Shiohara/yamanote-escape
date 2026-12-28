@@ -2,6 +2,7 @@ import {useEffect,useRef,useState,type CSSProperties,type ReactNode} from "react
 import "./log-up.css";
 
 export const logUpCameraDelay=500;
+export const logUpRearSettleTime=1500;
 
 type PairProps={outer:ReactNode;inner:ReactNode;outerAspect?:number};
 
