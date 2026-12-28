@@ -3,7 +3,7 @@ import { missions, stops, routes, matches, normalize, type Place } from "./trans
 import type { GameEvent } from "../../../functions/src/game";
 import type { Activity } from "../../../functions/src/simulation";
 import { clock } from "./time";
-import {LogUpPair,LogUpShutter,LogUpViewfinder} from "./LogUpMedia";
+import {LogUpCaptureScreen,LogUpPair,LogUpShutter} from "./LogUpMedia";
 import "./tabs.css";
 
 type Team = {name:string; hunter:boolean; mine:boolean; area?:string};
@@ -63,33 +63,23 @@ function Shot({self=false,variant=0}:{self?:boolean;variant?:number}) {
   </svg>;
 }
 export function LogUp({teams,practice,running}:Omit<Props,"locate">) {
-  const [step,set]=useState(0);
+  const [step,set]=useState<"capture"|"review">();
   const me=teams.findIndex(t=>t.mine);
   const posts=practice?.entries.filter(a=>a.kind==="photo")??[];
   const sent=posts.some(a=>a.team===me);
   const ready=practice && running && me>=0 && !sent;
   return <section className="live-log-up">
     <h2>LOG UP</h2>
-    {ready && step>0 ? <section className="log-camera">
-      <header className="log-camera-header">
-        <h3>{step===1?"外カメラ":step===2?"内カメラ":"投稿内容を確認"}</h3>
-        <button onClick={()=>set(0)}>キャンセル</button>
-      </header>
-      {step===3 ? <>
-        <LogUpPair outer={<Shot variant={me}/>} inner={<Shot self variant={me}/>}/>
-        <div className="log-review-actions">
-          <button onClick={()=>set(1)}>撮り直す</button>
-          <button className="call" onClick={()=>{practice.complete("photo");set(0);}}>2枚を投稿</button>
+    {ready && step ? <LogUpCaptureScreen title={step==="review"?"投稿内容を確認":"LOG UP"}
+      review={step==="review"} close={()=>set(undefined)} controls={step==="review"
+        ? <div className="log-review-actions">
+          <button onClick={()=>set("capture")}>撮り直す</button>
+          <button className="call" onClick={()=>{practice.complete("photo");set(undefined);}}>2枚を投稿</button>
         </div>
-      </> : <>
-        <LogUpViewfinder previous={step===2 && <Shot variant={me}/>}><Shot self={step===2} variant={me}/></LogUpViewfinder>
-        <div className="log-capture-actions">
-          {step===2 && <button className="log-retake" onClick={()=>set(1)}>撮り直す</button>}
-          <LogUpShutter shoot={()=>set(step+1)}/>
-        </div>
-      </>}
-    </section> : <>
-      {ready && <button className="call" onClick={()=>set(1)}>撮影する</button>}
+        : <div className="log-capture-actions"><LogUpShutter shoot={()=>set("review")}/></div>}>
+      {step==="review" ? <LogUpPair outer={<Shot variant={me}/>} inner={<Shot self variant={me}/>}/> : <Shot variant={me}/>}
+    </LogUpCaptureScreen> : <>
+      {ready && <button className="call" onClick={()=>set("capture")}>撮影する</button>}
       {posts.length===0 && <p>{practice?"投稿はまだありません。":"写真投稿は準備中です。"}</p>}
       {[...posts].reverse().map(p=><article key={p.team}>
         <h4><bdi>{teams[p.team].name}</bdi></h4>

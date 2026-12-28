@@ -16,7 +16,7 @@ export function SoloLogUp({active,view,simulation,refresh}:{active:boolean;view:
   const team=String(view);
   const operator=view<0;
   const canSubmit=(round:StoredRound)=>!operator && simulation.running && !simulation.game?.end && now()<round.closesAt;
-  const feed:LogUpFeed={configured:true,shareAfterEnd:false,rounds:[...rounds.current.values()].reverse().map(round=>({
+  const feed:LogUpFeed={configured:true,rounds:[...rounds.current.values()].reverse().map(round=>({
     id:round.id,hour:round.hour,closesAt:round.closesAt,
     canPost:canSubmit(round) && !round.posts.has(team),
     posts:[...round.posts].map(([id,post])=>({
@@ -24,7 +24,7 @@ export function SoloLogUp({active,view,simulation,refresh}:{active:boolean;view:
     })),
   }))};
 
-  return <LogUpPanel key={view} feed={feed} running={simulation.running} localMap
+  return <LogUpPanel key={view} feed={feed} running={simulation.running} simulatedNow={now()} localMap
     openRound={operator?async()=>{
       if(!simulation.running || simulation.game?.end) throw new Error("log_up_closed");
       const openedAt=now();

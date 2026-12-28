@@ -1,7 +1,7 @@
 import {useEffect,useEffectEvent,useRef,useState} from "react";
 import {LogUpMap} from "./LogUpMap";
 import {roster} from "./session";
-import {LogUpPair,LogUpShutter,LogUpViewfinder} from "./LogUpMedia";
+import {LogUpCaptureScreen,LogUpCountdown,LogUpPair,LogUpShutter} from "./LogUpMedia";
 
 export type LogUpTask = {
   action:"log_up"; command:"list"|"photo"|"submit"|"open"; round?:string;team?:string;
@@ -10,7 +10,7 @@ export type LogUpTask = {
 export type ShotLocation = {latitude:number;longitude:number;accuracy:number;capturedAt:number};
 type Post = {team:string;name:string;location:ShotLocation|null};
 type Round = {id:string;hour:number;closesAt:number;canPost:boolean;posts:Post[]};
-export type LogUpFeed = {configured:boolean;rounds:Round[];shareAfterEnd:boolean};
+export type LogUpFeed = {configured:boolean;rounds:Round[]};
 const send = (task:Omit<LogUpTask,"action">) =>
   roster({action:"log_up",...task},AbortSignal.timeout(15000));
 const date = new Intl.DateTimeFormat("ja-JP",{timeZone:"Asia/Tokyo",month:"numeric",day:"numeric",hour:"numeric"});
@@ -25,14 +25,17 @@ function locate(): Promise<ShotLocation|null> {
 }
 
 function encode(video:HTMLVideoElement) {
-  if (!video.videoWidth || !video.videoHeight) throw new Error();
+  if (!video.videoWidth || !video.videoHeight || !video.clientWidth || !video.clientHeight) throw new Error();
+  const aspect=video.clientWidth/video.clientHeight;
+  const width=Math.min(video.videoWidth,video.videoHeight*aspect);
+  const height=Math.min(video.videoHeight,video.videoWidth/aspect);
   const canvas=document.createElement("canvas");
-  const ratio=Math.min(1,1280/Math.max(video.videoWidth,video.videoHeight));
-  canvas.width=Math.round(video.videoWidth*ratio);
-  canvas.height=Math.round(video.videoHeight*ratio);
+  const ratio=Math.min(1,1280/Math.max(width,height));
+  canvas.width=Math.max(1,Math.round(width*ratio));
+  canvas.height=Math.max(1,Math.round(height*ratio));
   const ctx=canvas.getContext("2d");
   if(!ctx) throw new Error();
-  ctx.drawImage(video,0,0,canvas.width,canvas.height);
+  ctx.drawImage(video,(video.videoWidth-width)/2,(video.videoHeight-height)/2,width,height,0,0,canvas.width,canvas.height);
   for(const quality of [.82,.65,.48,.3,.16]){
     const image=canvas.toDataURL("image/jpeg",quality);
     if(image.startsWith("data:image/jpeg;base64,") && image.length<=320023) return image;
@@ -40,15 +43,16 @@ function encode(video:HTMLVideoElement) {
   throw new Error();
 }
 
-function LogUpCamera({close,submit,shareAfterEnd=false}:{shareAfterEnd?:boolean;close:()=>void;submit:(photos:string[],position:ShotLocation|null)=>Promise<void>}){
+function LogUpCamera({close,submit,seconds,available}:{
+  close:()=>void;submit:(photos:string[],position:ShotLocation|null)=>Promise<void>;
+  seconds:number;available:boolean;
+}){
   const [photos,setPhotos]=useState<string[]>([]);
-  const [consent,setConsent]=useState(false);
   const [ready,setReady]=useState(false);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
   const [attempt,retry]=useState(0);
   const video=useRef<HTMLVideoElement>(null);
-  const stream=useRef<MediaStream|null>(null);
   const position=useRef<Promise<ShotLocation|null>>(Promise.resolve(null));
   const step=photos.length;
   const mounted=useRef(false);
@@ -57,93 +61,106 @@ function LogUpCamera({close,submit,shareAfterEnd=false}:{shareAfterEnd?:boolean;
     return ()=>{mounted.current=false;};
   },[]);
   useEffect(()=>{
-    if(step>=2) return;
+    if(step>=2 || !available) return;
+    const preview=video.current;
+    if(!preview) return;
     let active=true;
-    setReady(false);
-    setError("");
-    async function start(){
+    let stream:MediaStream|undefined;
+
+    async function start(element:HTMLVideoElement){
       try {
-        if(!navigator.mediaDevices?.getUserMedia) {
-          setError("このブラウザではカメラを使えません。SafariまたはChromeでアプリを直接開いてください。");
+        const devices=navigator.mediaDevices;
+        if(!devices?.getUserMedia){
+          setError("このブラウザではカメラを使えません。SafariまたはChromeで開いてください。");
           return;
         }
         const facingMode=step===0?"environment":"user";
-        const devices=navigator.mediaDevices;
-        let next:MediaStream;
         try {
-          next=await devices.getUserMedia({audio:false,video:{facingMode:{exact:facingMode}}});
-        } catch (reason) {
+          stream=await devices.getUserMedia({audio:false,video:{facingMode:{exact:facingMode}}});
+        } catch(reason) {
           if(!active) return;
           if(!(reason instanceof DOMException) || !["OverconstrainedError","NotFoundError"].includes(reason.name)) throw reason;
-          next=await devices.getUserMedia({audio:false,video:{facingMode:{ideal:facingMode}}});
+          stream=await devices.getUserMedia({audio:false,video:{facingMode:{ideal:facingMode}}});
         }
-        if(!active || !video.current){next.getTracks().forEach(track=>track.stop());return;}
-        stream.current=next;
-        video.current.srcObject=next;
-        await video.current.play();
-      } catch (reason) {
+        if(!active){stream.getTracks().forEach(track=>track.stop());return;}
+        element.srcObject=stream;
+        await element.play();
+      } catch(reason) {
         if(!active) return;
-        setReady(false);
+        stream?.getTracks().forEach(track=>track.stop());
         const denied=reason instanceof DOMException && reason.name==="NotAllowedError";
-        setError(denied
-          ?"カメラを許可してから再試行してください。アプリ内ブラウザで開いている場合はSafariまたはChromeで開いてください。"
-          :"カメラを起動できませんでした。他のアプリでカメラを使用中なら閉じて、再試行してください。");
+        setError(denied?"カメラを許可してから再試行してください。":"カメラを起動できませんでした。");
+        return;
+      }
+      if(!active) return;
+      if(step===0){setReady(true);return;}
+      try {
+        const photo=encode(element);
+        setPhotos(current=>[...current,photo]);
+      } catch {
+        stream?.getTracks().forEach(track=>track.stop());
+        setError("内カメラの写真を作成できませんでした。");
       }
     }
-    void start();
+
+    void start(preview);
     return ()=>{
       active=false;
-      stream.current?.getTracks().forEach(track=>track.stop());
-      stream.current=null;
+      stream?.getTracks().forEach(track=>track.stop());
+      preview.srcObject=null;
     };
-  },[step,attempt]);
+  },[step,attempt,available]);
+
   function shoot(){
-    if(!video.current) return;
+    if(!available || !ready || !video.current) return;
     try {
       const photo=encode(video.current);
-      if(step===0) position.current=consent?locate():Promise.resolve(null);
-      setError("");
+      position.current=locate();
       setReady(false);
-      setPhotos([...photos,photo]);
-    } catch {setError("写真を作成できませんでした。もう一度撮影してください。");}
+      setError("");
+      setPhotos([photo]);
+    } catch {
+      setError("写真を作成できませんでした。もう一度撮影してください。");
+    }
   }
-  return <section className="log-camera">
-    <header className="log-camera-header">
-      <h3>{step===0?"外カメラ":step===1?"内カメラ":"投稿内容を確認"}</h3>
-      <button disabled={busy} onClick={close}>キャンセル</button>
-    </header>
-    {step<2 ? <>
-      <LogUpViewfinder previous={step===1 && <img src={photos[0]} alt="外カメラの写真"/>}>
-        <video key={step} ref={video} autoPlay muted playsInline onCanPlay={()=>setReady(true)}/>
-        {!ready && !error && <span className="log-viewfinder-status" role="status">カメラ起動中…</span>}
-      </LogUpViewfinder>
-      {step===0 && <label className="log-consent">
-        <input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/>
-        <span>撮影地点を保存する<small>開催中は自チームと運営のみ{shareAfterEnd && "・終了後は全チームに公開"}</small></span>
-      </label>}
-      {step===0 && <small className="log-shoot-note">立ち止まり、周囲の写り込みに注意してください。</small>}
-      <div className="log-capture-actions">
-        {step>0 && <button className="log-retake" onClick={()=>{setReady(false);setPhotos([]);}}>撮り直す</button>}
-        {error && !ready ? <button className="call" onClick={()=>retry(n=>n+1)}>カメラを再試行</button>
-          : <LogUpShutter disabled={!ready} shoot={shoot}/>}
-      </div>
-    </> : <>
-      <PhotoPair photos={photos}/>
-      <div className="log-review-actions">
-        <button disabled={busy} onClick={()=>{setReady(false);setPhotos([]);}}>撮り直す</button>
-        <button className="call" disabled={busy} onClick={async()=>{
-          setBusy(true);setError("");
-          try {
-            const capturedLocation=await position.current;
-            if(mounted.current) await submit(photos.map(photo=>photo.split(",")[1]),capturedLocation);
-          }
-          catch (e) {setError(message(e));}
-          finally {setBusy(false);}
-        }}>{busy?"送信中…":"2枚を投稿"}</button>
-      </div>
+
+  function retake(){
+    setError("");
+    setReady(false);
+    setPhotos([]);
+    position.current=Promise.resolve(null);
+    retry(value=>value+1);
+  }
+
+  async function post(){
+    if(!available || busy) return;
+    setBusy(true);setError("");
+    try {
+      const capturedLocation=await position.current;
+      if(mounted.current) await submit(photos.map(photo=>photo.split(",")[1]),capturedLocation);
+    } catch(e) {setError(message(e));}
+    finally {if(mounted.current) setBusy(false);}
+  }
+
+  return <LogUpCaptureScreen title={step===2?"投稿内容を確認":"LOG UP"} review={step===2}
+    seconds={seconds} busy={busy} close={close} controls={<>
+      {error && <p className="log-camera-error" role="alert">{error}</p>}
+      {available && step<2 && <div className="log-capture-actions">
+        {error && !ready ? <button className="call" onClick={retake}>{step===0?"再試行":"最初から撮り直す"}</button>
+          : step===0 ? <LogUpShutter disabled={!ready} shoot={shoot}/> : <p role="status">内カメラで撮影中…</p>}
+      </div>}
+      {step===2 && <div className="log-review-actions">
+        <button disabled={busy || !available} onClick={retake}>撮り直す</button>
+        <button className="call" disabled={busy || !available} onClick={()=>void post()}>{busy?"送信中…":"2枚を投稿"}</button>
+      </div>}
+      {!available && seconds>0 && <p>現在は投稿できません。</p>}
+    </>}>
+    {step===2 ? <PhotoPair photos={photos}/> : <>
+      {available && <video key={step} ref={video} autoPlay muted playsInline/>}
+      {step===1 && <img className="log-captured-inset" src={photos[0]} alt="外カメラの写真"/>}
+      {available && step===0 && !ready && !error && <span className="log-viewfinder-status" role="status">カメラ起動中…</span>}
     </>}
-    {error && <p role="alert">{error}</p>}
-  </section>;
+  </LogUpCaptureScreen>;
 }
 
 function message(error:unknown) {
@@ -218,6 +235,7 @@ export function LiveLogUp({operator=false,running}:{operator?:boolean;running:bo
 type PanelProps = {
   feed?:LogUpFeed;
   running:boolean;
+  simulatedNow?:number;
   initialError?:string;
   localMap?:boolean;
   refresh?:()=>Promise<void>;
@@ -226,7 +244,7 @@ type PanelProps = {
   submit:(round:string,photos:string[],location:ShotLocation|null)=>Promise<void>;
 };
 
-export function LogUpPanel({feed,running,initialError="",localMap=false,refresh,openRound,loadPhotos,submit}:PanelProps){
+export function LogUpPanel({feed,running,simulatedNow,initialError="",localMap=false,refresh,openRound,loadPhotos,submit}:PanelProps){
   const [camera,setCamera]=useState<string>();
   const [error,setError]=useState<string>();
   const [loading,setLoading]=useState(false);
@@ -244,6 +262,19 @@ export function LogUpPanel({feed,running,initialError="",localMap=false,refresh,
   }
   const issue=error??initialError;
   const round=feed?.rounds.find(row=>row.id===selected) ?? feed?.rounds[0];
+  const closesAt=round?.closesAt;
+  const [,tick]=useState<number>();
+  useEffect(()=>{
+    if(simulatedNow!==undefined || closesAt===undefined || closesAt<=Date.now()) return;
+    const timer=window.setInterval(()=>{
+      const remaining=Math.max(0,Math.ceil((closesAt-Date.now())/1000));
+      tick(remaining);
+      if(remaining===0) window.clearInterval(timer);
+    },250);
+    return ()=>window.clearInterval(timer);
+  },[closesAt,simulatedNow]);
+  const seconds=Math.max(0,Math.ceil(((closesAt??0)-(simulatedNow??Date.now()))/1000));
+  const available=!!round?.canPost && running && seconds>0;
   return <section className="live-log-up">
     <header className="log-feed-heading">
       <h2>LOG UP</h2>
@@ -260,13 +291,14 @@ export function LogUpPanel({feed,running,initialError="",localMap=false,refresh,
         <select aria-label="受付回" value={round.id} onChange={e=>{select(e.target.value);setCamera(undefined);}}>
           {feed.rounds.map(row=><option key={row.id} value={row.id}>{date.format(row.hour*3600000)}回</option>)}
         </select>
-        <small>締切 {new Intl.DateTimeFormat("ja-JP",{timeZone:"Asia/Tokyo",hour:"2-digit",minute:"2-digit",second:"2-digit"}).format(round.closesAt)}</small>
+        <LogUpCountdown seconds={seconds}/>
       </div>
-      {camera===round.id ? <LogUpCamera shareAfterEnd={feed.shareAfterEnd} close={()=>setCamera(undefined)} submit={async (photos,location)=>{
+      {camera===round.id ? <LogUpCamera seconds={seconds} available={available} close={()=>setCamera(undefined)} submit={async (photos,location)=>{
+        if(simulatedNow===undefined && Date.now()>=round.closesAt) throw new Error("log_up_closed");
         await submit(round.id,photos,location);
         setCamera(undefined);
         await update();
-      }}/> : round.canPost && running && <button className="call" onClick={()=>setCamera(round.id)}>撮影する</button>}
+      }}/> : available && <button className="call" onClick={()=>setCamera(round.id)}>撮影する</button>}
       {!round.posts.length && <p>この回の投稿はまだありません。</p>}
       {round.posts.map(post=><Published key={round.id+":"+post.team} post={post} localMap={localMap} loadPhotos={()=>loadPhotos(round.id,post.team)}/>)}
     </>}

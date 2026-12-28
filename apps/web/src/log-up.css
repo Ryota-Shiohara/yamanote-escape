@@ -3,33 +3,53 @@
 .live-log-up article {border-top:1px solid #c9d0db;margin-top:16px;padding:12px 0}
 .live-log-up article h4 {font-weight:700;overflow-wrap:anywhere;margin-bottom:8px}
 .live-log-up summary {min-height:44px;align-content:center;cursor:pointer}
-.log-camera {margin:16px 0}
 .log-feed-heading,.log-round-heading,.log-camera-header,.log-review-actions {display:flex;align-items:center;justify-content:space-between;gap:8px}
-.log-round-heading {flex-wrap:wrap;padding:8px 0;font-variant-numeric:tabular-nums}
-.log-camera-header h3 {margin:0;font-weight:700}
+.log-round-heading {flex-wrap:wrap;padding:8px 0}
+.log-countdown {font-size:18px;font-weight:800;font-variant-numeric:tabular-nums;color:var(--blue,#134bde)}
 .log-photo-frame {position:relative;isolation:isolate;aspect-ratio:4/5;background:#edf0f4;border-radius:10px;overflow:hidden}
 .log-photo-main {position:absolute;inset:0;display:grid;grid-template: minmax(0,1fr) / minmax(0,1fr);place-items:center}
 .log-photo-main>img,.log-photo-main>video,.log-photo-main>svg {display:block;width:100%;height:100%;object-fit:contain}
 .log-photo-frame .log-photo-inset {position:absolute;inset:auto 10px 10px auto;width:28%;min-width:56px;aspect-ratio:4/5;padding:0;border:2px solid white;border-radius:7px;overflow:hidden;background:#111419}
 .log-photo-inset img,.log-photo-inset svg {display:block;width:100%;height:100%;object-fit:cover}
 .log-photo-inset:focus-visible {outline:3px solid var(--blue,#134bde);outline-offset:2px}
-.log-viewfinder {aspect-ratio:auto;height:clamp(180px,42dvh,440px);background:#111419;color:white}
-.log-viewfinder-status {position:absolute;inset:auto 10px 10px;text-align:center}
 .log-photo-placeholder {display:grid;place-items:center;text-align:center;padding:12px}
-.log-consent {display:flex;align-items:center;gap:8px;min-height:44px;padding:4px 0}
-.log-consent input {width:22px;height:22px;flex:none;accent-color:var(--blue,#134bde)}
-.log-consent small,.log-shoot-note {display:block;font-size:13px}
-.log-capture-actions {display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;margin-top:8px}
-.log-capture-actions>.log-shutter,.log-capture-actions>.call {grid-column:2;grid-row:1}
-.log-capture-actions>.log-retake {grid-column:1;grid-row:1;justify-self:start}
-.live .log-camera .log-shutter,.live .feature .log-camera button.log-shutter:hover {width:60px;height:60px;padding:0;border:3px solid var(--blue,#134bde);border-radius:50%;background:var(--blue,#134bde);box-shadow:inset 0 0 0 4px white}
-.log-camera .log-shutter:disabled {opacity:.4}
-.log-review-actions {margin-top:8px;justify-content:flex-end}
 .log-up-map {width:100%;height:240px;margin-top:8px}
-.live-log-up .log-feed-heading,.live-log-up .log-camera-header {width:100%;max-width:none;padding:0;margin:0}
-.live-log-up .log-camera-header h3 {margin:0}
-.live-log-up .log-feed-heading button,.live-log-up .log-camera-header button,.live-log-up .log-retake {width:auto;padding-inline:8px}
-.log-camera .log-photo-frame {width:100%;max-height:42dvh}
+.live-log-up .log-feed-heading {width:100%;max-width:none;padding:0;margin:0}
+.live-log-up .log-feed-heading button {width:auto;padding-inline:8px}
 .live .live-log-up .call {background:var(--blue,#134bde);color:white;border-radius:5px;min-height:48px}
 .live .live-log-up .call:hover {background:#0b38ae}
-.live .log-review-actions button {width:auto;padding-inline:16px}
+
+dialog.log-camera {
+  position:fixed;inset:0;width:100%;height:100%;height:100dvh;max-width:none;max-height:none;
+  margin:0;padding:0;border:0;background:#111419;color:white;overflow:auto;
+}
+dialog.log-camera[open] {display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+.log-camera-header,.log-camera-controls {
+  position:relative;z-index:1;background:#111419ed;
+  padding-inline:max(16px,env(safe-area-inset-left)) max(16px,env(safe-area-inset-right));
+}
+.log-camera-header {display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);padding-top:max(8px,env(safe-area-inset-top))}
+.log-camera-header button {grid-column:3;justify-self:end}
+.log-camera-header h3 {margin:0;color:white;font-size:16px;font-weight:800}
+.log-camera-header .log-countdown {color:white}
+.log-camera-controls {grid-row:3;padding-top:8px;padding-bottom:max(12px,env(safe-area-inset-bottom))}
+.log-camera-media {position:absolute;inset:0;overflow:hidden;background:#111419}
+.log-camera-media>video,.log-camera-media>svg {display:block;width:100%;height:100%;object-fit:cover}
+.log-captured-inset {
+  position:absolute;inset:calc(max(8px,env(safe-area-inset-top)) + 54px) max(16px,env(safe-area-inset-right)) auto auto;
+  width:min(25%,120px);aspect-ratio:4/5;object-fit:cover;border:2px solid white;border-radius:7px;
+}
+.log-camera-review .log-camera-media {position:relative;grid-row:2;min-height:0}
+.log-camera-review .log-photo-frame {width:100%;height:100%;aspect-ratio:auto;background:#111419;border-radius:0}
+.log-camera-review .log-photo-inset {width:min(27%,144px)}
+.log-viewfinder-status {position:absolute;inset:50% 16px auto;text-align:center}
+.log-camera-error {padding:4px 0;color:#ffd9d6}
+.log-capture-actions {display:flex;justify-content:center;align-items:center;min-height:60px;margin-top:8px}
+.log-review-actions {justify-content:flex-end}
+.live .log-camera button:not(.log-photo-inset,.log-shutter) {width:auto;min-width:44px;padding-inline:12px}
+.live .log-camera button:disabled {opacity:.55}
+.live .log-camera .call {min-height:48px}
+.live .log-camera .log-shutter,.live .feature .log-camera button.log-shutter:hover {
+  width:64px;height:64px;padding:0;border:3px solid white;border-radius:50%;
+  background:var(--blue,#134bde);box-shadow:inset 0 0 0 4px #111419;
+}
