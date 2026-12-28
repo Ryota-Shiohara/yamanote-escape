@@ -1,16 +1,16 @@
 .live-log-up {max-width:580px;margin-inline:auto}
 .live-panel.feature:has(>.live-log-up) {container-type:size;padding-block:10px}
-.log-round-latest .log-team-grid {gap:8px;margin-top:8px}
-.log-round-latest .log-team-grid[data-many=true] {grid-template-columns:repeat(4,minmax(0,1fr))}
-.log-round-latest .log-team-grid article {position:relative;width:min(100%,calc(var(--log-tile-height)*4/5))}
-.live-log-up .log-round-latest .log-team-grid h4 {min-height:24px;margin-bottom:2px;font-size:13px}
-.log-round-latest h4 bdi {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.log-round-latest h4 .log-late {position:absolute;inset:auto 3px 3px auto;z-index:1;pointer-events:none;font-size:11px;padding:2px 4px}
-.log-round-latest .log-team-grid {--log-tile-height:clamp(55px,calc((100cqh - 210px)/2),180px)}
-.log-round-latest .log-team-grid:not(:has(article:nth-child(3))) {--log-tile-height:clamp(55px,calc(100cqh - 151px),180px)}
-.log-round-latest .log-photo-tile .log-photo-inset {aspect-ratio:4/5;width:36%;min-width:0;max-height:calc(100% - 6px);inset:3px auto auto 3px}
+.log-round .log-team-grid {gap:8px;margin-top:8px}
+.log-round .log-team-grid[data-many=true] {grid-template-columns:repeat(4,minmax(0,1fr))}
+.log-round .log-team-grid article {position:relative;width:min(100%,calc(var(--log-tile-height)*4/5))}
+.live-log-up .log-round .log-team-grid h4 {min-height:24px;margin-bottom:2px;font-size:13px}
+.log-round h4 bdi {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.log-round h4 .log-late {position:absolute;inset:auto 3px 3px auto;z-index:1;pointer-events:none;font-size:11px;padding:2px 4px}
+.log-round .log-team-grid {--log-tile-height:clamp(55px,calc((100cqh - 210px)/2),180px)}
+.log-round .log-team-grid:not(:has(article:nth-child(3))) {--log-tile-height:clamp(55px,calc(100cqh - 151px),180px)}
+.log-round .log-photo-tile .log-photo-inset {aspect-ratio:4/5;width:36%;min-width:0;max-height:calc(100% - 6px);inset:3px auto auto 3px}
 @container (max-height: 320px) and (min-width: 410px) {
-  .log-round-latest .log-team-grid[data-many=true] {grid-template-columns:repeat(7,minmax(0,1fr))}
+  .log-round .log-team-grid[data-many=true] {grid-template-columns:repeat(7,minmax(0,1fr))}
 }
 .log-round {padding:12px 0;border-top:1px solid #c9d0db}
 .log-team-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 12px;margin-top:12px}

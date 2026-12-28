@@ -334,7 +334,7 @@ export function LogUpPanel({feed,running,simulatedNow,initialError="",localMap=f
       const available=round.canPost && running && (seconds>0 || round.id===latest.id);
       const late=available && seconds===0;
       const posts=new Map(round.posts.map(post=>[post.team,post]));
-      return <section key={round.id} className={round.id===latest.id?"log-round log-round-latest":"log-round"} aria-label={date.format(round.hour*3600000)+"回"}>
+      return <section key={round.id} className="log-round" aria-label={date.format(round.hour*3600000)+"回"}>
         <div className="log-round-heading">
           <h3>{date.format(round.hour*3600000)}回</h3>
           {(round.id===latest.id || seconds>0) && <LogUpCountdown seconds={seconds} late={late}/>}
