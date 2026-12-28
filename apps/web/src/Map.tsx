@@ -48,9 +48,9 @@ export function MapArt({ field = false, pins, boundary = true }: { boundary?:boo
         {label && <text x={x+dx} y={y+dy} textAnchor={dx<0?"end":dx?"start":"middle"} fill="#172235" stroke="white" strokeWidth="6" paintOrder="stroke" fontWeight="bold" fontSize="21">{label}</text>}
       </g>)}
       </>}
-      {pins?.map(({position:p,hunter,selected,coarse},i)=>{
+      {pins?.map(({position:p,point,hunter,selected,coarse},i)=>{
         const n = Math.floor(p);
-        const coord = (k:0|1)=>stations[n][k]+(stations[(n+1)%30][k]-stations[n][k])*(p-n);
+        const coord = (k:0|1)=>point ? (k===0?320+(point[0]-139.735)*4100:330-(point[1]-35.68)*4100) : stations[n][k]+(stations[(n+1)%30][k]-stations[n][k])*(p-n);
         return <g key={i} transform={`translate(${coord(0)} ${coord(1)})`}>
           {coarse && <circle r="34" stroke="#111419" strokeWidth="3" strokeDasharray="5 4"/>}
           {selected && <circle r="28" stroke="#134bde" strokeWidth="4"/>}

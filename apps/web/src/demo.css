@@ -39,3 +39,4 @@
 .demo-sheet .to-list {background:white;color:var(--blue)}
 .demo-sheet button:hover {filter:brightness(.94)}
 .demo-sheet .demo-bar button:hover,.demo-sheet .sync-demo button:hover {background:transparent}
+.sync-warning.placement {position:relative;z-index:2;flex:none;height:60px;margin-bottom:-60px}

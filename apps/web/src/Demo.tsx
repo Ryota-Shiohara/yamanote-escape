@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
+import {rail} from "./transport";
 import { clock } from "./time";
 import { GameFrame } from "./Game";
 import { demoCacheKey, roster } from "./session";
 import {
-  complete, hunter, parseSnapshot, prepare, preview, scenarios, simulate, skip, speeds, stations, teamName,
+  cell, complete, hunter, parseSnapshot, prepare, preview, scenarios, simulate, skip, speeds, teamName,
   type Saved, type Scenario, type Setup, type Snapshot,
 } from "../../../functions/src/simulation";
 import "./demo.css";
@@ -27,7 +28,7 @@ function message(e:unknown) {
   }
 }
 function options() {
-  return stations.map((name,i)=><option key={i} value={i}>{name}</option>);
+  return rail.map(({name},i)=><option key={i} value={i}>{name}</option>);
 }
 function teamOptions(n:number) {
   return Array.from({length:n},(_,i)=><option key={i} value={i}>{teamName(i)}</option>);
@@ -37,12 +38,15 @@ function Create({create,busy}:{create:(s:Snapshot)=>void;busy:boolean}) {
   const [setup,set] = useState(defaults);
   const patch = (fields:Partial<Setup>)=>set({...setup,...fields});
   const n = setup.starts.length;
+  const choices=setup.starts;
+  const setChoices=(starts:number[])=>patch({starts});
   function randomize() {
-    const available = stations.map((_,i)=>i);
+    const available = rail.map((_,i)=>i);
     patch({starts:Array.from({length:n},()=>available.splice(Math.floor(Math.random()*available.length),1)[0]),
       hunter:Math.floor(Math.random()*n)});
   }
-  return <form onSubmit={e=>{ e.preventDefault(); create(prepare({...setup,name:setup.name.trim()})); }}>
+  return <form onSubmit={e=>{ e.preventDefault(); create(prepare({...setup,name:setup.name.trim(),
+    starts:choices.map(v=>v<30?v:0),startCells:choices.map(v=>v<30?null:cell(rail[v].point))})); }}>
     <fieldset disabled={busy}>
       <label>デモ名<input required maxLength={48} value={setup.name} onChange={e=>patch({name:e.target.value})}/></label>
       <label>シナリオ<select value={setup.scenario} onChange={e=>patch({scenario:e.target.value as Scenario})}>
@@ -51,7 +55,8 @@ function Create({create,busy}:{create:(s:Snapshot)=>void;busy:boolean}) {
       <div className="demo-row">
         <label>チーム数<select value={n} onChange={e=>{
           const count = +e.target.value;
-          patch({hunter:0,starts:Array.from({length:count},(_,i)=>Math.floor(i*30/count))});
+          const starts=Array.from({length:count},(_,i)=>Math.floor(i*30/count));
+          patch({hunter:0,starts});
         }}>{[2,3,4,5,6,7].map(v=><option value={v} key={v}>{v} 組</option>)}</select></label>
         <label>時間（分）<input type="number" inputMode="numeric" min={1} max={1440} required
           value={setup.minutes||""} onChange={e=>patch({minutes:+e.target.value})}/></label>
@@ -59,8 +64,8 @@ function Create({create,busy}:{create:(s:Snapshot)=>void;busy:boolean}) {
       <label>初期鬼<select value={setup.hunter} onChange={e=>patch({hunter:+e.target.value})}>{teamOptions(n)}</select></label>
       <button type="button" className="outline-btn" onClick={randomize}>初期鬼と出発駅をランダムに配置</button>
       <details><summary>出発駅を個別に設定</summary>
-        {setup.starts.map((v,i)=><label key={i}>{teamName(i)}
-          <select value={v} onChange={e=>patch({starts:setup.starts.map((a,j)=>i===j?+e.target.value:a)})}>{options()}</select>
+        {choices.map((v,i)=><label key={i}>{teamName(i)}
+          <select value={v} onChange={e=>setChoices(choices.map((a,j)=>i===j?+e.target.value:a))}>{options()}</select>
         </label>)}
       </details>
       <button disabled={!setup.name.trim()}>共有してデモを開く</button>
@@ -233,10 +238,16 @@ function Play({initial,cache,leave}:{initial:Saved;cache:string;leave:()=>void})
   const done = !!g?.end;
   const sides = s.positions.map((_,i)=>({...preview(s,view,i),name:teamName(i),hunter:hunter(s,i),selected:i===(view<0?target:view)}));
 
-  function move(station:number) {
+  const [invalid,outOfBounds]=useState(false);
+  function move(point:number[]) {
     if (done || busy) return;
+    const id=cell(point);
+    if(id===null){outOfBounds(true);return;}
     place(false);
-    change({...s,auto:false,positions:s.positions.map((p,i)=>i===target?station:p)});
+    const cells=s.cells?[...s.cells]:s.starts.map(()=>null);
+    cells[target]=id;
+    change({...s,cells,auto:false,positions:s.positions.map((p,i)=>i===target?s.starts[i]:p)});
+    if(view!==target && view!==-1) setView(-1);
   }
   function command(cmd:string) {
     last.current=performance.now();
@@ -259,8 +270,8 @@ function Play({initial,cache,leave}:{initial:Saved;cache:string;leave:()=>void})
   </button>;
   const warning = failed ? <div role="alert" className="sync-warning">{status}
     <button onClick={()=>sheet.current?.showModal()}>保存設定</button></div> :
-    !g ? <div className="standby">開始待ち　<button disabled={busy} onClick={()=>command("start")}>デモを開始</button></div> :
-    placing && !done && <div className="sync-warning">{teamName(target)} の移動先をタップ
+    !g && !placing ? <div className="standby">開始待ち　<button disabled={busy} onClick={()=>command("start")}>デモを開始</button></div> :
+    placing && !done && <div className="sync-warning placement">{invalid?"地図の範囲外です。山手線付近を選択":teamName(target)+" の移動先をタップ"}
       <button onClick={()=>place(false)}>取消</button></div>;
   return <>
     <GameFrame demo phase={!g?"waiting":done?"ended":running?"running":"paused"}
@@ -269,7 +280,7 @@ function Play({initial,cache,leave}:{initial:Saved;cache:string;leave:()=>void})
       tab={tab} select={switchTab} warning={warning}
       events={g?.history}
       practice={{entries:s.activity??[],complete:kind=>change(complete(s,view,kind),true)}}
-      field={{pins:sides,move:placing?move:undefined}}>
+      field={{pins:sides,placePoint:placing?move:undefined}}>
       <button disabled={busy} onClick={exit}>デモ一覧に戻る</button>
     </GameFrame>
     <dialog className="demo-sheet" ref={sheet} aria-labelledby="demo-title"
@@ -299,8 +310,8 @@ function Play({initial,cache,leave}:{initial:Saved;cache:string;leave:()=>void})
             </div>
             <label>操作チーム<select value={target} onChange={e=>choose(+e.target.value)}>{teamOptions(sides.length)}</select></label>
             <div className="demo-row">
-              <select aria-label="移動先" value="" onChange={e=>move(+e.target.value)}><option value="" disabled>駅へ移動</option>{options()}</select>
-              <button onClick={()=>{select(0);place(true);close();}}>地図で移動</button>
+              <select aria-label="移動先" value="" onChange={e=>move(rail[+e.target.value].point)}><option value="" disabled>駅へ移動</option>{options()}</select>
+              <button onClick={()=>{select(0);outOfBounds(false);place(true);close();}}>地図で移動</button>
               <button disabled={!running || sides[target].hunter} onClick={()=>command("capture")}>捕獲</button>
             </div>
             <button aria-pressed={s.auto} onClick={()=>change({...s,auto:!s.auto})}>自動移動 {s.auto?"ON":"OFF"}</button>
