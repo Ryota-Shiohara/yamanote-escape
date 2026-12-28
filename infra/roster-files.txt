@@ -3,6 +3,7 @@ discord.js
 field.js
 fieldData.js
 game.js
+log-up-photo.js
 log-up.js
 notices.js
 package-lock.json

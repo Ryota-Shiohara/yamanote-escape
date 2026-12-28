@@ -1,3 +1,4 @@
+import {logUpPhotoBytes,logUpPhotoDimension} from "../../../functions/src/log-up-photo";
 import {useEffect,useEffectEvent,useRef,useState} from "react";
 import {LogUpMap} from "./LogUpMap";
 import {roster} from "./session";
@@ -31,15 +32,20 @@ function encode(video:HTMLVideoElement,fullFrame=false) {
   const width=fullFrame?video.videoWidth:Math.min(video.videoWidth,video.videoHeight*aspect);
   const height=fullFrame?video.videoHeight:Math.min(video.videoHeight,video.videoWidth/aspect);
   const canvas=document.createElement("canvas");
-  const ratio=Math.min(1,1280/Math.max(width,height));
-  canvas.width=Math.max(1,Math.round(width*ratio));
-  canvas.height=Math.max(1,Math.round(height*ratio));
+  const ratio=Math.min(1,logUpPhotoDimension/Math.max(width,height));
+  const prefix="data:image/jpeg;base64,";
+  const maxLength=prefix.length+4*Math.ceil(logUpPhotoBytes/3);
   const ctx=canvas.getContext("2d");
   if(!ctx) throw new Error();
-  ctx.drawImage(video,(video.videoWidth-width)/2,(video.videoHeight-height)/2,width,height,0,0,canvas.width,canvas.height);
-  for(const quality of [.82,.65,.48,.3,.16]){
-    const image=canvas.toDataURL("image/jpeg",quality);
-    if(image.startsWith("data:image/jpeg;base64,") && image.length<=320023) return image;
+  for(const scale of [1,.82,.67,.55]){
+    canvas.width=Math.max(1,Math.round(width*ratio*scale));
+    canvas.height=Math.max(1,Math.round(height*ratio*scale));
+    ctx.imageSmoothingQuality="high";
+    ctx.drawImage(video,(video.videoWidth-width)/2,(video.videoHeight-height)/2,width,height,0,0,canvas.width,canvas.height);
+    for(const quality of [.9,.83,.76,.69]){
+      const image=canvas.toDataURL("image/jpeg",quality);
+      if(image.startsWith(prefix) && image.length<=maxLength) return image;
+    }
   }
   throw new Error();
 }
@@ -76,6 +82,7 @@ function LogUpCamera({close,submit,seconds,available,late}:{
           return;
         }
         const facingMode=step===0?"user":"environment";
+        const resolution={width:{ideal:logUpPhotoDimension},height:{ideal:1440}};
         if(step===1 && devices.enumerateDevices){
           const cameras=await devices.enumerateDevices().catch(()=>[]);
           if(!active) return;
@@ -84,7 +91,7 @@ function LogUpCamera({close,submit,seconds,available,late}:{
             && !/front|user|前面|内側|内蔵|インカメラ/i.test(camera.label));
           if(wide){
             // 広角を個別に公開する端末では、背面の広角レンズを直接指定する。
-            stream=await devices.getUserMedia({audio:false,video:{deviceId:{exact:wide.deviceId}}}).catch(()=>undefined);
+            stream=await devices.getUserMedia({audio:false,video:{...resolution,deviceId:{exact:wide.deviceId}}}).catch(()=>undefined);
             if(stream?.getVideoTracks()[0]?.getSettings().facingMode==="user"){
               stream.getTracks().forEach(track=>track.stop());
               stream=undefined;
@@ -94,11 +101,11 @@ function LogUpCamera({close,submit,seconds,available,late}:{
         if(!active){stream?.getTracks().forEach(track=>track.stop());return;}
         if(!stream){
           try {
-            stream=await devices.getUserMedia({audio:false,video:{facingMode:{exact:facingMode}}});
+            stream=await devices.getUserMedia({audio:false,video:{...resolution,facingMode:{exact:facingMode}}});
           } catch(reason) {
             if(!active) return;
             if(!(reason instanceof DOMException) || !["OverconstrainedError","NotFoundError"].includes(reason.name)) throw reason;
-            stream=await devices.getUserMedia({audio:false,video:{facingMode:{ideal:facingMode}}});
+            stream=await devices.getUserMedia({audio:false,video:{...resolution,facingMode:{ideal:facingMode}}});
           }
         }
         if(!active){stream.getTracks().forEach(track=>track.stop());return;}
@@ -207,9 +214,16 @@ function PhotoPair({photos}:{photos:string[]}){
     inner={<img src={photos[1]} alt="内カメラの写真"/>}/>;
 }
 
+function PhotoLocation({location,localMap}:{location:ShotLocation;localMap:boolean}){
+  const [open,setOpen]=useState(false);
+  return <details className="log-photo-location" onToggle={event=>setOpen(event.currentTarget.open)}>
+    <summary>撮影地点</summary>
+    {open && <LogUpMap {...location} local={localMap}/>}
+  </details>;
+}
+
 function Published({post,loadPhotos,localMap}:{post:Post;loadPhotos:()=>Promise<string[]>;localMap:boolean}){
   const [photos,setPhotos]=useState<string[]>([]);
-  const [mapOpen,setMapOpen]=useState(false);
   const [error,setError]=useState("");
   const [attempt,retry]=useState(0);
   const placeholder=useRef<HTMLDivElement>(null);
@@ -235,14 +249,11 @@ function Published({post,loadPhotos,localMap}:{post:Post;loadPhotos:()=>Promise<
   return <article>
     <h4><bdi>{post.name}</bdi>{post.late && <span className="log-late">遅刻</span>}</h4>
     {photos.length>0 ? <LogUpPhotoTile name={post.name} outer={<img src={photos[0]} alt="外カメラの写真"/>}
-      inner={<img src={photos[1]} alt="内カメラの写真"/>}/> : <div ref={placeholder} className="log-photo-frame log-photo-placeholder">
+      inner={<img src={photos[1]} alt="内カメラの写真"/>}
+      controls={post.location && <PhotoLocation location={post.location} localMap={localMap}/>}/> : <div ref={placeholder} className="log-photo-frame log-photo-placeholder">
       {error ? <div><p role="alert">{error}</p><button onClick={()=>{setError("");retry(n=>n+1);}}>再試行</button></div>
         : <span role="status">写真を読み込み中…</span>}
     </div>}
-    {post.location && <details onToggle={e=>setMapOpen(e.currentTarget.open)}>
-      <summary>撮影地点</summary>
-      {mapOpen && <LogUpMap {...post.location} local={localMap}/>}
-    </details>}
   </article>;
 }
 
@@ -320,7 +331,7 @@ export function LogUpPanel({feed,running,simulatedNow,initialError="",localMap=f
       const available=round.canPost && running && (seconds>0 || round.id===latest.id);
       const late=available && seconds===0;
       const posts=new Map(round.posts.map(post=>[post.team,post]));
-      return <section key={round.id} className="log-round" aria-label={date.format(round.hour*3600000)+"回"}>
+      return <section key={round.id} className={round.id===latest.id?"log-round log-round-latest":"log-round"} aria-label={date.format(round.hour*3600000)+"回"}>
         <div className="log-round-heading">
           <h3>{date.format(round.hour*3600000)}回</h3>
           {(round.id===latest.id || seconds>0) && <LogUpCountdown seconds={seconds} late={late}/>}
@@ -335,7 +346,7 @@ export function LogUpPanel({feed,running,simulatedNow,initialError="",localMap=f
           setCamera(undefined);
           await update();
         }}/> : available && <button className="call" onClick={()=>setCamera(round.id)}>{late?"遅刻で撮影する":"撮影する"}</button>}
-        <div className="log-team-grid">{teams.map(team=>{
+        <div className="log-team-grid" data-many={teams.length>4}>{teams.map(team=>{
           const post=posts.get(team.id);
           return post ? <Published key={team.id} post={post} localMap={localMap} loadPhotos={()=>loadPhotos(round.id,team.id)}/>
             : <article key={team.id}><h4><bdi>{team.name}</bdi></h4><LogUpBlank/></article>;
