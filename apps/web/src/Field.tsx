@@ -1,6 +1,7 @@
 import {boundary,districts} from "../../../functions/src/fieldData";
 import {railSource,routeColor,stationPaint,yamanote} from "./railStyle";
 import {Icon,MapInfo,LineInfo} from "./MapTools";
+import {constrainCenter} from "./fieldCamera";
 import {fieldStyle} from "./fieldStyle";
 import {pinGroups} from "./pinGroups";
 import { useEffect, useRef, useState } from "react";
@@ -48,7 +49,7 @@ export function Field({solo,placePoint,locations,pins,focus,visible}: FieldProps
     let active = true;
     const timer = window.setTimeout(()=>fallback(true),15000);
     async function draw() {
-      const { Map, Marker, ScaleControl } = await import("maplibre-gl");
+      const { Map, Marker, ScaleControl, LngLat } = await import("maplibre-gl");
       if (!active || !host.current) return;
       const padding=()=>{
         const h=host.current?.clientHeight??0;
@@ -58,6 +59,9 @@ export function Field({solo,placePoint,locations,pins,focus,visible}: FieldProps
         container:host.current, bounds, fitBoundsOptions:{padding:padding()},
         dragRotate:true, touchPitch:false, pitchWithRotate:false, maxPitch:0, maxZoom:17,
         style:fieldStyle(boundary),
+        transformCameraUpdate:({center})=>({
+          center:new LngLat(...constrainCenter(center.lng,center.lat,boundary)),
+        }),
         renderWorldCopies:false,
       });
       instance.current=map;
@@ -158,6 +162,39 @@ export function Field({solo,placePoint,locations,pins,focus,visible}: FieldProps
     map.getSource<import("maplibre-gl").GeoJSONSource>("tracks")?.setData(railSource(tracks,route));
   },[route,ready]);
   useEffect(()=>{
+    const map=instance.current;
+    if(!ready || !map) return;
+    const labels=points.current.filter(p=>p.place.lines?.includes(yamanote))
+      .sort((a,b)=>Number(guides.has(b.place.name))-Number(guides.has(a.place.name)));
+    function arrange(){
+      if(!map) return;
+      const placed:{x:number;y:number;w:number}[]=[];
+      for(const {place,marker} of labels){
+        const el=marker.getElement();
+        el.classList.remove("outer-name");
+        if(route || map.getZoom()>=14 ||
+          (!guides.has(place.name) && map.getZoom()<map.getMinZoom()+0.65)) continue;
+        // 駅は東京から時計回り。前後の駅を結ぶ線の左側が環の外側。
+        const i=loop.indexOf(place.point);
+        const at=(n:number)=>map.project([loop[n][0],loop[n][1]]);
+        const a=at((i+29)%30),b=at((i+1)%30),p=at(i);
+        const angle=Math.atan2(b.y-a.y,b.x-a.x)-Math.PI/2;
+        const w=place.name.length*6.5+3;
+        const dx=Math.cos(angle)*(24+w),dy=Math.sin(angle)*32;
+        const x=p.x+dx,y=p.y+dy;
+        if(placed.some(q=>Math.abs(q.x-x)<w+q.w && Math.abs(q.y-y)<20)) continue;
+        placed.push({x,y,w});
+        el.style.setProperty("--dx",dx+"px");
+        el.style.setProperty("--dy",dy+"px");
+        el.classList.add("outer-name");
+      }
+    }
+    arrange();
+    map.on("rotate",arrange);
+    map.on("resize",arrange);
+    return ()=>{map.off("rotate",arrange);map.off("resize",arrange);};
+  },[ready,zoom,route]);
+  useEffect(()=>{
     if(!ready) return;
     const map=instance.current;
     if(map?.getLayer("outside")){
@@ -178,11 +215,12 @@ export function Field({solo,placePoint,locations,pins,focus,visible}: FieldProps
         el.style.background=stationPaint(place.lines,route);
         el.classList.toggle("interchange",!route && place.lines.length>1);
       }
-      const guide=place.layer==="stations" && !show.stations && zoom<13.5 && guides.has(place.name);
-      el.classList.toggle("guide",guide);
-      el.setAttribute("aria-hidden",String(guide));
-      el.style.display=guide || (show[place.layer] && matches(place,route))?"":"none";
-      el.classList.toggle("named",zoom>=14 || (!!route && zoom>=12));
+      const station=show[place.layer] && matches(place,route);
+      const guide=place.lines?.includes(yamanote) && !route && zoom<14;
+      el.classList.toggle("guide",!!guide && !station);
+      el.setAttribute("aria-hidden",String(!station));
+      el.style.display=guide || station?"":"none";
+      el.classList.toggle("named",!guide && (zoom>=14 || (!!route && zoom>=12)));
       el.classList.toggle("compact",zoom<13 && !route);
       el.classList.toggle("focused",place.name===label?.name && place.layer===label.layer);
     }

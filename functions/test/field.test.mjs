@@ -44,3 +44,10 @@ test("地名の抽選は鬼から逃走者に限定し、他の逃走者・所�
   assert.equal(show("admin",true)[0].area,"詳細");
   assert.deepEqual(show("guest"),[]);
 });
+
+test("品川〜高輪ゲートウェイで並行線を折り返さない",()=>{
+  for(const y of [35.628,35.631,35.635,35.64]){
+    const east=boundary.slice(1).filter(([x,b],i)=>x>139.737 && (b>y)!==(boundary[i][1]>y));
+    assert.equal(east.length,1);
+  }
+});

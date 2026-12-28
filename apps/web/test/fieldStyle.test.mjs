@@ -22,3 +22,13 @@ test("背景は道路・水域・拡大時の建物に絞り、フィールド�
   assert(ids.indexOf("outside")<ids.indexOf("edge"));
   assert(ids.indexOf("edge")<ids.indexOf("rail"));
 });
+
+import {constrainCenter} from "../src/fieldCamera.ts";
+test("地図中心は内部ならそのまま、凹部や遠方では最寄りの境界まで",()=>{
+  const ring=[[0,0],[3,0],[3,1],[1,1],[1,3],[0,3],[0,0]];
+  assert.deepEqual(constrainCenter(.5,2,ring),[.5,2]);
+  assert.deepEqual(constrainCenter(1.1,2,ring),[1,2]);
+  assert.deepEqual(constrainCenter(-10,-5,ring),[0,0]);
+  assert.deepEqual(constrainCenter(1,1,ring),[1,1]);
+  assert.deepEqual(constrainCenter(139.73,35.68,boundary),[139.73,35.68]);
+});
