@@ -1,5 +1,6 @@
 import {Timestamp, type DocumentReference} from "firebase-admin/firestore";
 import {current, type Game} from "./game";
+import {logUpPhotoBytes,logUpPhotoDimension} from "./log-up-photo";
 
 export type LogUpInput = {
   command?: unknown; round?: unknown; team?: unknown; photos?: unknown; location?: unknown;
@@ -8,14 +9,13 @@ export class LogUpError extends Error {
   constructor(readonly status: number, message: string) { super(message); }
 }
 const reject = () => { throw new LogUpError(400, "invalid_log_up"); };
-const photoLimit = 240_000;
 
 // ベースラインJPEGだけを受け付け、アプリケーション領域とコメントを保存前に除く。
 export function cleanPhoto(value: unknown): Buffer {
-  if (typeof value !== "string" || value.length > Math.ceil(photoLimit / 3) * 4 ||
+  if (typeof value !== "string" || value.length > Math.ceil(logUpPhotoBytes / 3) * 4 ||
       !/^[A-Za-z0-9+/]+={0,2}$/.test(value)) return reject();
   const bytes = Buffer.from(value,"base64");
-  if (bytes.length > photoLimit || bytes[0] !== 255 || bytes[1] !== 216) return reject();
+  if (bytes.length > logUpPhotoBytes || bytes[0] !== 255 || bytes[1] !== 216) return reject();
   const parts = [bytes.subarray(0,2)];
   let frame = false;
   let i = 2;
@@ -27,7 +27,7 @@ export function cleanPhoto(value: unknown): Buffer {
     if (length < 2 || end > bytes.length) return reject();
     if (marker === 0xc0) {
       if (frame || length < 11 || bytes[i+4] !== 8 ||
-          ![bytes.readUInt16BE(i+5),bytes.readUInt16BE(i+7)].every(n=>n>0 && n<=1280)) return reject();
+          ![bytes.readUInt16BE(i+5),bytes.readUInt16BE(i+7)].every(n=>n>0 && n<=logUpPhotoDimension)) return reject();
       frame = true;
     }
     if (marker === 0xda) {

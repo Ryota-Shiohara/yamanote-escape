@@ -72,8 +72,12 @@ try {
   const bytes=Buffer.from(sample,"base64");
   const marker=Buffer.concat([Buffer.from([255,225,0,8]),Buffer.from("GPS123")]);
   const image=Buffer.concat([bytes.subarray(0,2),marker,bytes.subarray(2)]).toString("base64");
+  // 旧上限の240 kBを超える架空のJPEGでも、メタデータを除去して投稿できる。
+  const padding=Buffer.alloc(60_002);
+  padding.set([255,225,0xea,0x60]);
+  const largeImage=Buffer.concat([bytes.subarray(0,2),marker,...Array(5).fill(padding),bytes.subarray(2)]).toString("base64");
   const position={latitude:35.68,longitude:139.74,accuracy:10,capturedAt:Date.now()};
-  const input={round:round.id,photos:[image,image],location:position};
+  const input={round:round.id,photos:[largeImage,image],location:position};
   const submissions=await Promise.allSettled([logUp(ids[1],"submit",input),logUp(ids[3],"submit",input)]);
   assert.equal(submissions.filter(result=>result.status==="fulfilled").length,1);
   assert.equal(submissions.find(result=>result.status==="rejected").reason.message,"already_posted");
