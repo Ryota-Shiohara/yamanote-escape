@@ -1,5 +1,6 @@
 import json,zipfile,sys
 from shapely.geometry import box,shape
+from shapely import set_precision
 from shapely.ops import polygonize,unary_union
 def load(path,file):
     with zipfile.ZipFile(path) as z:
@@ -7,7 +8,9 @@ def load(path,file):
             yield f['properties'],shape(f['geometry'])
 bounds=box(139.67,35.59,139.81,35.76)
 rail=[g.intersection(bounds) for p,g in load(sys.argv[1],'UTF-8/N02-24_RailroadSection.geojson') if p['N02_003'] in ['山手線','東北線','東海道線','東北本線','東海道本線'] and g.intersects(bounds)]
-lines=unary_union(rail)
+# N02-24 田町駅南端の経度が隣の区間と約 1e-13 度ずれ、閉領域が東側の
+# 並行線を通る。鉄道線形の端点を約 0.1 mm の格子に揃えてから接続する。
+lines=unary_union([set_precision(g,1e-9) for g in rail])
 field=max(polygonize(lines),key=lambda g:g.area)
 wards={}
 for p,g in load(sys.argv[2],'N03-20250101_13.geojson'):

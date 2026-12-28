@@ -40,10 +40,9 @@
 .stop b small {display:block;font-weight:400;font-size:11px}
 select.transit-search {background:white;color:#134bde;font-weight:600}
 .field .poi.stations.guide {pointer-events:none;width:0;height:0;border:0;box-shadow:none;outline:0}
-.field .poi.stations.guide::after {content:attr(data-station);position:absolute;top:0;left:0;transform:translate(-50%,-50%);white-space:nowrap;font-size:13px;font-weight:700;color:#36475e;text-shadow:0 0 3px white,0 0 4px white,0 0 5px white}
+.field .poi.stations.guide.landmark {width:9px;height:9px;background:#008343;border:1.5px solid white}
+.field .poi.stations.outer-name::after {content:attr(data-station);position:absolute;pointer-events:none;top:calc(50% + var(--dy));left:calc(50% + var(--dx));transform:translate(-50%,-50%);white-space:nowrap;font-size:13px;font-weight:700;color:#36475e;text-shadow:0 0 3px white,0 0 4px white,0 0 5px white}
 
-.field .poi.stations.guide:is([data-station="渋谷"],[data-station="新宿"],[data-station="池袋"])::after {left:-36px}
-.field .poi.stations.guide:is([data-station="上野"],[data-station="東京"],[data-station="品川"])::after {left:36px}
 .poi.stations {box-shadow:0 0 0 1px #20324a70}
 .poi.stations.interchange:not(.guide) {width:20px;height:20px}
 .poi.stations.interchange.compact:not(.guide) {width:13px;height:13px}
