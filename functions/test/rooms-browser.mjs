@@ -32,7 +32,8 @@ async function phone(user) {
     if(path==="/api/discord") return route.fulfill({json:{customToken:"fixture"}});
     if(path==="/api/roster") {
       const task=req.postDataJSON();
-      if(task.action==="room") {
+      if(task.action==="demo" && task.command==="list") return route.fulfill({json:{items:[]}});
+      if(task.action==="room" && user.uid!=="discord:fixture3") {
         try {return route.fulfill({json:await api(user,task)});}
         catch {issues.push(task.command);return route.fulfill({status:400,json:{error:"invalid_game"}});}
       }
@@ -94,6 +95,27 @@ try {
   await runner.locator(".converted").waitFor();
   await button(runner,"確認する").click();
   await runner.getByText("鬼陣営の勝利",{exact:true}).waitFor();
+  const solo=await phone({uid:"discord:fixture3",operator:true,name:"練習"});
+  await solo.goto(callback);
+  await solo.getByText(/運営用の参加者名簿/).click();
+  await solo.getByText(/デモ・シミュレーション/).click();
+  await solo.getByText("ひとりで試す →",{exact:true}).click();
+  const view=solo.getByLabel("視点",{exact:true});
+  await view.selectOption("11");
+  await button(solo,"QR提示").click();
+  const action=name=>button(solo.locator(".solo-sheet"),name).click();
+  await action("鬼視点に切り替える");
+  await action("QR送信を圏外にする");
+  await action("このQRを読み取る");
+  await action("通信復帰・再送（1件）");
+  await button(solo,"確認する").click();
+  assert.equal(await view.inputValue(),"1");
+  await solo.locator(".demo-trigger").click();
+  await action("捕獲");
+  await solo.getByLabel("訂正理由").fill("練習");
+  await action("捕獲を訂正");
+  await action("閉じる");
+  await button(solo,"QR提示").waitFor();
   assert.deepEqual(issues,[]);
   console.log("招待・2台の参加・QR映像・圏外再送・陣営転換 OK");
 } finally {await browser.close();await db.terminate();}

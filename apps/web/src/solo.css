@@ -1,0 +1,14 @@
+.solo-entry {padding:12px 0;border-bottom:1px solid #c9d0db}
+.live .solo-strip,.solo-tabs,.solo-kinds {display:flex;gap:6px;padding:4px 12px;border-bottom:1px solid #c9d0db}
+.solo-strip select {flex:1;min-width:0;font-size:16px;font-weight:bold}
+.live .solo-strip button {width:auto;padding:0 12px}
+.live .solo-strip button:last-child,.solo-tabs button[aria-pressed=true],.solo-sheet .demo-row button[aria-pressed=true] {background:var(--blue);color:white;border-radius:4px}
+.solo-tabs button {flex:1;background:white;color:var(--blue);padding:0}
+.solo-sheet .console-demo {padding-bottom:18px}
+.solo-sheet .console-demo>button {margin:8px 0}
+.solo-sheet p {font-size:14px;line-height:1.6;margin:6px 0 12px}
+.solo-sheet canvas {margin:auto;display:block}
+.solo-sheet input[type=checkbox] {width:22px;height:22px;accent-color:var(--blue)}
+.solo-sheet input:not([type=checkbox]) {width:62%;min-height:44px;border:1px solid #a9b3c5;font-size:16px}
+.solo-kinds {flex-wrap:wrap;padding:8px 0}
+.solo-kinds label {width:48%;min-height:36px}

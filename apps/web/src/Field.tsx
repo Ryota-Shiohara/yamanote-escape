@@ -9,20 +9,24 @@ import { loop, layers, tracks, bus, stops, missions, type Place, type Layer } fr
 const lines = {tracks, bus:bus.map(p=>p.point)};
 const bounds: [[number,number],[number,number]] = [[139.698,35.616],[139.781,35.741]];
 export type Pin = { position: number; hunter: boolean; selected: boolean; coarse?: boolean };
-export type FieldProps = {locations?:LocationPin[];pins?: Pin[]; move?: (station: number)=>void};
-export function Field({locations,pins,move,focus,visible}: FieldProps & {focus?: Place; visible:boolean}) {
+export type FieldProps = {solo?:boolean;placePoint?:(point:[number,number])=>void;locations?:LocationPin[];pins?: Pin[]; move?: (station: number)=>void};
+export function Field({solo,placePoint,locations,pins,move,focus,visible}: FieldProps & {focus?: Place; visible:boolean}) {
   const instance = useRef<import("maplibre-gl").Map | null>(null);
   const sheet = useRef<HTMLDialogElement>(null);
   const [show,set] = useState({teams:true,tracks:false,stations:false,bus:false,stops:false,missions:false,boundary:true});
   const [detail,inspect]=useState<LocationPin[]>([]);
+  const signature=locations?.map(m=>[m.team,m.member,m.area].join("/")).join(",");
   const [label,highlight] = useState<Place>();
   const points = useRef<{place:Place; marker:import("maplibre-gl").Marker}[]>([]);
   const markers = useRef<import("maplibre-gl").Marker[]>([]);
+  const placeRef=useRef(placePoint);
+  placeRef.current=placePoint;
   const moveRef = useRef(move);
   moveRef.current = move;
   const count = pins?.length ?? 0;
   const host = useRef<HTMLDivElement>(null);
   const [offline, fallback] = useState(false);
+  useEffect(()=>{inspect([]);},[signature,show.teams,visible,offline]);
   const [retry, reload] = useState(0);
   const [ready, loaded] = useState(false);
   const reset = useRef(()=>{});
@@ -64,6 +68,7 @@ export function Field({locations,pins,move,focus,visible}: FieldProps & {focus?:
         element.textContent = String(i+1);
         markers.current.push(new Marker({element}).setLngLat([loop[0][0],loop[0][1]]).addTo(map));
       }
+      if(solo) map.on("click",e=>placeRef.current?.([e.lngLat.lng,e.lngLat.lat]));
       if (count) map.on("click",e=>{
         let nearest = 0;
         let distance = Infinity;
@@ -148,7 +153,7 @@ export function Field({locations,pins,move,focus,visible}: FieldProps & {focus?:
     for(const ring of regions) rects.push({type:"Feature",properties:{hunter:false},
       geometry:{type:"Polygon",coordinates:[ring]}});
     source?.setData({type:"FeatureCollection",features:rects});
-    inspect([]);
+    if(!solo) inspect([]);
     let refresh:()=>void;
     if(items.length) void import("maplibre-gl").then(({Marker})=>{
       if(!active) return;
@@ -162,7 +167,7 @@ export function Field({locations,pins,move,focus,visible}: FieldProps & {focus?:
           element.textContent=group.length>1?(item.hunter?"鬼":"逃")+"×"+group.length:
             item.label+(item.member===undefined?"":"-"+(item.member+1));
           element.setAttribute("aria-label",group.map(m=>"チーム"+m.label+" "+m.area).join("、"));
-          element.onclick=e=>{e.stopPropagation();inspect(group);highlight(undefined);};
+          element.onclick=e=>{e.stopPropagation();if(placeRef.current){placeRef.current(item.point);return;}inspect(group);highlight(undefined);};
           drawn.push(new Marker({element}).setLngLat(item.point).addTo(map));
         }
       };
@@ -174,7 +179,7 @@ export function Field({locations,pins,move,focus,visible}: FieldProps & {focus?:
   return <div className="field" hidden={!visible}>
     <div ref={host} style={{position:"absolute",inset:0,visibility:offline?"hidden":"visible"}}/>
     {(offline || !ready) && <MapArt field boundary={show.boundary} pins={show.teams?pins:undefined}/>}
-    <div className="key">{offline?"模式図":ready?"山手線（参考境界）":"地図を読込中"}　·　{locations?(offline?"位置表示不可":locations.length?"実GPS・点線は概略":"共有位置なし"):pins?(pins.some(p=>p.coarse)?"点線は概略（仮）":"架空位置"):"位置共有なし"}</div>
+    <div className="key">{offline?"模式図":ready?"山手線（参考境界）":"地図を読込中"}　·　{locations?(offline?"位置表示不可":locations.length?(solo?"模擬GPS・点線は概略":"実GPS・点線は概略"):"共有位置なし"):pins?(pins.some(p=>p.coarse)?"点線は概略（仮）":"架空位置"):"位置共有なし"}</div>
     <button className="layer-btn" aria-haspopup="dialog" onClick={()=>sheet.current?.showModal()}>
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>レイヤー
     </button>
