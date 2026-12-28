@@ -1,7 +1,7 @@
 import {useEffect,useEffectEvent,useRef,useState} from "react";
 import {LogUpMap} from "./LogUpMap";
 import {roster} from "./session";
-import {LogUpCaptureScreen,LogUpCountdown,LogUpPair,LogUpShutter,logUpCameraDelay} from "./LogUpMedia";
+import {LogUpBlank,LogUpCaptureScreen,LogUpCountdown,LogUpPair,LogUpPhotoTile,LogUpShutter,logUpCameraDelay} from "./LogUpMedia";
 
 export type LogUpTask = {
   action:"log_up"; command:"list"|"photo"|"submit"|"open"; round?:string;team?:string;
@@ -10,7 +10,8 @@ export type LogUpTask = {
 export type ShotLocation = {latitude:number;longitude:number;accuracy:number;capturedAt:number};
 type Post = {team:string;name:string;location:ShotLocation|null;late?:boolean};
 type Round = {id:string;hour:number;closesAt:number;canPost:boolean;posts:Post[]};
-export type LogUpFeed = {configured:boolean;rounds:Round[]};
+type LogUpTeam = {id:string;name:string};
+export type LogUpFeed = {configured:boolean;teams?:LogUpTeam[];rounds:Round[]};
 const send = (task:Omit<LogUpTask,"action">) =>
   roster({action:"log_up",...task},AbortSignal.timeout(15000));
 const date = new Intl.DateTimeFormat("ja-JP",{timeZone:"Asia/Tokyo",month:"numeric",day:"numeric",hour:"numeric"});
@@ -233,7 +234,8 @@ function Published({post,loadPhotos,localMap}:{post:Post;loadPhotos:()=>Promise<
   },[attempt]);
   return <article>
     <h4><bdi>{post.name}</bdi>{post.late && <span className="log-late">遅刻</span>}</h4>
-    {photos.length>0 ? <PhotoPair photos={photos}/> : <div ref={placeholder} className="log-photo-frame log-photo-placeholder">
+    {photos.length>0 ? <LogUpPhotoTile name={post.name} outer={<img src={photos[0]} alt="外カメラの写真"/>}
+      inner={<img src={photos[1]} alt="内カメラの写真"/>}/> : <div ref={placeholder} className="log-photo-frame log-photo-placeholder">
       {error ? <div><p role="alert">{error}</p><button onClick={()=>{setError("");retry(n=>n+1);}}>再試行</button></div>
         : <span role="status">写真を読み込み中…</span>}
     </div>}
@@ -276,21 +278,18 @@ export function LogUpPanel({feed,running,simulatedNow,initialError="",localMap=f
   const [camera,setCamera]=useState<string>();
   const [error,setError]=useState<string>();
   const [loading,setLoading]=useState(false);
-  const [selected,select]=useState<string>();
   async function update(open=false){
     setLoading(true);setError("");
     try {
-      if(open){
-        await openRound?.();
-        select(undefined);
-      }
+      if(open) await openRound?.();
       await refresh?.();
     } catch(e){setError(message(e));}
     finally {setLoading(false);}
   }
   const issue=error??initialError;
-  const round=feed?.rounds.find(row=>row.id===selected) ?? feed?.rounds[0];
-  const closesAt=round?.closesAt;
+  const rounds=feed?.rounds??[];
+  const latest=rounds[0];
+  const closesAt=latest?.closesAt;
   const [,tick]=useState<number>();
   useEffect(()=>{
     if(simulatedNow!==undefined || closesAt===undefined || closesAt<=Date.now()) return;
@@ -301,10 +300,10 @@ export function LogUpPanel({feed,running,simulatedNow,initialError="",localMap=f
     },250);
     return ()=>window.clearInterval(timer);
   },[closesAt,simulatedNow]);
-  const seconds=Math.max(0,Math.ceil(((closesAt??0)-(simulatedNow??Date.now()))/1000));
-  const latest=round!==undefined && round.id===feed?.rounds[0]?.id;
-  const available=!!round?.canPost && running && (seconds>0 || latest);
-  const late=available && seconds===0;
+  const now=simulatedNow??Date.now();
+  const teams=feed?.teams??[...new Map(rounds.flatMap(round=>round.posts.map(post=>[
+    post.team,{id:post.team,name:post.name},
+  ] as const))).values()];
   return <section className="live-log-up">
     <header className="log-feed-heading">
       <h2>LOG UP</h2>
@@ -314,27 +313,34 @@ export function LogUpPanel({feed,running,simulatedNow,initialError="",localMap=f
       onClick={()=>void update(true)}>受付を開始（3分）</button>}
     {openRound && feed && !feed.configured && <p>写真と撮影地点の保存期間が未設定です。</p>}
     {issue && <p role="alert">{issue}</p>}
-    {feed && !round && <p>受付回はまだありません。</p>}
+    {feed && !latest && <p>受付回はまだありません。</p>}
     {!feed && !issue && <p role="status">読込中…</p>}
-    {round && feed && <>
-      <div className="log-round-heading">
-        <select aria-label="受付回" value={round.id} onChange={e=>{select(e.target.value);setCamera(undefined);}}>
-          {feed.rounds.map(row=><option key={row.id} value={row.id}>{date.format(row.hour*3600000)}回</option>)}
-        </select>
-        <LogUpCountdown seconds={seconds} late={late}/>
-      </div>
-      {camera===round.id ? <LogUpCamera seconds={seconds} available={available} late={late} close={()=>setCamera(undefined)} submit={async (photos,location)=>{
-        try {
-          await submit(round.id,photos,location);
-        } catch(e) {
-          if(e instanceof Error && e.message==="log_up_closed") await update();
-          throw e;
-        }
-        setCamera(undefined);
-        await update();
-      }}/> : available && <button className="call" onClick={()=>setCamera(round.id)}>{late?"遅刻で撮影する":"撮影する"}</button>}
-      {!round.posts.length && <p>この回の投稿はまだありません。</p>}
-      {round.posts.map(post=><Published key={round.id+":"+post.team} post={post} localMap={localMap} loadPhotos={()=>loadPhotos(round.id,post.team)}/>)}
-    </>}
+    {rounds.map(round=>{
+      const seconds=Math.max(0,Math.ceil((round.closesAt-now)/1000));
+      const available=round.canPost && running && (seconds>0 || round.id===latest.id);
+      const late=available && seconds===0;
+      const posts=new Map(round.posts.map(post=>[post.team,post]));
+      return <section key={round.id} className="log-round" aria-label={date.format(round.hour*3600000)+"回"}>
+        <div className="log-round-heading">
+          <h3>{date.format(round.hour*3600000)}回</h3>
+          {(round.id===latest.id || seconds>0) && <LogUpCountdown seconds={seconds} late={late}/>}
+        </div>
+        {camera===round.id ? <LogUpCamera seconds={seconds} available={available} late={late} close={()=>setCamera(undefined)} submit={async (photos,location)=>{
+          try {
+            await submit(round.id,photos,location);
+          } catch(e) {
+            if(e instanceof Error && e.message==="log_up_closed") await update();
+            throw e;
+          }
+          setCamera(undefined);
+          await update();
+        }}/> : available && <button className="call" onClick={()=>setCamera(round.id)}>{late?"遅刻で撮影する":"撮影する"}</button>}
+        <div className="log-team-grid">{teams.map(team=>{
+          const post=posts.get(team.id);
+          return post ? <Published key={team.id} post={post} localMap={localMap} loadPhotos={()=>loadPhotos(round.id,team.id)}/>
+            : <article key={team.id}><h4><bdi>{team.name}</bdi></h4><LogUpBlank/></article>;
+        })}</div>
+      </section>;
+    })}
   </section>;
 }

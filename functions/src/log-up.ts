@@ -99,7 +99,7 @@ export function logUpStore(event:DocumentReference) {
       }
       if (command==="list") {
         const list = await tx.get(latestRounds.limit(30));
-        return {configured,shareAfterEnd:config?.shareAfterEnd===true,rounds:await Promise.all(list.docs.map(async (row,index)=>{
+        return {configured,teams:published.map(({id,name})=>({id,name})),shareAfterEnd:config?.shareAfterEnd===true,rounds:await Promise.all(list.docs.map(async (row,index)=>{
           const round = row.data() as Round;
           const posts = await tx.get(row.ref.collection("logUpPosts").select("expiresAt","postedAt","late"));
           const items = await Promise.all(posts.docs.filter(p=>p.get("expiresAt").toMillis()>now).map(async p=>{

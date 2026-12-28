@@ -3,7 +3,7 @@ import { missions, stops, routes, matches, normalize, type Place } from "./trans
 import type { GameEvent } from "../../../functions/src/game";
 import type { Activity } from "../../../functions/src/simulation";
 import { clock } from "./time";
-import {LogUpCaptureScreen,LogUpPair,LogUpShutter,logUpCameraDelay} from "./LogUpMedia";
+import {LogUpBlank,LogUpCaptureScreen,LogUpPair,LogUpPhotoTile,LogUpShutter,logUpCameraDelay} from "./LogUpMedia";
 import "./tabs.css";
 
 type Team = {name:string; hunter:boolean; mine:boolean; area?:string};
@@ -83,14 +83,14 @@ export function LogUp({teams,practice,running}:Omit<Props,"locate">) {
         </div>
         : <div className="log-capture-actions">{step==="switching" ? <p role="status">外カメラで撮影中…</p>
           : <LogUpShutter shoot={()=>set("switching")}/>}</div>}>
-      {step==="review" ? <LogUpPair outer={<Shot variant={me}/>} inner={<Shot self variant={me}/>}/> : <Shot self variant={me}/>}
+      {step==="review" ? <LogUpPair outerAspect={200/130} outer={<Shot variant={me}/>} inner={<Shot self variant={me}/>}/> : <Shot self variant={me}/>}
     </LogUpCaptureScreen> : <>
       {ready && <button className="call" onClick={()=>set("capture")}>撮影する</button>}
-      {posts.length===0 && <p>{practice?"投稿はまだありません。":"写真投稿は準備中です。"}</p>}
-      {[...posts].reverse().map(p=><article key={p.team}>
-        <h4><bdi>{teams[p.team].name}</bdi></h4>
-        <LogUpPair outer={<Shot variant={p.team}/>} inner={<Shot self variant={p.team}/>}/>
-      </article>)}
+      {practice ? <div className="log-team-grid">{teams.map((team,i)=><article key={i}>
+        <h4><bdi>{team.name}</bdi></h4>
+        {posts.some(post=>post.team===i) ? <LogUpPhotoTile name={team.name} outerAspect={200/130}
+          outer={<Shot variant={i}/>} inner={<Shot self variant={i}/>}/> : <LogUpBlank/>}
+      </article>)}</div> : <p>写真投稿は準備中です。</p>}
     </>}
   </section>;
 }

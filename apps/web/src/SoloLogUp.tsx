@@ -19,7 +19,7 @@ export function SoloLogUp({active,view,simulation,refresh}:{active:boolean;view:
     return !operator && simulation.running && !simulation.game?.end &&
       (at<round.closesAt || round.id===[...rounds.current.keys()].at(-1));
   }
-  const feed:LogUpFeed={configured:true,rounds:[...rounds.current.values()].reverse().map(round=>({
+  const feed:LogUpFeed={configured:true,teams:simulation.teams.map(({name},i)=>({id:String(i),name})),rounds:[...rounds.current.values()].reverse().map(round=>({
     id:round.id,hour:round.hour,closesAt:round.closesAt,
     canPost:canSubmit(round,now()) && !round.posts.has(team),
     posts:[...round.posts].map(([id,post])=>({

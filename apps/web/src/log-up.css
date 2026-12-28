@@ -1,20 +1,29 @@
 .live-log-up {max-width:580px;margin-inline:auto}
-.live-log-up select {min-height:44px;border:1px solid #a8b7ca;border-radius:6px;background:white;padding:0 10px}
-.live-log-up article {border-top:1px solid #c9d0db;margin-top:16px;padding:12px 0}
-.live-log-up article h4 {font-weight:700;overflow-wrap:anywhere;margin-bottom:8px}
+.log-round {padding:12px 0;border-top:1px solid #c9d0db}
+.log-team-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 12px;margin-top:12px}
+.live-log-up .log-team-grid article {min-width:0;border:0;margin:0;padding:0}
+.live-log-up .log-team-grid h4 {display:flex;align-items:center;gap:4px;min-height:28px;font-size:15px;font-weight:700;overflow-wrap:anywhere;margin:0 0 4px}
 .live-log-up summary {min-height:44px;align-content:center;cursor:pointer}
 .log-feed-heading,.log-round-heading,.log-camera-header,.log-review-actions {display:flex;align-items:center;justify-content:space-between;gap:8px}
-.log-round-heading {flex-wrap:wrap;padding:8px 0}
+.log-round-heading {flex-wrap:wrap;padding:4px 0}
+.live-log-up .log-round-heading h3 {margin:0;font-size:18px;font-weight:800}
 .log-late {display:inline-block;padding:3px 8px;border-radius:4px;color:#743106;background:#fff1d6;font-size:13px;font-weight:700}
-.live-log-up h4 .log-late {margin-inline-start:8px}
+.log-team-grid h4 .log-late {flex:none}
 .log-countdown {font-size:18px;font-weight:800;font-variant-numeric:tabular-nums;color:var(--blue,#134bde)}
 .log-photo-frame {position:relative;isolation:isolate;aspect-ratio:4/5;background:#edf0f4;border-radius:10px;overflow:hidden}
 .log-photo-main {position:absolute;inset:0;display:grid;grid-template: minmax(0,1fr) / minmax(0,1fr);place-items:center}
 .log-photo-main>img,.log-photo-main>video,.log-photo-main>svg {display:block;width:100%;height:100%;object-fit:contain}
 .log-photo-frame .log-photo-inset {position:absolute;inset:10px auto auto 10px;width:28%;min-width:56px;aspect-ratio:4/5;padding:0;border:2px solid white;border-radius:7px;overflow:hidden;background:#111419}
 .log-photo-inset img,.log-photo-inset svg {display:block;width:100%;height:100%;object-fit:cover}
+.log-photo-inset {touch-action:none;user-select:none;-webkit-touch-callout:none}
+.log-photo-inset img {pointer-events:none}
 .log-photo-inset:focus-visible {outline:3px solid var(--blue,#134bde);outline-offset:2px}
-.log-photo-placeholder {display:grid;place-items:center;text-align:center;padding:12px}
+.log-photo-placeholder,.log-photo-blank {display:grid;place-items:center;text-align:center;padding:8px;font-size:13px;color:#465568}
+.live .log-photo-tile button {min-height:0;padding:0;background:#edf0f4}
+.live .log-photo-tile button:focus-visible {outline:3px solid var(--blue,#134bde);outline-offset:-3px;z-index:1}
+.log-photo-tile .log-photo-main>img,.log-photo-tile .log-photo-main>svg,
+.log-fitted-pair:has(.log-photo-inset[aria-pressed=true]) .log-photo-main>img {object-fit:cover}
+.log-photo-tile .log-photo-inset {inset:6px auto auto 6px;width:30%;min-width:min(44px,50%)}
 .log-up-map {width:100%;height:240px;margin-top:8px}
 .live-log-up .log-feed-heading {width:100%;max-width:none;padding:0;margin:0}
 .live-log-up .log-feed-heading button {width:auto;padding-inline:8px}
@@ -33,7 +42,7 @@ dialog.log-camera[open] {display:grid;grid-template-rows:auto minmax(0,1fr) auto
 .log-camera-header {display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);padding-top:max(8px,env(safe-area-inset-top))}
 .log-camera-header:has(.log-late) {grid-template-columns:minmax(0,1fr) auto auto}
 .log-camera-header button {grid-column:3;justify-self:end}
-.log-camera-header h3 {margin:0;color:white;font-size:16px;font-weight:800}
+.log-camera-header h3 {margin:0;color:white;font-size:16px;font-weight:800;overflow-wrap:anywhere}
 .log-camera-header .log-countdown {color:white}
 .log-camera-controls {grid-row:3;padding-top:8px;padding-bottom:max(12px,env(safe-area-inset-bottom))}
 .log-camera-media {position:absolute;inset:0;overflow:hidden;background:#111419}
@@ -42,9 +51,12 @@ dialog.log-camera[open] {display:grid;grid-template-rows:auto minmax(0,1fr) auto
   position:absolute;inset:calc(max(8px,env(safe-area-inset-top)) + 54px) auto auto max(16px,env(safe-area-inset-left));
   width:min(25%,120px);aspect-ratio:4/5;object-fit:cover;border:2px solid white;border-radius:7px;
 }
-.log-camera-review .log-camera-media {position:relative;grid-row:2;min-height:0}
-.log-camera-review .log-photo-frame {width:100%;height:100%;aspect-ratio:auto;background:#111419;border-radius:0}
-.log-camera-review .log-photo-inset {width:min(27%,144px)}
+.log-camera-review .log-camera-media {position:relative;grid-row:2;min-height:0;display:grid;place-items:center;container-type:size}
+.log-camera-review .log-fitted-pair {
+  width:min(100cqw,calc(100cqh * var(--log-photo-aspect)));aspect-ratio:var(--log-photo-aspect);
+  background:#111419;border-radius:0;
+}
+.log-camera-review .log-photo-inset {width:min(27%,144px);min-width:min(44px,50%)}
 .log-viewfinder-status {position:absolute;inset:50% 16px auto;text-align:center}
 .log-camera-error {padding:4px 0;color:#ffd9d6}
 .log-capture-actions {display:flex;justify-content:center;align-items:center;min-height:60px;margin-top:8px}

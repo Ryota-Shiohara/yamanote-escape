@@ -1,15 +1,82 @@
-import {useEffect,useRef,useState,type ReactNode} from "react";
+import {useEffect,useRef,useState,type CSSProperties,type ReactNode} from "react";
 import "./log-up.css";
 
 export const logUpCameraDelay=500;
 
-export function LogUpPair({outer,inner}:{outer:ReactNode;inner:ReactNode}){
+type PairProps={outer:ReactNode;inner:ReactNode;outerAspect?:number};
+
+export function LogUpPair({outer,inner,outerAspect=4/5,initialInner=false}:PairProps&{initialInner?:boolean}){
   const [swapped,swap]=useState(false);
-  return <div className="log-photo-frame">
-    <div className="log-photo-main">{swapped?inner:outer}</div>
-    <button type="button" className="log-photo-inset" aria-label={swapped?"外カメラの写真を拡大":"内カメラの写真を拡大"}
-      onClick={()=>swap(value=>!value)}>{swapped?outer:inner}</button>
+  const showInner=initialInner!==swapped;
+  const [aspect,setAspect]=useState(outerAspect);
+  const started=useRef(0);
+  const timer=useRef<number>(undefined);
+  useEffect(()=>()=>window.clearTimeout(timer.current),[]);
+
+  function press(){
+    window.clearTimeout(timer.current);
+    started.current=performance.now();
+    swap(true);
+  }
+
+  function release(){
+    window.clearTimeout(timer.current);
+    const remaining=Math.max(0,650-(performance.now()-started.current));
+    if(remaining) timer.current=window.setTimeout(()=>swap(false),remaining);
+    else swap(false);
+  }
+
+  function reset(){
+    window.clearTimeout(timer.current);
+    swap(false);
+  }
+
+  return <div className="log-photo-frame log-fitted-pair" style={{"--log-photo-aspect":aspect} as CSSProperties}>
+    <div className="log-photo-main" onLoadCapture={event=>{
+      if(!swapped && event.target instanceof HTMLImageElement && event.target.naturalHeight)
+        setAspect(event.target.naturalWidth/event.target.naturalHeight);
+    }}>{showInner?inner:outer}</div>
+    <button type="button" className="log-photo-inset" aria-label="押して前後の写真を一時的に入れ替える"
+      aria-pressed={swapped}
+      onPointerDown={event=>{
+        if(event.button!==0 || !event.isPrimary) return;
+        event.preventDefault();
+        event.currentTarget.setPointerCapture(event.pointerId);
+        press();
+      }}
+      onPointerUp={event=>{if(event.isPrimary && event.button===0) release();}}
+      onPointerCancel={reset} onBlur={reset} onContextMenu={event=>event.preventDefault()}
+      onKeyDown={event=>{
+        if(event.key!==" " && event.key!=="Enter") return;
+        event.preventDefault();
+        if(!event.repeat) press();
+      }}
+      onKeyUp={event=>{
+        if(event.key!==" " && event.key!=="Enter") return;
+        event.preventDefault();
+        release();
+      }}
+      onClick={event=>{if(event.detail===0){press();release();}}}>{showInner?outer:inner}</button>
   </div>;
+}
+
+export function LogUpPhotoTile({name,outer,inner,outerAspect}:PairProps&{name:string}){
+  const [preview,showPreview]=useState<"outer"|"inner">();
+  return <>
+    <div className="log-photo-frame log-photo-tile">
+      <button type="button" className="log-photo-main" aria-label={name+"の写真を拡大"}
+        onClick={()=>showPreview("outer")}>{outer}</button>
+      <button type="button" className="log-photo-inset" aria-label={name+"の内カメラの写真を拡大"}
+        onClick={()=>showPreview("inner")}>{inner}</button>
+    </div>
+    {preview && <LogUpCaptureScreen title={name} review close={()=>showPreview(undefined)}>
+      <LogUpPair outer={outer} inner={inner} outerAspect={outerAspect} initialInner={preview==="inner"}/>
+    </LogUpCaptureScreen>}
+  </>;
+}
+
+export function LogUpBlank(){
+  return <div className="log-photo-frame log-photo-blank">未投稿</div>;
 }
 
 export function LogUpCountdown({seconds,late=false}:{seconds:number;late?:boolean}){
@@ -21,7 +88,7 @@ export function LogUpCountdown({seconds,late=false}:{seconds:number;late?:boolea
 }
 
 export function LogUpCaptureScreen({review,title,seconds,late,busy=false,close,children,controls}:{
-  review:boolean;title:string;seconds?:number;late?:boolean;busy?:boolean;close:()=>void;children:ReactNode;controls:ReactNode;
+  review:boolean;title:string;seconds?:number;late?:boolean;busy?:boolean;close:()=>void;children:ReactNode;controls?:ReactNode;
 }){
   const dialog=useRef<HTMLDialogElement>(null);
   useEffect(()=>{
@@ -38,7 +105,7 @@ export function LogUpCaptureScreen({review,title,seconds,late,busy=false,close,c
       <button type="button" autoFocus disabled={busy} onClick={close}>閉じる</button>
     </div>
     <div className="log-camera-media">{children}</div>
-    <div className="log-camera-controls">{controls}</div>
+    {controls && <div className="log-camera-controls">{controls}</div>}
   </dialog>;
 }
 
