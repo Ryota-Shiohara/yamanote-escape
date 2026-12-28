@@ -120,3 +120,18 @@ if bash update-access.sh roster <<< deploy-roster; then exit 1; fi
 export CHANGES='{"resource_changes":[{"address":"google_secret_manager_secret.bot","change":{"actions":["create"]}}]}'
 if bash update-access.sh web <<< deploy-web; then exit 1; fi
 bash update-access.sh roster <<< deploy-roster
+
+# 自動化の初回設定で許可する差分と拒否する差分。
+export CHANGES
+CHANGES=$(jq -n "$(sed '/^all(/,$d' release-access.jq)"'
+  {resource_changes:[["functions","login","roster","hosting"][] as $t |
+    {address:"google_iam_workload_identity_pool_provider.publisher[\"\($t)\"]",
+     change:{actions:["update"],before:{attribute_condition:condition($t;false)},
+       after:{attribute_condition:condition($t;true)}}}]}')
+bash update-access.sh cd <<< deploy-cd
+for edit in '.resource_changes[0].change.after.attribute_condition="true"' \
+  '.resource_changes[0].change.actions=["create"]' \
+  '.resource_changes[0].change.after.disabled=true' \
+  '.resource_changes[0].address="google_iam_workload_identity_pool_provider.publisher[\"rules\"]"'; do
+  if CHANGES=$(jq "$edit" <<< "$CHANGES") bash update-access.sh cd <<< deploy-cd; then exit 1; fi
+done

@@ -1,6 +1,16 @@
 # 実装がそろった対象だけを有効にする。対象を増やす変更も PR で確認する。
 locals {
   deploy_targets = toset(["rules", "functions", "login", "hosting", "roster"])
+  # 手動の専用ワークフローに加え、アプリだけ Release からの同一リポジトリ内呼び出しを許可。
+  manual = { for target in local.deploy_targets : target => [
+    "assertion.event_name == 'workflow_dispatch'",
+    "assertion.workflow_ref == 'Ryota-Shiohara/yamanote-escape/.github/workflows/deploy-${target}.yml@refs/heads/main'",
+  ] }
+  release = { for target in local.deploy_targets : target => [
+    "assertion.event_name in ['push', 'workflow_dispatch']",
+    "assertion.workflow_ref == 'Ryota-Shiohara/yamanote-escape/.github/workflows/release.yml@refs/heads/main'",
+    "assertion.job_workflow_ref == 'Ryota-Shiohara/yamanote-escape/.github/workflows/deploy-${target}.yml@refs/heads/main'",
+  ] }
   deploy_roles = {
     rules     = google_project_iam_custom_role.rules.name
     hosting   = "roles/firebasehosting.admin"
@@ -47,16 +57,17 @@ resource "google_iam_workload_identity_pool_provider" "publisher" {
     "google.subject"          = "assertion.sub"
     "attribute.repository_id" = "assertion.repository_id"
   }
-  attribute_condition = join(" && ", [
+  attribute_condition = join(" && ", concat([
     "assertion.repository_owner_id == '169583185'",
     "assertion.repository_id == '1513087399'",
     "assertion.actor_id == '169583185'",
     "assertion.ref == 'refs/heads/main'",
-    "assertion.event_name == 'workflow_dispatch'",
-    "assertion.workflow_ref == 'Ryota-Shiohara/yamanote-escape/.github/workflows/deploy-${each.key}.yml@refs/heads/main'",
+    ], each.key == "rules" ? local.manual[each.key] : [
+    format("((%s) || (%s))", join(" && ", local.manual[each.key]), join(" && ", local.release[each.key]))
+    ], [
     "assertion.environment == 'production'",
     "assertion.run_attempt == '1'"
-  ])
+  ]))
 }
 
 resource "google_service_account_iam_member" "publisher" {

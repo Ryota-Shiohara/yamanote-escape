@@ -2,7 +2,7 @@
 
 ## PR と反映を分ける
 
-Verify は PR と main で動く。contents の読み取りだけを許可し、Google の認証と実際の state を使わない。Firestore ワークフローは手動実行専用で、マージしてもクラウドには変更を加えない。
+Verify は PR で直接、main では [Release](deploy.md) から呼び出して動く。contents の読み取りだけを許可し、Google の認証と実際の state を使わない。Firestore ワークフローは手動実行専用で、マージしてもクラウドには変更を加えない。
 
 ## 初回の実行方法
 

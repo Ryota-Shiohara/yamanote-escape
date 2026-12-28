@@ -1,5 +1,10 @@
 name: Deploy Hosting
 on:
+  workflow_call:
+    inputs:
+      approved_sha:
+        type: string
+        required: true
   workflow_dispatch:
     inputs:
       approved_sha:
@@ -38,6 +43,10 @@ jobs:
       - run: npm install --global pnpm@11.25.0
       - run: pnpm install --frozen-lockfile
       - run: pnpm --dir apps/web build && test -s apps/web/dist/index.html
+      - name: 公開直前に main の先頭を再確認
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
       - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77
         id: auth
         with:
@@ -45,3 +54,10 @@ jobs:
           workload_identity_provider: projects/329501088756/locations/global/workloadIdentityPools/yamanote-hosting/providers/actions
           service_account: github-hosting@yamanote-escape.iam.gserviceaccount.com
       - run: pnpm exec firebase deploy --only hosting --project yamanote-escape --non-interactive
+      - name: 公開された HTML をビルドと照合
+        run: |
+          for n in {1..6}; do
+            if curl -fsS --max-time 10 "https://yamanote-escape.web.app/?release=$GITHUB_SHA" | cmp -s apps/web/dist/index.html -; then exit 0; fi
+            sleep 5
+          done
+          exit 1

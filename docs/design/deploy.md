@@ -1,6 +1,27 @@
 # デプロイ手順
 
-マージしても自動では反映されない。全ワークフローで GitHub の所有者本人が main から Run workflow を実行する。既存の production 環境、対象のワークフロー名、リポジトリ・所有者・実行者の数値 ID、初回実行を Google 側でも照合する。Re-run は使わない。
+## アプリの自動配布
+
+所有者が main にマージすると [Release](https://github.com/Ryota-Shiohara/yamanote-escape/actions/workflows/release.yml) が Verify を呼び、成功後に変更のあるアプリを OwnTracks → Discord Login → Event Roster → Hosting の順で配布する。PR は Verify のみ。Firestore Rules、Terraform、IAM、常駐ボットの更新は手動。インフラ変更が先に必要な機能はPRを分け、管理者の反映後にアプリをマージする。
+
+### 初回のみ
+
+この変更のマージ直後はアプリ配布対象なしの想定。次のアプリ変更前に、管理者の Cloud Shell で実行する。
+
+```sh
+cd ~/yamanote-escape && git pull --ff-only origin main && bash infra/update-access.sh cd
+```
+
+既存の WIF プロバイダー functions、login、roster、hosting の attribute_condition 更新だけを確認する。初回の想定は追加0・変更4・削除0。条件は既存の手動経路に Release 経由の呼び出しを追加する。想定どおりなら `deploy-cd` と入力する。スクリプトは他の差分を拒否する。state や plan は公開しない。未適用の場合、自動ジョブの Google 認証は失敗する。production 環境では main のみを許可する。
+
+### 日常運用
+
+- 前回成功した Release からの変更を集計する。成功履歴がない場合は反映確認済みの #29 が基準。過去の履歴が消えると再配布する場合がある。未反映のアプリ変更がなければ資料だけの更新で配布しない。
+- 実行中の配布はキャンセルしない。main の先頭が変わっていたら次の配布前に停止する。次の Release で未反映分も対象に含める。途中失敗時は後続配布を止める。反映済みのサービスは自動で巻き戻さない。
+- 関数は ACTIVE、Hosting は公開 HTML とビルドの一致を確認する。ログインやゲーム操作の実機検証は別途行う。
+- 失敗を解消したら所有者が Release → Run workflow → main で再実行する。Re-run は使わない。アプリを戻すときは revert PR をマージする。シークレットのみの変更時は従来どおり個別の Deploy ワークフローに最新 main の完全な SHA を渡す。
+- Discord 通知は任意。リポジトリの Actions Secret `CD_DISCORD_WEBHOOK` に専用の Discord Webhook URL を設定した場合だけ配布結果・対象・短縮 SHA・実行リンクを送る。ログ、認証情報、参加者情報は送らない。通知失敗は警告のみ。
+- 配布ファイルや共通モジュールを増やす場合は `infra/release.mjs` とテストを更新する。配布の仕組みだけの変更はアプリ更新を伴わない。
 
 ## 既存プロジェクトに Rules の権限を追加
 

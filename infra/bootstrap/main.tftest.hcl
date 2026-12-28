@@ -106,3 +106,22 @@ run "roster_scope" {
     error_message = "名簿用の権限とデプロイ経路を確認してください。"
   }
 }
+
+run "release_trust" {
+  command = plan
+  assert {
+    condition = (
+      !strcontains(google_iam_workload_identity_pool_provider.publisher["rules"].attribute_condition, "release.yml") &&
+      alltrue([for t in ["functions", "login", "roster", "hosting"] :
+        alltrue([for part in [
+          "assertion.actor_id == '169583185'",
+          "assertion.ref == 'refs/heads/main'",
+          "assertion.environment == 'production'",
+          "assertion.workflow_ref == 'Ryota-Shiohara/yamanote-escape/.github/workflows/release.yml@refs/heads/main'",
+          "assertion.job_workflow_ref == 'Ryota-Shiohara/yamanote-escape/.github/workflows/deploy-${t}.yml@refs/heads/main'",
+        ] : strcontains(google_iam_workload_identity_pool_provider.publisher[t].attribute_condition, part)])
+      ])
+    )
+    error_message = "アプリ4種の呼び出し元・呼び出し先の制約を確認してください。"
+  }
+}

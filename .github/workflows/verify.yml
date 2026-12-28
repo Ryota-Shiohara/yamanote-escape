@@ -2,8 +2,7 @@ name: Verify
 on:
   pull_request:
     branches: [main]
-  push:
-    branches: [main]
+  workflow_call:
 
 permissions:
   contents: read
@@ -26,6 +25,7 @@ jobs:
           java-version: '25'
       - run: npm install --global pnpm@11.25.0
       - run: pnpm install --frozen-lockfile
+      - run: node --test infra/release.test.mjs
       - run: pnpm test
       - run: npm --prefix services/voice ci --ignore-scripts && npm --prefix services/voice test
       - run: node --test --test-isolation=none infra/publish-rules.test.mjs
