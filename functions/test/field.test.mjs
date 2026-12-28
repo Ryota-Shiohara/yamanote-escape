@@ -51,3 +51,15 @@ test("品川〜高輪ゲートウェイで並行線を折り返さない",()=>{
     assert.equal(east.length,1);
   }
 });
+
+test("田町・浜松町では駅を通る線に沿って内外を判定し、駅では警告しない",()=>{
+  for(const name of ["田町","浜松町"]){
+    const [, [x,y]]=platforms.find(([n])=>n===name);
+    assert(!outside(fix(x,y),1000),name);
+    // 駅の北西と南東に約7m。東側の並行線を拾うと両方とも内側になる。
+    assert(inside(fix(x-.00005,y+.00005),boundary),name);
+    assert(!inside(fix(x+.00005,y-.00005),boundary),name);
+    assert(!outside(fix(x+.00005,y-.00005),1000),name);
+    assert(outside(fix(x+.002,y-.002),1000),name);
+  }
+});

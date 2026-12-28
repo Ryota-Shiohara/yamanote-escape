@@ -40,6 +40,7 @@
 .stop b small {display:block;font-weight:400;font-size:11px}
 select.transit-search {background:white;color:#134bde;font-weight:600}
 .field .poi.stations.guide {pointer-events:none;width:0;height:0;border:0;box-shadow:none;outline:0}
+.field .poi.stations.guide.landmark {width:9px;height:9px;background:#008343;border:1.5px solid white}
 .field .poi.stations.outer-name::after {content:attr(data-station);position:absolute;pointer-events:none;top:calc(50% + var(--dy));left:calc(50% + var(--dx));transform:translate(-50%,-50%);white-space:nowrap;font-size:13px;font-weight:700;color:#36475e;text-shadow:0 0 3px white,0 0 4px white,0 0 5px white}
 
 .poi.stations {box-shadow:0 0 0 1px #20324a70}

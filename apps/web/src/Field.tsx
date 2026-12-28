@@ -11,7 +11,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 
 import { loop, layers, tracks, routes, matches, bus, stops, missions, type Place, type Layer } from "./transport";
 // 境界上のピンを避け、全域図では山手線の外の余白に目印を置く。
-const guides=new Set(["池袋","上野","東京","品川","渋谷","新宿"]);
+const guides=new Set(["東京","上野","西日暮里","駒込","池袋","新宿","渋谷","目黒","品川","新橋"]);
 const bounds: [[number,number],[number,number]] = [[139.698,35.616],[139.781,35.741]];
 export type Pin = { position: number; point?:[number,number]; hunter: boolean; selected: boolean; coarse?: boolean };
 export type FieldProps = {solo?:boolean;placePoint?:(point:[number,number])=>void;locations?:LocationPin[];pins?: Pin[]};
@@ -62,7 +62,7 @@ export function Field({solo,placePoint,locations,pins,focus,visible}: FieldProps
         transformCameraUpdate:({center})=>({
           center:new LngLat(...constrainCenter(center.lng,center.lat,boundary)),
         }),
-        renderWorldCopies:false,
+        attributionControl:{compact:true},renderWorldCopies:false,
       });
       instance.current=map;
       // 全域表示と縮小限界は同じカメラを使い、非表示のタブでは再計算しない。
@@ -168,11 +168,12 @@ export function Field({solo,placePoint,locations,pins,focus,visible}: FieldProps
       .sort((a,b)=>Number(guides.has(b.place.name))-Number(guides.has(a.place.name)));
     function arrange(){
       if(!map) return;
+      const {clientWidth:width,clientHeight:height}=map.getContainer();
       const placed:{x:number;y:number;w:number}[]=[];
       for(const {place,marker} of labels){
         const el=marker.getElement();
         el.classList.remove("outer-name");
-        if(route || map.getZoom()>=14 ||
+        if((route && show.stations && route!==yamanote) || map.getZoom()>=14 ||
           (!guides.has(place.name) && map.getZoom()<map.getMinZoom()+0.65)) continue;
         // 駅は東京から時計回り。前後の駅を結ぶ線の左側が環の外側。
         const i=loop.indexOf(place.point);
@@ -180,20 +181,34 @@ export function Field({solo,placePoint,locations,pins,focus,visible}: FieldProps
         const a=at((i+29)%30),b=at((i+1)%30),p=at(i);
         const angle=Math.atan2(b.y-a.y,b.x-a.x)-Math.PI/2;
         const w=place.name.length*6.5+3;
-        const dx=Math.cos(angle)*(24+w),dy=Math.sin(angle)*32;
-        const x=p.x+dx,y=p.y+dy;
-        if(placed.some(q=>Math.abs(q.x-x)<w+q.w && Math.abs(q.y-y)<20)) continue;
-        placed.push({x,y,w});
-        el.style.setProperty("--dx",dx+"px");
-        el.style.setProperty("--dy",dy+"px");
+        // 隣の駅名・方位磁針・下部ボタンを避け、外向きに近い候補から選ぶ。
+        const offsets=guides.has(place.name)?[0,-.3,.3,-.6,.6,-.9,.9]:[0];
+        let found=false;
+        for(const offset of offsets){
+          const dx=Math.cos(angle+offset)*(24+w);
+          // 横長の全域表示でも北端の駒込を画面内に収める。
+          const dy=Math.max(Math.sin(angle+offset)*32,12-p.y);
+          const x=p.x+dx,y=p.y+dy;
+          if(p.y<0 || x<w || x>width-w || y>height-40) continue;
+          if(y<68 && x+w>width-60) continue;
+          if(y>height-96 && (x-w<112 || x+w>width-60)) continue;
+          if(placed.some(q=>Math.abs(q.x-x)<w+q.w && Math.abs(q.y-y)<19)) continue;
+          placed.push({x,y,w});
+          el.style.setProperty("--dx",dx+"px");
+          el.style.setProperty("--dy",dy+"px");
+          found=true;
+          break;
+        }
+        if(!found) continue;
         el.classList.add("outer-name");
       }
     }
     arrange();
     map.on("rotate",arrange);
+    map.on("moveend",arrange);
     map.on("resize",arrange);
-    return ()=>{map.off("rotate",arrange);map.off("resize",arrange);};
-  },[ready,zoom,route]);
+    return ()=>{map.off("rotate",arrange);map.off("moveend",arrange);map.off("resize",arrange);};
+  },[ready,zoom,route,show.stations]);
   useEffect(()=>{
     if(!ready) return;
     const map=instance.current;
@@ -212,15 +227,18 @@ export function Field({solo,placePoint,locations,pins,focus,visible}: FieldProps
     for(const {place,marker} of points.current) {
       const el=marker.getElement();
       if(place.lines){
-        el.style.background=stationPaint(place.lines,route);
+        el.style.background=show.stations?stationPaint(place.lines,route):"";
         el.classList.toggle("interchange",!route && place.lines.length>1);
       }
       const station=show[place.layer] && matches(place,route);
-      const guide=place.lines?.includes(yamanote) && !route && zoom<14;
-      el.classList.toggle("guide",!!guide && !station);
+      const landmark=place.lines?.includes(yamanote) && guides.has(place.name);
+      const guide=place.lines?.includes(yamanote) && (!show.stations || !route || route===yamanote) && zoom<14;
+      const dot=landmark && !show.stations;
+      el.classList.toggle("landmark",!!dot);
+      el.classList.toggle("guide",!!(guide || dot) && !station);
       el.setAttribute("aria-hidden",String(!station));
-      el.style.display=guide || station?"":"none";
-      el.classList.toggle("named",!guide && (zoom>=14 || (!!route && zoom>=12)));
+      el.style.display=guide || dot || station?"":"none";
+      el.classList.toggle("named",!!station && !guide && (zoom>=14 || (!!route && zoom>=12)));
       el.classList.toggle("compact",zoom<13 && !route);
       el.classList.toggle("focused",place.name===label?.name && place.layer===label.layer);
     }
