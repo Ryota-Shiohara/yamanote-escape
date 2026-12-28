@@ -50,8 +50,8 @@ export function Transport({locate}:Pick<Props,"locate">) {
 }
 
 // デモの撮影素材。端末のカメラやファイルにはアクセスしない。
-function Shot({self=false,variant=0}:{self?:boolean;variant?:number}) {
-  return <svg viewBox="0 0 200 130" role="img" aria-label={self?"内カメラの見本":"外カメラの見本"}>
+function Shot({self=false,variant=0,className}:{self?:boolean;variant?:number;className?:string}) {
+  return <svg className={className} viewBox="0 0 200 130" role="img" aria-label={self?"内カメラの見本":"外カメラの見本"}>
     <rect width="200" height="130" fill={variant%2?"#d7ebe6":"#dae7fa"}/>
     <circle cx={variant%2?40:150} cy="32" r="17" fill="#fff"/>
     {[0,1,2,3,4,5,6,7].map(i=><rect key={i} x={i*26} y={32+(i*43+variant*11)%62} width="23" height="110" fill="#96adc7"/>)}
@@ -83,7 +83,7 @@ export function LogUp({teams,practice,running}:Omit<Props,"locate">) {
         </div>
         : <div className="log-capture-actions">{step==="switching" ? <p role="status">外カメラで撮影中…</p>
           : <LogUpShutter shoot={()=>set("switching")}/>}</div>}>
-      {step==="review" ? <LogUpPair outerAspect={200/130} outer={<Shot variant={me}/>} inner={<Shot self variant={me}/>}/> : <Shot self variant={me}/>}
+      {step==="review" ? <LogUpPair outerAspect={200/130} outer={<Shot variant={me}/>} inner={<Shot self variant={me}/>}/> : <Shot self variant={me} className="log-front-view"/>}
     </LogUpCaptureScreen> : <>
       {ready && <button className="call" onClick={()=>set("capture")}>撮影する</button>}
       {practice ? <div className="log-team-grid">{teams.map((team,i)=><article key={i}>
