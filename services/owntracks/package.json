@@ -8,7 +8,7 @@
   },
   "scripts": {
     "start": "functions-framework --target=owntracks",
-    "test": "node --test --test-isolation=none field.test.js"
+    "test": "node --test --test-isolation=none field.test.js traccar.test.js"
   },
   "dependencies": {
     "@google-cloud/firestore": "^8.0.0",

@@ -21,7 +21,12 @@ export function credentials(header) {
   const decoded = Buffer.from(match[1], "base64");
   if (decoded.toString("base64") !== match[1]) return;
   const [id, secret, ...extra] = decoded.toString("utf8").split(":");
-  if (!validId(id) || !/^[A-Za-z0-9_-]{43}$/.test(secret) || extra.length) return;
+  if (extra.length) return;
+  return deviceCredentials(id, secret);
+}
+
+export function deviceCredentials(id, secret) {
+  if (!validId(id) || typeof secret !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(secret)) return;
   const candidate = digest(secret);
   return {
     id,

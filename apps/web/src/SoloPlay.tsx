@@ -1,3 +1,4 @@
+import {useDemoGps} from "./DemoGps";
 import {useEffect,useRef,useState} from "react";
 import {QRCodeCanvas} from "qrcode.react";
 import read from "jsqr";
@@ -39,6 +40,8 @@ export default function SoloPlay({exit,initial}:{exit:()=>void;initial?:Snapshot
   const [tab,select]=useState(0);
   const [panel,show]=useState(0);
   const [whole,asTeam]=useState(true);
+  const gps=useDemoGps();
+  useEffect(()=>{if(gps.real)place(false);},[gps.real]);
   const [placing,place]=useState(false);
   const [flip,converted]=useState("");
   const [reason,write]=useState("");
@@ -120,17 +123,17 @@ export default function SoloPlay({exit,initial}:{exit:()=>void;initial?:Snapshot
     <GameFrame demo phase={phase} end={g?.end??null} duration={s.minutes*60000} left={g?.remaining??s.minutes*60000}
       teams={teamsWithView}
       tab={tab} select={n=>{place(false);select(n);}} events={g?.history}
-      tools={<button className="demo-trigger" onClick={()=>open(0)}><b>ひとり</b>操作 ×{s.speed}</button>}
+      tools={<>{gps.button}<button className="demo-trigger" onClick={()=>open(0)}><b>ひとり</b>操作 ×{s.speed}</button></>}
       warning={<>{mockActions}
         {placing && <div className="sync-warning placement">{team.name} の{whole?"チーム":(member+1)+"人目"}の移動先をタップ<button onClick={()=>place(false)}>取消</button></div>}
         {warnings.length>0 && <div className="sync-warning" role="alert">{warnings.join(" ／ ")}</div>}
         {!g && <div className="standby">{!s.ready?"未参加あり・編成を確認":s.scheduled?"開始まで "+(s.scheduled-s.now)+"秒":"受付中"}<button disabled={!s.ready} onClick={()=>{s.start();refresh();}}>開始</button></div>}
       </>}
-      field={{solo:true,locations:markers,placePoint:placing?p=>move(p,whole):undefined}}
+      field={gps.real?{locations:gps.locations}:{solo:true,locations:markers,placePoint:placing?p=>move(p,whole):undefined}}
       soloLogUp={<SoloLogUp key={s.generation} active={tab===2} view={view}
         simulation={s} refresh={refresh}/>}
       practice={practice}>
-      {markers.map(m=><p key={m.team+"-"+m.member}>{teamName(m.team)}　{m.area}　{s.now-m.measuredAt}秒前</p>)}
+      {!gps.real && markers.map(m=><p key={m.team+"-"+m.member}>{teamName(m.team)}　{m.area}　{s.now-m.measuredAt}秒前</p>)}
       <button onClick={()=>open(0)}>シミュレーション操作</button>
       <button onClick={exit}>デモ一覧に戻る</button>
     </GameFrame>
@@ -162,7 +165,7 @@ export default function SoloPlay({exit,initial}:{exit:()=>void;initial?:Snapshot
             <option value="team">チーム全員</option><option value="member">選択端末のみ</option>
           </select></label>
           <div className="demo-row">
-            <button className="primary" disabled={!s.running} onClick={()=>{select(0);place(true);close();}}>地図で配置</button>
+            <button className="primary" disabled={gps.real || !s.running} onClick={()=>{select(0);place(true);close();}}>地図で配置</button>
             <select value="" aria-label="チームの移動先" onChange={e=>move([...rail[+e.target.value].point] as Point)}><option value="" disabled>駅へ移動</option>
               {rail.map(({name},i)=><option key={i} value={i}>{name}</option>)}</select>
           </div>
@@ -188,7 +191,7 @@ export default function SoloPlay({exit,initial}:{exit:()=>void;initial?:Snapshot
           <div className="demo-row"><button onClick={()=>move([...starts[target]])}>初期位置</button>
             <button onClick={()=>{s.step(120);refresh();}}>＋2分</button><button onClick={()=>{s.step(600);refresh();}}>＋10分</button></div>
           <small>区・駅の表示は鬼視点で確認できます。ペア離脱は逃走側の両端末で120秒継続すると補正します。</small>
-          {markers.map(m=><p key={m.team+"-"+m.member}>{teamName(m.team)}　{m.area}　{s.now-m.measuredAt}秒前</p>)}
+          {!gps.real && markers.map(m=><p key={m.team+"-"+m.member}>{teamName(m.team)}　{m.area}　{s.now-m.measuredAt}秒前</p>)}
         </>}
         {panel===2 && <>
           {targetChooser}

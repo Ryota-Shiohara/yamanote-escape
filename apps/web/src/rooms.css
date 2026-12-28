@@ -39,3 +39,6 @@
 .field .gps-marker.wide {border-style:dashed}
 .live .field .gps-marker {width:auto;min-height:34px;min-width:34px;cursor:pointer}
 .gps-info span {display:block}
+.device-sheet select {padding:8px 12px;border:1px solid #8597af;border-radius:8px;background:white;font-size:16px}
+.live .live-top .device-sheet>button,.live .live-top .device-sheet section button {width:100%}
+.live .live-top .gps-btn {padding-inline:6px}
