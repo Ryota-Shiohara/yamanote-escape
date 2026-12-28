@@ -1,3 +1,5 @@
+import {QRCodeCanvas} from "qrcode.react";
+import {endpoint,setupUri,traccarServer} from "./traccar";
 import type {Format} from "../../../functions/src/field";
 export const modeNames:Record<Format,string>={
   mesh:"メッシュ",ward:"行政区",group:"複数区",station:"最寄駅の目安",mix:"4形式から抽選",
@@ -9,7 +11,28 @@ type Row={name:string;own:boolean;enabled:boolean;measuredAt:number|null;receive
 type Props={format?:Format;fine?:number;share?:boolean;id:string;round:string;joined:boolean;admin?:unknown;phase:string};
 type FileData={device:string;password:string};
 
-const endpoint="https://asia-northeast1-yamanote-escape.cloudfunctions.net/owntracks/game";
+function TraccarSetup({id,copy}:{id:string;copy:(value:string,label:string)=>void}) {
+  const [qr,showQr]=useState(false);
+  return <section>
+    <h3>Traccar Client の設定</h3>
+    <p>送信を停止してから設定してください。精度は中、間隔は60秒、距離は50mに変更します。</p>
+    <p>リンクとQRには本人専用の認証情報が入ります。共有・撮影せず、公式アプリだけで開いてください。</p>
+    <button className="primary" onClick={()=>window.location.assign(setupUri(id))}>Traccar Clientで一括設定</button>
+    <p>アプリで変更を承認し、位置情報の権限を確認してください。送信は試合中に開始します。</p>
+    <button aria-expanded={qr} onClick={()=>showQr(!qr)}>{qr?"QRコードを隠す":"別の端末で設定する（QRコード）"}</button>
+    {qr && <>
+      <p>自分のスマホのTraccar Client内で読み取ってください。</p>
+      <QRCodeCanvas value={setupUri(id)} size={300} marginSize={4} level="M"
+        style={{maxWidth:"100%",height:"auto",margin:"auto"}} title="本人専用のTraccar設定"/>
+    </>}
+    <details>
+      <summary>手動で設定する</summary>
+      <p>①をサーバーURLに設定し、送信先を確認してから②をデバイスIDに貼り付けてください。設定後はクリップボードから削除してください。</p>
+      <button onClick={()=>copy(traccarServer,"サーバーURL")}>① サーバーURLをコピー</button>
+      <button onClick={()=>copy(id,"デバイスID")}>② 本人専用デバイスIDをコピー</button>
+    </details>
+  </section>;
+}
 
 function download({device,password}:FileData) {
   // 端末設定は本人の操作時のみ生成し、URL・永続ストレージに入れない。
@@ -59,7 +82,7 @@ export function Devices({room,clear}:{room:Props;clear:()=>void}) {
         clear();
         if (command==="issue" && dialog.current?.open) save(result);
         check(false);
-        notify(command==="issue"?"発行しました。閉じる前に保存してください。":"同意を撤回し、端末の認証情報と最新位置を削除しました。");
+        notify(command==="issue"?"発行しました。閉じる前に設定してください。":"同意を撤回し、端末の認証情報と最新位置を削除しました。");
       }
       const data=await roster({...task,command:"health"},c.signal);
       show(data.rows);tick(data.now/1000);
@@ -82,9 +105,7 @@ export function Devices({room,clear}:{room:Props;clear:()=>void}) {
       <button disabled={busy} onClick={()=>request("health")}>接続状況を更新</button>
       {message && <p role="status">{message}</p>}
       {file && traccar && <>
-        <p>送信停止中に①をサーバーURLに設定し、送信先を確認してから②をデバイスIDに貼り付けてください。IDは秘密です。設定後はクリップボードから削除してください。</p>
-        <button onClick={()=>copy(endpoint+"/traccar","サーバーURL")}>① サーバーURLをコピー</button>
-        <button className="primary" onClick={()=>copy(file.device+"."+file.password,"デバイスID")}>② 本人専用デバイスIDをコピー</button>
+        <TraccarSetup id={file.device+"."+file.password} copy={copy}/>
         <button onClick={()=>{save(undefined);notify("試合中に送信を開始し、接続状況を更新してください。");}}>設定を完了</button>
       </>}
       {file && !traccar && <button className="primary" onClick={()=>{download(file);save(undefined);notify("取込後はファイルを削除してください。");}}>本人専用設定を保存（.otrc）</button>}
