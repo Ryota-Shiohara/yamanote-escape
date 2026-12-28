@@ -69,6 +69,7 @@ const validRound = (value:unknown): value is string => typeof value==="string" &
 
 export function logUpStore(event:DocumentReference) {
   const rounds = event.collection("logUpRounds");
+  const latestRounds = rounds.orderBy("hour","desc");
   const teams = event.collection("setup").doc("teams");
   const settings = event.collection("setup").doc("logUp");
   return async (uid:string,operator:boolean,input:LogUpInput) => {
@@ -97,19 +98,19 @@ export function logUpStore(event:DocumentReference) {
         return {};
       }
       if (command==="list") {
-        const list = await tx.get(rounds.orderBy("hour","desc").limit(30));
-        return {configured,shareAfterEnd:config?.shareAfterEnd===true,rounds:await Promise.all(list.docs.map(async row=>{
+        const list = await tx.get(latestRounds.limit(30));
+        return {configured,shareAfterEnd:config?.shareAfterEnd===true,rounds:await Promise.all(list.docs.map(async (row,index)=>{
           const round = row.data() as Round;
-          const posts = await tx.get(row.ref.collection("logUpPosts").select("expiresAt","postedAt"));
+          const posts = await tx.get(row.ref.collection("logUpPosts").select("expiresAt","postedAt","late"));
           const items = await Promise.all(posts.docs.filter(p=>p.get("expiresAt").toMillis()>now).map(async p=>{
             const team = published.find(t=>t.id===p.id);
             const allowed = operator || own?.id===p.id || (game?.end && config?.shareAfterEnd===true);
             const place = allowed ? await tx.get(row.ref.collection("logUpLocations").doc(p.id)) : null;
-            return {team:p.id,name:team?.name ?? "チーム",postedAt:p.get("postedAt"),
+            return {team:p.id,name:team?.name ?? "チーム",postedAt:p.get("postedAt"),late:p.get("late")===true,
               location:place?.exists && place.get("expiresAt").toMillis()>now ? place.get("position") : null};
           }));
-          return {id:row.id,...round,posts:items,canPost:!!own && !!game && !game.end &&
-            game.runningSince!==null && now<round.closesAt && !posts.docs.some(p=>p.id===own.id)};
+          return {id:row.id,...round,posts:items,canPost:configured && !!own && !!game && !game.end &&
+            game.runningSince!==null && (now<round.closesAt || index===0) && !posts.docs.some(p=>p.id===own.id)};
         }))};
       }
       if (!validRound(input.round)) return reject();
@@ -122,10 +123,13 @@ export function logUpStore(event:DocumentReference) {
       }
       if (!own || !configured || !config || !game || game.end || game.runningSince===null) throw new LogUpError(409,"log_up_closed");
       const round = await tx.get(ref);
-      if (!round.exists || now>=round.get("closesAt")) throw new LogUpError(409,"log_up_closed");
+      if (!round.exists) throw new LogUpError(409,"log_up_closed");
+      const late = now>=round.get("closesAt");
+      if (late && (await tx.get(latestRounds.limit(1))).docs[0]?.id!==round.id)
+        throw new LogUpError(409,"log_up_closed");
       const post = ref.collection("logUpPosts").doc(own.id);
       if ((await tx.get(post)).exists) throw new LogUpError(409,"already_posted");
-      tx.create(post,{postedAt:now,photos,expiresAt:Timestamp.fromMillis(now+config.photoDays*day)});
+      tx.create(post,{postedAt:now,late,photos,expiresAt:Timestamp.fromMillis(now+config.photoDays*day)});
       if (position) tx.create(ref.collection("logUpLocations").doc(own.id),{
         position,expiresAt:Timestamp.fromMillis(now+Math.min(config.locationDays,config.photoDays)*day),
       });

@@ -12,16 +12,16 @@ export function LogUpPair({outer,inner}:{outer:ReactNode;inner:ReactNode}){
   </div>;
 }
 
-export function LogUpCountdown({seconds}:{seconds:number}){
+export function LogUpCountdown({seconds,late=false}:{seconds:number;late?:boolean}){
   const minutes=String(Math.floor(seconds/60)).padStart(2,"0");
   const remainder=String(seconds%60).padStart(2,"0");
   return seconds>0
     ? <span className="log-countdown" role="timer" aria-label="受付終了まで">{minutes}:{remainder}</span>
-    : <span className="log-countdown">受付終了</span>;
+    : <span className={late?"log-late":"log-countdown"}>{late?"締切後・遅刻":"受付終了"}</span>;
 }
 
-export function LogUpCaptureScreen({review,title,seconds,busy=false,close,children,controls}:{
-  review:boolean;title:string;seconds?:number;busy?:boolean;close:()=>void;children:ReactNode;controls:ReactNode;
+export function LogUpCaptureScreen({review,title,seconds,late,busy=false,close,children,controls}:{
+  review:boolean;title:string;seconds?:number;late?:boolean;busy?:boolean;close:()=>void;children:ReactNode;controls:ReactNode;
 }){
   const dialog=useRef<HTMLDialogElement>(null);
   useEffect(()=>{
@@ -34,7 +34,7 @@ export function LogUpCaptureScreen({review,title,seconds,busy=false,close,childr
     aria-label={title} onCancel={event=>{event.preventDefault();if(!busy) close();}}>
     <div className="log-camera-header">
       <h3>{title}</h3>
-      {seconds!==undefined && <LogUpCountdown seconds={seconds}/>}
+      {seconds!==undefined && <LogUpCountdown seconds={seconds} late={late}/>}
       <button type="button" autoFocus disabled={busy} onClick={close}>閉じる</button>
     </div>
     <div className="log-camera-media">{children}</div>

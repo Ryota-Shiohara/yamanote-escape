@@ -8,7 +8,7 @@ export type LogUpTask = {
   photos?:string[];location?:ShotLocation|null;
 };
 export type ShotLocation = {latitude:number;longitude:number;accuracy:number;capturedAt:number};
-type Post = {team:string;name:string;location:ShotLocation|null};
+type Post = {team:string;name:string;location:ShotLocation|null;late?:boolean};
 type Round = {id:string;hour:number;closesAt:number;canPost:boolean;posts:Post[]};
 export type LogUpFeed = {configured:boolean;rounds:Round[]};
 const send = (task:Omit<LogUpTask,"action">) =>
@@ -43,9 +43,9 @@ function encode(video:HTMLVideoElement,fullFrame=false) {
   throw new Error();
 }
 
-function LogUpCamera({close,submit,seconds,available}:{
+function LogUpCamera({close,submit,seconds,available,late}:{
   close:()=>void;submit:(photos:string[],position:ShotLocation|null)=>Promise<void>;
-  seconds:number;available:boolean;
+  seconds:number;available:boolean;late:boolean;
 }){
   const [photos,setPhotos]=useState<string[]>([]);
   const [ready,setReady]=useState(false);
@@ -171,7 +171,7 @@ function LogUpCamera({close,submit,seconds,available}:{
   }
 
   return <LogUpCaptureScreen title={step===2?"投稿内容を確認":"LOG UP"} review={step===2}
-    seconds={seconds} busy={busy} close={close} controls={<>
+    seconds={seconds} late={late} busy={busy} close={close} controls={<>
       {error && <p className="log-camera-error" role="alert">{error}</p>}
       {available && step<2 && <div className="log-capture-actions">
         {error && !ready ? <button className="call" onClick={retake}>{step===0?"再試行":"最初から撮り直す"}</button>
@@ -179,7 +179,7 @@ function LogUpCamera({close,submit,seconds,available}:{
       </div>}
       {step===2 && <div className="log-review-actions">
         <button disabled={busy || !available} onClick={retake}>撮り直す</button>
-        <button className="call" disabled={busy || !available} onClick={()=>void post()}>{busy?"送信中…":"2枚を投稿"}</button>
+        <button className="call" disabled={busy || !available} onClick={()=>void post()}>{busy?"送信中…":late?"遅刻で投稿":"2枚を投稿"}</button>
       </div>}
       {!available && seconds>0 && <p>現在は投稿できません。</p>}
     </>}>
@@ -193,7 +193,7 @@ function LogUpCamera({close,submit,seconds,available}:{
 
 function message(error:unknown) {
   switch(error instanceof Error ? error.message : ""){
-    case "log_up_closed": return "受付時間外か、一時停止中です。";
+    case "log_up_closed": return "この回には投稿できません。最新の受付回と試合の進行状況を確認してください。";
     case "already_posted": return "この回はチームの投稿がすでにあります。";
     case "round_exists": return "この時間回はすでに作成されています。";
     case "photo_expired": return "写真の閲覧期限が過ぎました。";
@@ -232,7 +232,7 @@ function Published({post,loadPhotos,localMap}:{post:Post;loadPhotos:()=>Promise<
     return ()=>{active=false;observer.disconnect();};
   },[attempt]);
   return <article>
-    <h4><bdi>{post.name}</bdi></h4>
+    <h4><bdi>{post.name}</bdi>{post.late && <span className="log-late">遅刻</span>}</h4>
     {photos.length>0 ? <PhotoPair photos={photos}/> : <div ref={placeholder} className="log-photo-frame log-photo-placeholder">
       {error ? <div><p role="alert">{error}</p><button onClick={()=>{setError("");retry(n=>n+1);}}>再試行</button></div>
         : <span role="status">写真を読み込み中…</span>}
@@ -302,7 +302,9 @@ export function LogUpPanel({feed,running,simulatedNow,initialError="",localMap=f
     return ()=>window.clearInterval(timer);
   },[closesAt,simulatedNow]);
   const seconds=Math.max(0,Math.ceil(((closesAt??0)-(simulatedNow??Date.now()))/1000));
-  const available=!!round?.canPost && running && seconds>0;
+  const latest=round!==undefined && round.id===feed?.rounds[0]?.id;
+  const available=!!round?.canPost && running && (seconds>0 || latest);
+  const late=available && seconds===0;
   return <section className="live-log-up">
     <header className="log-feed-heading">
       <h2>LOG UP</h2>
@@ -319,14 +321,18 @@ export function LogUpPanel({feed,running,simulatedNow,initialError="",localMap=f
         <select aria-label="受付回" value={round.id} onChange={e=>{select(e.target.value);setCamera(undefined);}}>
           {feed.rounds.map(row=><option key={row.id} value={row.id}>{date.format(row.hour*3600000)}回</option>)}
         </select>
-        <LogUpCountdown seconds={seconds}/>
+        <LogUpCountdown seconds={seconds} late={late}/>
       </div>
-      {camera===round.id ? <LogUpCamera seconds={seconds} available={available} close={()=>setCamera(undefined)} submit={async (photos,location)=>{
-        if(simulatedNow===undefined && Date.now()>=round.closesAt) throw new Error("log_up_closed");
-        await submit(round.id,photos,location);
+      {camera===round.id ? <LogUpCamera seconds={seconds} available={available} late={late} close={()=>setCamera(undefined)} submit={async (photos,location)=>{
+        try {
+          await submit(round.id,photos,location);
+        } catch(e) {
+          if(e instanceof Error && e.message==="log_up_closed") await update();
+          throw e;
+        }
         setCamera(undefined);
         await update();
-      }}/> : available && <button className="call" onClick={()=>setCamera(round.id)}>撮影する</button>}
+      }}/> : available && <button className="call" onClick={()=>setCamera(round.id)}>{late?"遅刻で撮影する":"撮影する"}</button>}
       {!round.posts.length && <p>この回の投稿はまだありません。</p>}
       {round.posts.map(post=><Published key={round.id+":"+post.team} post={post} localMap={localMap} loadPhotos={()=>loadPhotos(round.id,post.team)}/>)}
     </>}
