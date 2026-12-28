@@ -35,3 +35,11 @@
 .history time {font:700 14px Arial,sans-serif;font-variant-numeric:tabular-nums}
 .live .feature button:not(.call):hover,.live .layers button:hover {background:#edf2ff;color:var(--blue)}
 .live .feature .call:hover {background:#0b38ae}
+.poi.stations.compact {width:9px;height:9px;border-width:1px}
+.poi.stations::before {content:"";position:absolute;inset:-6px}
+.poi.stations.named::after {content:attr(data-station);position:absolute;left:14px;top:-5px;font-size:12px;font-weight:700;color:#073e36;background:#fffffff0;padding:2px 4px;white-space:nowrap;pointer-events:none}
+.live .field>button.pin-label {max-width:calc(100% - 24px);white-space:normal;line-height:1.5;padding:8px 12px}
+.live .feature .stop {grid-template-columns:minmax(7em,1fr) 1.4fr auto;padding:9px 0}
+.stop b small {display:block;font-weight:400;font-size:11px}
+select.transit-search {background:white;color:#134bde;font-weight:600}
+.live .field>button.rail-filter {top:50px;bottom:auto;left:12px;right:auto;font-size:13px;min-height:40px}

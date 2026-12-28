@@ -2,10 +2,10 @@ import {useEffect,useRef,useState} from "react";
 import {QRCodeCanvas} from "qrcode.react";
 import read from "jsqr";
 import {Solo,starts,kinds,faults,type Point} from "../../../functions/src/solo";
-import {teamName,speeds,stations,type Snapshot} from "../../../functions/src/simulation";
+import {demoPoint,teamName,speeds,type Snapshot} from "../../../functions/src/simulation";
 import {GameFrame} from "./Game";
 import {modeNames} from "./Devices";
-import {loop} from "./transport";
+import {loop,rail} from "./transport";
 import {clock} from "./time";
 import "./rooms.css";
 import "./solo.css";
@@ -23,7 +23,7 @@ export default function SoloPlay({exit,initial}:{exit:()=>void;initial?:Snapshot
       sim.auto=initial.auto;sim.speed=initial.speed;
       initial.positions.forEach((position,i)=>{
         const n=Math.floor(position);
-        const point=loop[n].map((v,k)=>v+(loop[n+1][k]-v)*(position-n)) as Point;
+        const point=demoPoint(initial,i)??loop[n].map((v,k)=>v+(loop[n+1][k]-v)*(position-n)) as Point;
         sim.devices[i].forEach(d=>d.point=[...point]);
       });
       sim.sample();
@@ -37,6 +37,7 @@ export default function SoloPlay({exit,initial}:{exit:()=>void;initial?:Snapshot
   const [member,pick]=useState(0);
   const [tab,select]=useState(0);
   const [panel,show]=useState(0);
+  const [whole,asTeam]=useState(true);
   const [placing,place]=useState(false);
   const [flip,converted]=useState("");
   const [reason,write]=useState("");
@@ -69,7 +70,7 @@ export default function SoloPlay({exit,initial}:{exit:()=>void;initial?:Snapshot
     s.auto=false;
     if(both) pair.forEach(d=>d.point=[...point]);
     else device.point=point;
-    s.sample(target);place(false);refresh();
+    s.sample(target);if(placing && view!==target) switchView(-1);place(false);refresh();
   }
   function setup(start:boolean){
     s.count=draft.count;s.first=draft.first;s.sizes=[...draft.sizes];s.minutes=draft.minutes;
@@ -114,11 +115,11 @@ export default function SoloPlay({exit,initial}:{exit:()=>void;initial?:Snapshot
       tab={tab} select={n=>{place(false);select(n);}} events={g?.history}
       tools={<button className="demo-trigger" onClick={()=>open(0)}><b>ひとり</b>操作 ×{s.speed}</button>}
       warning={<>{mockActions}
-        {placing && <div className="sync-warning">{team.name} の{member+1}人目の移動先をタップ<button onClick={()=>place(false)}>取消</button></div>}
+        {placing && <div className="sync-warning placement">{team.name} の{whole?"チーム":(member+1)+"人目"}の移動先をタップ<button onClick={()=>place(false)}>取消</button></div>}
         {warnings.length>0 && <div className="sync-warning" role="alert">{warnings.join(" ／ ")}</div>}
         {!g && <div className="standby">{!s.ready?"未参加あり・編成を確認":s.scheduled?"開始まで "+(s.scheduled-s.now)+"秒":"受付中"}<button disabled={!s.ready} onClick={()=>{s.start();refresh();}}>開始</button></div>}
       </>}
-      field={{solo:true,locations:markers,placePoint:placing?p=>move(p,false):undefined}}
+      field={{solo:true,locations:markers,placePoint:placing?p=>move(p,whole):undefined}}
       practice={{entries:s.activity,complete:kind=>{
         if(s.running && g && view>=0 && !s.activity.some(a=>a.team===view&&a.kind===kind))
           s.activity.push({kind,team:view,elapsed:g.duration-g.remaining});
@@ -151,6 +152,16 @@ export default function SoloPlay({exit,initial}:{exit:()=>void;initial?:Snapshot
           <button className="to-list" onClick={exit}>デモ一覧に戻る</button>
         </>}
         {panel===1 && <>
+          {targetChooser}{memberChooser}
+          <label>地図での配置<select value={whole?"team":"member"} onChange={e=>asTeam(e.target.value==="team")}>
+            <option value="team">チーム全員</option><option value="member">選択端末のみ</option>
+          </select></label>
+          <div className="demo-row">
+            <button className="primary" disabled={!s.running} onClick={()=>{select(0);place(true);close();}}>地図で配置</button>
+            <select value="" aria-label="チームの移動先" onChange={e=>move([...rail[+e.target.value].point] as Point)}><option value="" disabled>駅へ移動</option>
+              {rail.map(({name},i)=><option key={i} value={i}>{name}</option>)}</select>
+          </div>
+          <small>地図で配置後、他チームの位置は運営視点で確認できます。</small>
           <label>鬼への公開形式<select value={s.format} onChange={e=>{s.format=e.target.value as typeof s.format;refresh();}}>
             {Object.entries(modeNames).map(([key,name])=><option key={key} value={key}>{name}</option>)}
           </select></label>
@@ -158,18 +169,12 @@ export default function SoloPlay({exit,initial}:{exit:()=>void;initial?:Snapshot
             {[500,200,50].map(n=><option key={n} value={n}>{n}m</option>)}</select></label>
           <label>公開間隔<select value={s.update} onChange={e=>{s.update=+e.target.value;refresh();}}>
             <option value={0}>陣営・人数に連動</option>{[10,15,30,45,60,120,300].map(n=><option key={n} value={n}>{n}秒</option>)}</select></label>
-          {targetChooser}{memberChooser}
           <label>端末状態<select value={device.fault} onChange={e=>{
             device.fault=e.target.value as typeof device.fault;
             if(device.fault==="revoked")device.feed={};
             s.sample();refresh();
           }}>{Object.entries(faults).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
           <small>{device.feed.latest?"最終測位 "+(s.now-device.feed.latest.measuredAt)+"秒前 ／ 精度 "+device.feed.latest.accuracy+"m":"測位なし"}　手動配置は即時反映</small>
-          <div className="demo-row">
-            <button className="primary" disabled={!s.running} onClick={()=>{select(0);place(true);close();}}>地図で配置</button>
-            <select value="" aria-label="チームの移動先" onChange={e=>move([...loop[+e.target.value]] as Point)}><option value="" disabled>駅へ移動</option>
-              {stations.map((name,i)=><option key={i} value={i}>{name}</option>)}</select>
-          </div>
           <div className="demo-row">
             <button disabled={pair.length<2} onClick={()=>move([pair[1-member].point[0]+.006,pair[1-member].point[1]],false)}>ペア離脱</button>
             <button disabled={pair.length<2} onClick={()=>move([...pair[1-member].point],false)}>合流</button>

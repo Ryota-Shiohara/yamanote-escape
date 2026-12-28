@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { missions, stops, type Place } from "./transport";
+import { missions, stops, routes, matches, normalize, type Place } from "./transport";
 import type { GameEvent } from "../../../functions/src/game";
 import type { Activity } from "../../../functions/src/simulation";
 import { clock } from "./time";
@@ -27,19 +27,23 @@ export function Navigation({hunter,tab,select}:{hunter:boolean;tab:number;select
 export function Transport({locate}:Pick<Props,"locate">) {
   const [bus,toggle]=useState(false);
   const [query,search]=useState("");
-  const filter=(s:string)=>s.normalize("NFKC").replace(/\s/g,"").toLowerCase();
-  const rows=stops.filter(p=>(p.layer==="stops")===bus && filter(p.name+p.line).includes(filter(query)));
+  const [route,choose]=useState("");
+  const rows=stops.filter(p=>(p.layer==="stops")===bus && matches(p,route) &&
+    normalize(p.name+p.line).includes(normalize(query).replace(/駅$/,"")));
   return <>
     <h2>交通機関</h2>
     <div className="segment">{["駅","バス停"].map((title,i)=><button key={i} aria-pressed={bus===!!i}
       onClick={()=>{toggle(!!i);search("");}}>{title}</button>)}</div>
+    {!bus && <select className="transit-search" aria-label="路線で絞り込む" value={route} onChange={e=>choose(e.target.value)}>
+      <option value="">すべての路線</option>{routes.map(r=><option key={r}>{r}</option>)}
+    </select>}
     <input type="search" className="transit-search" aria-label="交通機関を検索" value={query}
       placeholder={bus?"停留所名・系統で検索":"駅名・路線で検索"} onChange={e=>search(e.target.value)}/>
-    <p className="notice">参考地点のみ。きっぷの対象区間・境界内の経路・乗り場は未確認です。</p>
+    <p className="notice">{bus?"参考地点のみ。":"国土数値情報（鉄道2024年）を加工。山手線上と境界付近の駅も含みます。"}きっぷの対象区間・境界内の経路・乗り場は未確認です。</p>
     <small>{rows.length}件　／　選ぶと地図に表示</small>
     {!rows.length && <p>該当する地点はありません。</p>}
     {rows.map(p=><button key={p.name} className="stop" onClick={()=>locate(p)}>
-      <b>{p.name}</b><span>{p.line}</span><span aria-hidden="true">↗</span>
+      <b>{p.name}{p.edge && <small>境界付近</small>}</b><span>{p.line}</span><span aria-hidden="true">↗</span>
     </button>)}
   </>;
 }
