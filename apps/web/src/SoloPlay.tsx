@@ -3,6 +3,7 @@ import {QRCodeCanvas} from "qrcode.react";
 import read from "jsqr";
 import {Solo,starts,kinds,faults,type Point} from "../../../functions/src/solo";
 import {demoPoint,teamName,speeds,type Snapshot} from "../../../functions/src/simulation";
+import {SoloLogUp} from "./SoloLogUp";
 import {GameFrame} from "./Game";
 import {modeNames} from "./Devices";
 import {loop,rail} from "./transport";
@@ -109,9 +110,15 @@ export default function SoloPlay({exit,initial}:{exit:()=>void;initial?:Snapshot
     <button onClick={()=>open(1)}>位置</button>
     <button onClick={()=>open(2)}>{s.queue.length?"保留 "+s.queue.length:view>=0&&!teams[view].hunter?"QR提示":"捕獲"}</button>
   </div>;
+  const teamsWithView=teams.map((t,i)=>({...t,mine:view===i,area:markers.find(m=>m.team===i)?.area}));
+  const practice:import("./Tabs").Practice={entries:s.activity,complete:kind=>{
+    if(s.running && g && view>=0 && !s.activity.some(a=>a.team===view && a.kind===kind))
+      s.activity.push({kind,team:view,elapsed:g.duration-g.remaining});
+    refresh();
+  }};
   return <>
     <GameFrame demo phase={phase} end={g?.end??null} duration={s.minutes*60000} left={g?.remaining??s.minutes*60000}
-      teams={teams.map((t,i)=>({...t,mine:view===i,area:markers.find(m=>m.team===i)?.area}))}
+      teams={teamsWithView}
       tab={tab} select={n=>{place(false);select(n);}} events={g?.history}
       tools={<button className="demo-trigger" onClick={()=>open(0)}><b>ひとり</b>操作 ×{s.speed}</button>}
       warning={<>{mockActions}
@@ -120,11 +127,9 @@ export default function SoloPlay({exit,initial}:{exit:()=>void;initial?:Snapshot
         {!g && <div className="standby">{!s.ready?"未参加あり・編成を確認":s.scheduled?"開始まで "+(s.scheduled-s.now)+"秒":"受付中"}<button disabled={!s.ready} onClick={()=>{s.start();refresh();}}>開始</button></div>}
       </>}
       field={{solo:true,locations:markers,placePoint:placing?p=>move(p,whole):undefined}}
-      practice={{entries:s.activity,complete:kind=>{
-        if(s.running && g && view>=0 && !s.activity.some(a=>a.team===view&&a.kind===kind))
-          s.activity.push({kind,team:view,elapsed:g.duration-g.remaining});
-        refresh();
-      }}}>
+      soloLogUp={<SoloLogUp key={s.generation} active={tab===2} running={phase==="running"}
+        view={view} teams={teamsWithView} practice={practice}/>}
+      practice={practice}>
       {markers.map(m=><p key={m.team+"-"+m.member}>{teamName(m.team)}　{m.area}　{s.now-m.measuredAt}秒前</p>)}
       <button onClick={()=>open(0)}>シミュレーション操作</button>
       <button onClick={exit}>デモ一覧に戻る</button>

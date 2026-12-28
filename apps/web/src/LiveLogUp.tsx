@@ -5,17 +5,17 @@ import "./log-up.css";
 
 export type LogUpTask = {
   action:"log_up"; command:"list"|"photo"|"submit"|"open"; round?:string;team?:string;
-  photos?:string[];location?:Location|null;
+  photos?:string[];location?:ShotLocation|null;
 };
-type Location = {latitude:number;longitude:number;accuracy:number;capturedAt:number};
-type Post = {team:string;name:string;location:Location|null};
+export type ShotLocation = {latitude:number;longitude:number;accuracy:number;capturedAt:number};
+type Post = {team:string;name:string;location:ShotLocation|null};
 type Round = {id:string;hour:number;closesAt:number;canPost:boolean;posts:Post[]};
 type Feed = {configured:boolean;rounds:Round[];shareAfterEnd:boolean};
 const send = (task:Omit<LogUpTask,"action">) =>
   roster({action:"log_up",...task},AbortSignal.timeout(15000));
 const date = new Intl.DateTimeFormat("ja-JP",{timeZone:"Asia/Tokyo",month:"numeric",day:"numeric",hour:"numeric"});
 
-function locate(): Promise<Location|null> {
+function locate(): Promise<ShotLocation|null> {
   return new Promise(resolve=>{
     if (!navigator.geolocation) return resolve(null);
     navigator.geolocation.getCurrentPosition(({coords,timestamp})=>resolve({
@@ -40,7 +40,7 @@ function encode(video:HTMLVideoElement) {
   throw new Error();
 }
 
-function Camera({close,submit,shareAfterEnd}:{shareAfterEnd:boolean;close:()=>void;submit:(photos:string[],position:Location|null)=>Promise<void>}){
+export function LogUpCamera({close,submit,shareAfterEnd=false,local=false}:{shareAfterEnd?:boolean;local?:boolean;close:()=>void;submit:(photos:string[],position:ShotLocation|null)=>Promise<void>}){
   const [photos,setPhotos]=useState<string[]>([]);
   const [consent,setConsent]=useState(false);
   const [ready,setReady]=useState(false);
@@ -48,8 +48,13 @@ function Camera({close,submit,shareAfterEnd}:{shareAfterEnd:boolean;close:()=>vo
   const [error,setError]=useState("");
   const video=useRef<HTMLVideoElement>(null);
   const stream=useRef<MediaStream|null>(null);
-  const position=useRef<Promise<Location|null>>(Promise.resolve(null));
+  const position=useRef<Promise<ShotLocation|null>>(Promise.resolve(null));
   const step=photos.length;
+  const mounted=useRef(false);
+  useEffect(()=>{
+    mounted.current=true;
+    return ()=>{mounted.current=false;};
+  },[]);
   useEffect(()=>{
     if(step>=2) return;
     let active=true;
@@ -87,7 +92,7 @@ function Camera({close,submit,shareAfterEnd}:{shareAfterEnd:boolean;close:()=>vo
     <h3>{step===0?"外カメラで撮影":step===1?"内カメラで撮影":"投稿内容を確認"}</h3>
     <p>安全に立ち止まれる場所で、周囲の人が写り込まないように撮影してください。</p>
     {step===0 && <label className="log-consent"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/>
-      撮影地点を保存する（開催中は自チームと運営{shareAfterEnd?"。終了後は全チームが閲覧できます":"が閲覧できます"}）
+      {local?"撮影地点をこのシミュレーションに保存する":`撮影地点を保存する（開催中は自チームと運営${shareAfterEnd?"。終了後は全チームが閲覧できます":"が閲覧できます"}）`}
     </label>}
     {step<2 ? <>
       <video key={step} ref={video} autoPlay muted playsInline onCanPlay={()=>setReady(true)}/>
@@ -96,10 +101,13 @@ function Camera({close,submit,shareAfterEnd}:{shareAfterEnd:boolean;close:()=>vo
       <PhotoPair photos={photos}/>
       <button className="call" disabled={busy} onClick={async()=>{
         setBusy(true);setError("");
-        try {await submit(photos.map(photo=>photo.split(",")[1]),await position.current);}
+        try {
+          const capturedLocation=await position.current;
+          if(mounted.current) await submit(photos.map(photo=>photo.split(",")[1]),capturedLocation);
+        }
         catch (e) {setError(message(e));}
         finally {setBusy(false);}
-      }}>{busy?"送信中…":"2枚を投稿"}</button>
+      }}>{busy?(local?"保存中…":"送信中…"):(local?"テスト投稿":"2枚を投稿")}</button>
     </>}
     {step>0 && <button disabled={busy} onClick={()=>{setError("");setReady(false);setPhotos([]);}}>撮り直す</button>}
     {error && <p role="alert">{error}</p>}
@@ -117,7 +125,7 @@ function message(error:unknown) {
   }
 }
 
-function PhotoPair({photos}:{photos:string[]}){
+export function PhotoPair({photos}:{photos:string[]}){
   return <div className="pair-shots">{photos.map((photo,i)=><img key={i} src={photo} alt={i===0?"外カメラの写真":"内カメラの写真"}/>)}</div>;
 }
 
@@ -184,7 +192,7 @@ export function LiveLogUp({operator=false,running}:{operator?:boolean;running:bo
         {feed.rounds.map(row=><option key={row.id} value={row.id}>{date.format(row.hour*3600000)}回</option>)}
       </select></label>
       <p>受付締切 {new Intl.DateTimeFormat("ja-JP",{timeZone:"Asia/Tokyo",hour:"2-digit",minute:"2-digit",second:"2-digit"}).format(round.closesAt)}</p>
-      {camera===round.id ? <Camera shareAfterEnd={feed.shareAfterEnd} close={()=>setCamera(undefined)} submit={async (photos,location)=>{
+      {camera===round.id ? <LogUpCamera shareAfterEnd={feed.shareAfterEnd} close={()=>setCamera(undefined)} submit={async (photos,location)=>{
         await send({command:"submit",round:round.id,photos,location});
         setCamera(undefined);
         await update();

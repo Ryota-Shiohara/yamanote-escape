@@ -150,11 +150,11 @@ type FrameProps = Pick<State,"phase"|"duration"|"end"> & {
   left: number; tab: number; select: (tab:number)=>void;
   admin?: boolean; demo?: boolean; liveLogUp?:boolean;
   tools: React.ReactNode; field?: FieldProps; events?:GameEvent[]; practice?:Practice; warning?: React.ReactNode;
-  controls?: React.ReactNode; children?: React.ReactNode;
+  soloLogUp?:React.ReactNode; controls?: React.ReactNode; children?: React.ReactNode;
   teamAction?: (index:number)=>React.ReactNode;
 };
 export function GameFrame({phase, duration, end, teams, left, tab, select, admin, demo,
-  tools, field, events, practice, warning, controls, children, teamAction,liveLogUp}: FrameProps) {
+  tools, field, events, practice, warning, controls, children, teamAction,liveLogUp,soloLogUp}: FrameProps) {
   const mine = teams.find(t=>t.mine);
   const runners = teams.filter(t=>!t.hunter);
   const done = phase==="ended";
@@ -195,7 +195,8 @@ export function GameFrame({phase, duration, end, teams, left, tab, select, admin
     {duration>0 && <div className="gauge"><div style={{width:100*left/duration+"%"}}/></div>}
     {warning}
     {!admin && !done && <Field {...field} focus={focus} visible={tab===0}/>}
-    {!panel && tab!==0 && <div key={tab} className="live-panel feature">
+    {!done && soloLogUp && <div className="live-panel feature" hidden={tab!==2}>{soloLogUp}</div>}
+    {!panel && tab!==0 && !(tab===2 && soloLogUp) && <div key={tab} className="live-panel feature">
       {tab===1 && <Transport locate={locate}/>}
       {tab===2 && (liveLogUp?<LiveLogUp running={running}/>:<LogUp key={viewer} teams={teams} practice={practice} running={running}/>)}
       {tab===3 && <RoleTab teams={teams} practice={practice} running={running} locate={locate}/>}
