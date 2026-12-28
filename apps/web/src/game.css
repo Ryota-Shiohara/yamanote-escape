@@ -16,8 +16,6 @@
 .field {overflow:hidden}
 .field .map {position:absolute;inset:0}
 .field .map svg {height:100%;top:0}
-.live .field>button,.field .key {position:absolute;width:auto;right:12px;bottom:40px;padding:0 14px;border:1px solid #abb9ce;border-radius:5px;background:white}
-.field .key {top:10px;left:12px;bottom:auto;right:auto;padding:6px 10px;font-size:12px;font-weight:bold;pointer-events:none}
 .live .maplibregl-ctrl-attrib-button {width:28px;height:28px;min-height:0;margin:0;background-color:white;border-radius:50%}
 .live-panel {background:white;padding:20px max(5%,calc((100% - 560px)/2));border-top:1px solid #c9d0db}
 .live-panel h2 {font-size:21px;font-weight:800;margin:10px 0}

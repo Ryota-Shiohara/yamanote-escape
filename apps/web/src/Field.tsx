@@ -1,5 +1,6 @@
 import {boundary,districts} from "../../../functions/src/fieldData";
 import {railSource,routeColor,stationPaint,yamanote} from "./railStyle";
+import {Icon,MapInfo,LineInfo} from "./MapTools";
 import {fieldStyle} from "./fieldStyle";
 import {pinGroups} from "./pinGroups";
 import { useEffect, useRef, useState } from "react";
@@ -18,9 +19,17 @@ export function Field({solo,placePoint,locations,pins,focus,visible}: FieldProps
   const sheet = useRef<HTMLDialogElement>(null);
   const [show,set] = useState({teams:true,tracks:false,stations:false,bus:false,stops:false,missions:false,boundary:true});
   const [surroundings,reveal]=useState(false);
+  const [buildings,showBuildings]=useState(true);
+  const [lines,lineInfo]=useState<string[]>([]);
+  const compass=useRef<SVGSVGElement>(null);
   const [detail,inspect]=useState<LocationPin[]>([]);
   const signature=locations?.map(m=>[m.team,m.member,m.area].join("/")).join(",");
   const [label,highlight] = useState<Place>();
+  function clearInfo(){inspect([]);highlight(undefined);lineInfo([]);}
+  function filterRail(name:string){
+    clearInfo();choose(name);
+    set(old=>({...old,stations:true,tracks:true}));
+  }
   const points = useRef<{place:Place; marker:import("maplibre-gl").Marker}[]>([]);
   const markers = useRef<import("maplibre-gl").Marker[]>([]);
   const placeRef=useRef(placePoint);
@@ -39,17 +48,35 @@ export function Field({solo,placePoint,locations,pins,focus,visible}: FieldProps
     let active = true;
     const timer = window.setTimeout(()=>fallback(true),15000);
     async function draw() {
-      const { Map, Marker } = await import("maplibre-gl");
+      const { Map, Marker, ScaleControl } = await import("maplibre-gl");
       if (!active || !host.current) return;
-      const padding = count || locations ? {top:54,bottom:88,left:28,right:28} : 26;
+      const padding=()=>{
+        const h=host.current?.clientHeight??0;
+        return {top:Math.min(32,h*.09),bottom:Math.min(86,h*.22),left:28,right:28};
+      };
       map = new Map({
-        container:host.current, bounds, fitBoundsOptions:{padding},
-        dragRotate:false, touchPitch:false, maxZoom:17, minZoom:8,
+        container:host.current, bounds, fitBoundsOptions:{padding:padding()},
+        dragRotate:true, touchPitch:false, pitchWithRotate:false, maxPitch:0, maxZoom:17,
         style:fieldStyle(boundary),
         renderWorldCopies:false,
       });
       instance.current=map;
-      map.touchZoomRotate.disableRotation();
+      // 全域表示と縮小限界は同じカメラを使い、非表示のタブでは再計算しない。
+      function fitField(resetView:boolean){
+        if(!map || !host.current?.clientHeight || host.current.clientWidth<=56) return;
+        const full=map.getZoom()<=map.getMinZoom()+0.001;
+        const view=map.cameraForBounds(bounds,{padding:padding(),bearing:0});
+        if(!view) return;
+        map.setMinZoom(view.zoom);
+        if(resetView || (full && map.getBearing()===0)) map.jumpTo(view);
+      }
+      fitField(true);
+      reset.current=()=>fitField(true);
+      map.on("resize",()=>fitField(false));
+      map.addControl(new ScaleControl({unit:"metric",maxWidth:84}),"bottom-left");
+      map.on("rotate",()=>{
+        if(map && compass.current) compass.current.style.transform="rotate("+(-map.getBearing())+"deg)";
+      });
       for(const place of count||solo?[...stops,...missions]:stops) {
         const element=document.createElement("div");
         element.className="poi "+place.layer;
@@ -60,7 +87,7 @@ export function Field({solo,placePoint,locations,pins,focus,visible}: FieldProps
         element.onclick=e=>{
           e.stopPropagation();
           if(placeRef.current) placeRef.current([place.point[0],place.point[1]]);
-          else {inspect([]);highlight(place);}
+          else {clearInfo();highlight(place);}
         };
         const marker = new Marker({element}).setLngLat([place.point[0],place.point[1]]).addTo(map);
         points.current.push({place,marker});
@@ -71,9 +98,19 @@ export function Field({solo,placePoint,locations,pins,focus,visible}: FieldProps
         element.textContent = String(i+1);
         markers.current.push(new Marker({element}).setLngLat([loop[0][0],loop[0][1]]).addTo(map));
       }
-      map.on("click",e=>placeRef.current?.([e.lngLat.lng,e.lngLat.lat]));
+      map.on("click",e=>{
+        clearInfo();
+        if(placeRef.current){placeRef.current([e.lngLat.lng,e.lngLat.lat]);return;}
+        if(!map?.getLayer("tracks")) return;
+        const {x,y}=e.point;
+        const masked=map.getPaintProperty("outside","fill-opacity")===1 &&
+          map.queryRenderedFeatures(e.point,{layers:["outside"]}).length>0;
+        const hits=map.queryRenderedFeatures([[x-7,y-7],[x+7,y+7]],{
+          layers:masked?["rail"]:["tracks","rail","bus"],
+        });
+        lineInfo([...new Set(hits.map(f=>f.layer.id==="rail"?yamanote:f.layer.id==="bus"?bus[0].line:String(f.properties.route)))]);
+      });
       map.on("zoomend",()=>setZoom(map?.getZoom()??0));
-      reset.current = ()=>map?.fitBounds(bounds,{padding,duration:0});
       map.on("error",()=>{ if(active) fallback(true); });
       map.once("load",()=>{
         if (!active || !map) return;
@@ -109,7 +146,7 @@ export function Field({solo,placePoint,locations,pins,focus,visible}: FieldProps
     if (!focus) return;
     if(!matches(focus,route)) choose("");
     set(old=>({...old,[focus.layer]:true}));
-    inspect([]);highlight(focus);
+    clearInfo();highlight(focus);
     if (ready) instance.current?.jumpTo({center:[focus.point[0],focus.point[1]],zoom:14});
   },[focus,ready]);
   useEffect(()=>{
@@ -123,7 +160,11 @@ export function Field({solo,placePoint,locations,pins,focus,visible}: FieldProps
   useEffect(()=>{
     if(!ready) return;
     const map=instance.current;
-    if(map?.getLayer("outside")) map.setLayoutProperty("outside","visibility",surroundings?"none":"visible");
+    if(map?.getLayer("outside")){
+      map.setPaintProperty("outside","fill-color",surroundings?"#7389ab":"#cfd8e1");
+      map.setPaintProperty("outside","fill-opacity",surroundings?0.29:1);
+      map.setLayoutProperty("buildings","visibility",buildings?"visible":"none");
+    }
     const loopVisible=show.tracks && (!route || route===yamanote);
     if(map?.getLayer("rail")) map.setPaintProperty("rail","line-color",loopVisible?routeColor(yamanote):"#134bde");
     for(const key of ["edge","rail","tracks","bus"] as const) {
@@ -146,7 +187,7 @@ export function Field({solo,placePoint,locations,pins,focus,visible}: FieldProps
       el.classList.toggle("focused",place.name===label?.name && place.layer===label.layer);
     }
     for(const marker of markers.current) marker.getElement().style.display=show.teams?"":"none";
-  },[show,label,ready,route,zoom,surroundings]);
+  },[show,label,ready,route,zoom,surroundings,buildings]);
   useEffect(()=>{
     if (!ready) return;
     pins?.forEach(({position:p,point,hunter,selected,coarse},i)=>{
@@ -190,7 +231,7 @@ export function Field({solo,placePoint,locations,pins,focus,visible}: FieldProps
           element.textContent=group.length>1?(item.hunter?"鬼":"逃")+"×"+group.length:
             item.label+(item.member===undefined?"":"-"+(item.member+1));
           element.setAttribute("aria-label",group.map(m=>"チーム"+m.label+" "+m.area).join("、"));
-          element.onclick=e=>{e.stopPropagation();if(placeRef.current){placeRef.current(item.point);return;}inspect(group);highlight(undefined);};
+          element.onclick=e=>{e.stopPropagation();if(placeRef.current){placeRef.current(item.point);return;}clearInfo();inspect(group);};
           drawn.push(new Marker({element}).setLngLat(item.point).addTo(map));
         }
       };
@@ -202,24 +243,42 @@ export function Field({solo,placePoint,locations,pins,focus,visible}: FieldProps
   return <div className="field" hidden={!visible}>
     <div ref={host} style={{position:"absolute",inset:0,visibility:offline?"hidden":"visible"}}/>
     {(offline || !ready) && <MapArt field mask={!surroundings} boundary={show.boundary} pins={show.teams?pins:undefined}/>}
-    <div className="key">{offline?"模式図":ready?"山手線（参考境界）":"地図を読込中"}　·　{locations?(offline?"位置表示不可":locations.length?(solo?"模擬GPS・点線は概略":"実GPS・点線は概略"):"共有位置なし"):pins?(pins.some(p=>p.coarse)?"点線は概略（仮）":"架空位置"):"位置共有なし"}</div>
-    {route && (show.stations || show.tracks) && !offline &&
-      <button className="rail-filter" style={{borderLeft:"5px solid "+routeColor(route)}} onClick={()=>choose("")}>{route}　×</button>}
-    <button className="layer-btn" aria-haspopup="dialog" onClick={()=>sheet.current?.showModal()}>
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>レイヤー
-    </button>
-    {!!detail.length && !label && <button className="pin-label gps-info" onClick={()=>inspect([])}>
-      {detail.map(m=><span key={m.team+"-"+m.member}>TEAM {m.label}{m.member===undefined?"":"-"+(m.member+1)}　{m.area}</span>)}　閉じる
+    {(offline || !ready) && <div className="field-status" role="status">{offline?"模式図・位置表示に制限あり":"地図を読込中"}</div>}
+    {!offline && ready && <button className="compass" title="北を上に戻す" aria-label="北を上に戻す" onClick={()=>instance.current?.resetNorth()}>
+      <svg ref={compass} width="28" height="28" viewBox="0 0 28 28" aria-hidden="true">
+        <path fill="#df3548" d="M14 1L20 15L14 12L8 15Z"/><path fill="#475a74" d="M14 27L8 15L14 12L20 15Z"/>
+      </svg>
     </button>}
-    {label && matches(label,route) && show[label.layer] && <button className="pin-label station-detail" onClick={()=>highlight(undefined)}>{label.name}　{offline?"表示不可":label.lines?label.lines.map(line=>
-        <span key={line} className="line-name" style={{borderColor:routeColor(line)}}>{line}</span>):label.line} ×</button>}
+    <div className="map-tools">
+      <button aria-label="レイヤー" title="レイヤー" aria-haspopup="dialog" onClick={()=>sheet.current?.showModal()}><Icon name="layers"/></button>
+      <button aria-label="鉄道路線と駅" title="鉄道路線と駅" disabled={offline || !ready} aria-pressed={show.tracks && show.stations}
+        onClick={()=>{
+          clearInfo();
+          const enabled=!(show.tracks && show.stations);
+          set({...show,tracks:enabled,stations:enabled});
+        }}><Icon name="train"/></button>
+      {route && (show.stations || show.tracks) && !offline &&
+        <button title={route+"の絞り込みを解除"} aria-label={route+"の絞り込みを解除"} style={{color:routeColor(route)}}
+          onClick={()=>filterRail("")}><Icon name="reset"/></button>}
+      {offline ? <button aria-label="地図を再読込" onClick={()=>{clearInfo();loaded(false);fallback(false);reload(retry+1);}}><Icon name="retry"/></button> :
+        <button aria-label="全域を表示" title="全域を表示" disabled={!ready} onClick={()=>{clearInfo();reset.current();}}><Icon name="fit"/></button>}
+    </div>
+    {!offline && lines.length>0 && <MapInfo close={clearInfo}><LineInfo names={lines} select={filterRail}/></MapInfo>}
+    {!!detail.length && !label && <MapInfo close={clearInfo}><div className="gps-info">
+      {detail.map(m=><span key={m.team+"-"+m.member}>TEAM {m.label}{m.member===undefined?"":"-"+(m.member+1)}　{m.area}</span>)}
+    </div></MapInfo>}
+    {label && matches(label,route) && show[label.layer] && <MapInfo close={clearInfo}><div className="station-detail">
+      <strong>{label.name}</strong>{offline?"表示不可":label.lines?label.lines.map(line=>
+        <span key={line} className="line-name" style={{borderColor:routeColor(line)}}>{line}</span>):label.line}
+    </div></MapInfo>}
     <dialog className="layers" ref={sheet} aria-label="地図レイヤー">
       <div><strong>地図レイヤー</strong><button onClick={()=>sheet.current?.close()}>閉じる</button></div>
       <p>境界・駅・区は国土数値情報（鉄道2024年・行政区域2025年）を加工。境界は目安です。ピンをタップすると公開範囲を確認できます。</p>
-      <p>外側を隠しても、範囲外のチームのピンは残ります。</p>
-      <label>山手線の外側を表示<input type="checkbox" checked={surroundings} onChange={e=>reveal(e.target.checked)}/></label>
+      <p>{solo?"模擬GPS":locations?"実GPS":pins?"架空位置":""}　点線は概略位置。外側を隠してもチームのピンは残ります。</p>
+      <label>山手線の外側を表示<input type="checkbox" checked={surroundings} onChange={e=>{lineInfo([]);reveal(e.target.checked);}}/></label>
+      <label>建物の形状<small>拡大時のみ</small><input type="checkbox" disabled={offline} checked={buildings} onChange={e=>showBuildings(e.target.checked)}/></label>
       <select aria-label="駅・鉄道路線の絞り込み" className="transit-search" value={route} disabled={offline} onChange={e=>{
-        choose(e.target.value);highlight(undefined);set({...show,stations:true});
+        filterRail(e.target.value);
       }}>
         <option value="">すべての路線</option>{routes.map(r=><option key={r}>{r}</option>)}
       </select>
@@ -228,10 +287,8 @@ export function Field({solo,placePoint,locations,pins,focus,visible}: FieldProps
           offline && (key!=="teams" || !!locations) && key!=="boundary"?"模式図では無効":"";
         return <label key={key}><span>{layers[key]}</span><small>{reason}</small>
           <input type="checkbox" disabled={!!reason} checked={!reason && show[key]}
-            onChange={()=>set({...show,[key]:!show[key]})}/></label>;
+            onChange={()=>{clearInfo();set({...show,[key]:!show[key]});}}/></label>;
       })}
     </dialog>
-    {offline ? <button onClick={()=>{ loaded(false); fallback(false); reload(retry+1); }}>地図を再読込</button> :
-      ready && <button onClick={()=>{inspect([]);highlight(undefined);reset.current();}}>全域を表示</button>}
   </div>;
 }

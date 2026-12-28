@@ -38,5 +38,4 @@
 .field .gps-marker.hunter {border-radius:4px;background:#111419}
 .field .gps-marker.wide {border-style:dashed}
 .live .field .gps-marker {width:auto;min-height:34px;min-width:34px;cursor:pointer}
-.live .field>button.gps-info {display:block;max-width:calc(100% - 24px);max-height:45%;height:auto;overflow:auto;text-align:left;line-height:1.6;white-space:normal}
 .gps-info span {display:block}

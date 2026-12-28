@@ -1,0 +1,25 @@
+.map-tools {position:absolute;inset:auto 12px 39px;display:flex;gap:8px;pointer-events:none}
+.live .map-tools button,.live .field>button.compass {
+  width:44px;height:44px;padding:0;border:1px solid #c5ceda;border-radius:8px;color:#142844;
+  box-shadow:0 1px 4px #15294221;pointer-events:auto;background:white;
+}
+.live .map-tools button:last-child {margin-left:auto}
+.live .map-tools button[aria-pressed=true] {background:var(--blue);color:white;border-color:var(--blue)}
+.live .field>button.compass {position:absolute;top:12px;right:12px}
+.field .maplibregl-ctrl-scale {border:2px solid #24344d;border-top:none;background:#ffffffdb;color:#182940;font-size:12px;font-weight:bold;line-height:16px}
+.field .maplibregl-ctrl-bottom-left {pointer-events:none}
+.field .maplibregl-ctrl-bottom-left .maplibregl-ctrl-scale {margin:0 0 6px 12px;pointer-events:none}
+.field .maplibregl-ctrl-attrib {max-width:calc(100vw - 114px)}
+.live .field .pin-label {position:absolute;left:12px;right:12px;bottom:92px;background:white;border:1px solid #bcc9d9;border-radius:8px;
+  padding:6px 4px 6px 12px;display:flex;align-items:flex-start;max-height:45%;box-shadow:0 1px 5px #15294218;font-size:14px}
+.pin-label>div {flex:1;min-width:0;overflow:auto;min-height:0;align-self:stretch;overscroll-behavior:contain}
+.live .pin-label button {width:44px;flex:none;padding:0}
+.station-detail {display:flex;flex-wrap:wrap;align-items:center;min-height:44px;gap:6px 10px;padding:5px 0}
+.station-detail .line-name {border-left:4px solid;padding-left:5px;font-size:13px}
+.route-info>div {display:flex;align-items:flex-start;padding:6px 0}
+.route-info>div+div {border-top:1px solid #dae1ea}
+.route-info>div>div {flex:1;border-left:5px solid;padding-left:10px}
+.route-info summary {line-height:28px;text-align:left;color:var(--blue)}
+.route-info p {margin:4px 0 8px;font-size:13px;line-height:1.8}
+.gps-info {padding:10px 0}
+.field-status {position:absolute;left:12px;top:12px;padding:4px 8px;background:white;font-size:13px}

@@ -1,8 +1,6 @@
 .live nav[aria-label] {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-top:1px solid #ced7e2}
 .live nav[aria-label] button {min-width:0;white-space:nowrap;font-size:clamp(11px,3vw,13px)}
 .live .field[hidden] {display:none}
-.live .field>button.layer-btn {left:12px;right:auto;gap:6px}
-.live .field>button.pin-label {left:12px;bottom:92px;color:#101c30}
 .layers {margin:auto auto 0;width:min(100%,480px);padding:10px 20px max(18px,env(safe-area-inset-bottom));color:inherit}
 .layers::backdrop {background:#07172880}
 .layers>div,.layers label {display:flex;align-items:center;gap:8px;min-height:50px;font-weight:700}
@@ -38,11 +36,9 @@
 .poi.stations.compact {width:9px;height:9px;border-width:1px}
 .poi.stations::before {content:"";position:absolute;inset:-6px}
 .poi.stations.named::after {content:attr(data-station);position:absolute;left:14px;top:-5px;font-size:12px;font-weight:700;color:#073e36;background:#fffffff0;padding:2px 4px;white-space:nowrap;pointer-events:none}
-.live .field>button.pin-label {max-width:calc(100% - 24px);white-space:normal;line-height:1.5;padding:8px 12px}
 .live .feature .stop {grid-template-columns:minmax(7em,1fr) 1.4fr auto;padding:9px 0}
 .stop b small {display:block;font-weight:400;font-size:11px}
 select.transit-search {background:white;color:#134bde;font-weight:600}
-.live .field>button.rail-filter {top:50px;bottom:auto;left:12px;right:auto;font-size:13px;min-height:40px}
 .field .poi.stations.guide {pointer-events:none;width:0;height:0;border:0;box-shadow:none;outline:0}
 .field .poi.stations.guide::after {content:attr(data-station);position:absolute;top:0;left:0;transform:translate(-50%,-50%);white-space:nowrap;font-size:13px;font-weight:700;color:#36475e;text-shadow:0 0 3px white,0 0 4px white,0 0 5px white}
 
@@ -52,5 +48,3 @@ select.transit-search {background:white;color:#134bde;font-weight:600}
 .poi.stations.interchange:not(.guide) {width:20px;height:20px}
 .poi.stations.interchange.compact:not(.guide) {width:13px;height:13px}
 .poi.stations.interchange.named::after {left:20px}
-.live .field>button.station-detail {flex-wrap:wrap;gap:6px 10px}
-.station-detail .line-name {border-left:4px solid;padding-left:5px;font-size:13px}
