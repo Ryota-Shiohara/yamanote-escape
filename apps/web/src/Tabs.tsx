@@ -7,7 +7,7 @@ import {LogUpBlank,LogUpCaptureScreen,LogUpPair,LogUpPhotoTile,LogUpShutter,logU
 import "./tabs.css";
 
 type Team = {name:string; hunter:boolean; mine:boolean; area?:string};
-export type Practice = {entries: Activity[]; complete:(kind:Activity["kind"])=>void};
+export type Practice = {point?:number[]; entries: Activity[]; complete:(kind:Activity["kind"])=>void};
 type Props = { teams:Team[]; practice?:Practice; running:boolean; locate:(p:Place)=>void };
 
 const icons = [

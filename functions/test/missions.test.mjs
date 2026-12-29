@@ -6,7 +6,7 @@ import {boundary} from "../lib/fieldData.js";
 import {parseRule} from "../lib/mission-store.js";
 import {complete,prepare,simulate,parseSnapshot} from "../lib/simulation.js";
 
-test("21地点は境界内で、各地点の模擬達成をペアごとに保存できる",()=>{
+test("21地点は境界内で、各地点の模擬達成を先着1組だけ保存できる",()=>{
   assert.deepEqual(visits.map(m=>m.id),Array.from({length:21},(_,i)=>i+1));
   let s=simulate(prepare({name:"試遊",minutes:60,hunter:1,starts:[1,4,18],scenario:"waiting"}),"start");
   for(const {point,kind} of visits){
@@ -15,16 +15,17 @@ test("21地点は境界内で、各地点の模擬達成をペアごとに保存
     assert.equal(complete(s,1,kind),s);
     s=complete(s,0,kind);
     assert.equal(complete(s,0,kind),s);
+    assert.equal(complete(s,2,kind),s);
   }
   assert.equal(parseSnapshot(s).activity.length,21);
 });
 
-test("公開期間・先着枠・順位減点・手動公開待ちと距離",()=>{
-  const r=parseRule({...initialRule,start:100,until:200,limit:2,drop:20});
+test("公開期間・先着1組・手動公開待ちと距離",()=>{
+  const r=parseRule({...initialRule,start:100,until:200});
   assert(!active(r,99));assert(active(r,100));assert(!active(r,200));
   assert(!active({...r,start:-1},150));
-  assert.deepEqual([0,1,2].map(n=>reward(r,n)),[100,80,0]);
-  for(const override of [{radius:0},{points:-1},{limit:1.2},{until:100},{drop:Infinity}])
+  assert.deepEqual([0,1,2].map(n=>reward(r,n)),[100,0,0]);
+  for(const override of [{radius:0},{points:-1},{limit:0},{limit:2},{drop:1},{until:100},{drop:Infinity}])
     assert.throws(()=>parseRule({...r,...override}));
   assert(distance([139,35],{longitude:139,latitude:35.001})>100);
 });

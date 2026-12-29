@@ -6,7 +6,7 @@ import {boundary} from "./fieldData";
 import {inside} from "./field";
 import {notifyVisit,verifyDestination,type DiscordClient} from "./notices";
 
-type Input={command?:unknown;visit?:unknown;team?:unknown;photo?:unknown;location?:unknown;
+type Input={command?:unknown;visit?:unknown;team?:unknown;photos?:unknown;location?:unknown;
   capturedAt?:unknown;rule?:unknown;channel?:unknown;manage?:unknown;since?:unknown;consent?:unknown};
 type Team={id:string;name:string;members:string[];hunter:boolean};
 type Config={revision?:number;rules?:Record<number,VisitRule>;channel?:string};
@@ -15,8 +15,8 @@ export function parseRule(input:unknown):VisitRule {
   if(!input || typeof input!=="object") return fail("invalid_rule");
   const {radius,points,limit,drop,start,until}=input as VisitRule;
   if(![radius,points,limit,drop,start,until].every(Number.isSafeInteger) ||
-    radius<1 || radius>1000 || points<1 || points>10000 || limit<0 || limit>100 ||
-    drop<0 || drop>points || start< -1 || start>86400000 || until<0 || until>86400000 ||
+    radius<1 || radius>1000 || points<1 || points>10000 || limit!==1 ||
+    drop!==0 || start< -1 || start>86400000 || until<0 || until>86400000 ||
     (until && until<=start)) return fail("invalid_rule");
   return {radius,points,limit,drop,start,until};
 }
@@ -33,7 +33,9 @@ export function missionStore(event:DocumentReference){
       await settings.set({channel},{merge:true});
       return {};
     }
-    const photo=command==="submit"?cleanPhoto(input.photo):null;
+    const pair=command==="submit" && Array.isArray(input.photos) && input.photos.length===2
+      ? input.photos.map(cleanPhoto):null;
+    if(command==="submit" && !pair)return fail("invalid_photos");
     const result=await event.firestore.runTransaction(async tx=>{
       const now=Date.now();
       const plan=(await tx.get(setup.doc("teams"))).data() as {published?:Team[];game?:Game}|undefined;
@@ -43,7 +45,7 @@ export function missionStore(event:DocumentReference){
       const game=plan?.game && current(plan.game,now);
       const elapsed=game?game.duration-game.remaining:0;
       const config=(await tx.get(settings)).data() as Config|undefined;
-      const ruleFor=(id:number)=>config?.rules?.[id]??initialRule;
+      const ruleFor=(id:number)=>({...initialRule,...config?.rules?.[id],limit:1,drop:0});
       const item=visits.find(m=>m.id===visit);
       if(command==="configure" && admin && item && !game?.end){
         tx.set(settings,{rules:{[item.id]:parseRule(input.rule)}},{merge:true});
@@ -77,7 +79,9 @@ export function missionStore(event:DocumentReference){
           return fail("photo_expired",404);
         const file=await tx.get(pic);
         if(!file.exists) return fail("photo_expired",404);
-        return {image:(file.get("photo") as Buffer).toString("base64")};
+        // 旧形式の投稿は外カメラのみ表示する。
+        const pair:Buffer[]=file.get("photos")??[file.get("photo")];
+        return {photos:pair.map(image=>image.toString("base64"))};
       }
       if(command==="cancel" && admin && prev){
         tx.set(settings,{revision:FieldValue.increment(1)},{merge:true});
@@ -85,7 +89,7 @@ export function missionStore(event:DocumentReference){
       }
       const rule=ruleFor(item.id);
       const approve=command==="approve" && admin && prev?.pending;
-      if(!approve && (!photo || !canShoot || !active(rule,elapsed) || input.consent!==true))
+      if(!approve && (!pair || !canShoot || !active(rule,elapsed) || input.consent!==true))
         return fail("mission_closed",409);
       if(!approve && prev) return fail("already_posted",409);
       const completed=await tx.get(posts.where("id","==",item.id));
@@ -107,7 +111,7 @@ export function missionStore(event:DocumentReference){
         const pending=!position || position.accuracy>rule.radius || distance(item.point,position)>rule.radius ||
           !inside({...position,measuredAt:0,receivedAt:0},boundary);
         const expiresAt=Timestamp.fromMillis(now+game.remaining+86400000);
-        tx.create(pic,{photo,expiresAt});
+        tx.create(pic,{photos:pair,expiresAt});
         tx.create(ref,{id:item.id,team:team.id,capturedAt,position,pending,points:pending?0:points,expiresAt});
         if(pending) return {pending:true};
       }

@@ -71,7 +71,7 @@ export function complete(s:Snapshot,team:number,kind:Activity["kind"]):Snapshot 
   const g=s.game;
   const entries=s.activity??[];
   if (!g || g.runningSince===null || !int(team,s.starts.length) ||
-      (kind!=="photo" && hunter(s,team)) || entries.some(a=>a.team===team && a.kind===kind)) return s;
+      (kind!=="photo" && hunter(s,team)) || entries.some(a=>a.kind===kind && (kind.startsWith("visit-") || a.team===team))) return s;
   return {...s,activity:[...entries,{team,kind,elapsed:g.duration-g.remaining}]};
 }
 
@@ -117,7 +117,7 @@ export function parseSnapshot(input: unknown): Snapshot {
       check(a && int(a.team,n) && int(a.elapsed,duration-remaining+1) && ["photo","park","station",...visits.map(v=>v.kind)].includes(a.kind));
       return {team:a.team,elapsed:a.elapsed,kind:a.kind};
     });
-    check(new Set(result.activity.map(a=>a.team+":"+a.kind)).size===activity.length);
+    check(new Set(result.activity.map(a=>a.kind.startsWith("visit-")?a.kind:a.team+":"+a.kind)).size===activity.length);
   }
   if (game.history!==undefined) {
     check(Array.isArray(game.history) && game.history.length<=40);

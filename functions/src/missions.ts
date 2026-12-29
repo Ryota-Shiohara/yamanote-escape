@@ -26,12 +26,12 @@ export const visits=places.map(([id,name,line,x,y])=>({
   id,name,line,point:[x,y],layer:"missions" as const,kind:`visit-${id}` as const,
 }));
 export type VisitRule={radius:number;points:number;limit:number;drop:number;start:number;until:number};
-export const initialRule:VisitRule={radius:100,points:100,limit:0,drop:0,start:0,until:0};
+export const initialRule:VisitRule={radius:100,points:100,limit:1,drop:0,start:0,until:0};
 export function active(rule:VisitRule,elapsed:number){
   return rule.start>=0 && elapsed>=rule.start && (!rule.until || elapsed<rule.until);
 }
 export function reward(rule:VisitRule,count:number){
-  return rule.limit && count>=rule.limit?0:Math.max(1,rule.points-count*rule.drop);
+  return count===0?rule.points:0;
 }
 export function distance(point:number[],pos:{longitude:number;latitude:number}){
   return Math.hypot((point[0]-pos.longitude)*90400,(point[1]-pos.latitude)*111000);

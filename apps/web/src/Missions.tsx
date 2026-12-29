@@ -1,8 +1,8 @@
 import {useEffect,useRef,useState} from "react";
-import {active,distance,initialRule,reward,visits,type VisitRule} from "../../../functions/src/missions";
-import {encode,locate as gps,type ShotLocation} from "./LiveLogUp";
+import {active,distance,initialRule,visits,type VisitRule} from "../../../functions/src/missions";
+import {LogUpCamera,type ShotLocation} from "./LiveLogUp";
 import {LogUpMap} from "./LogUpMap";
-import {LogUpShutter} from "./LogUpMedia";
+import {LogUpPair} from "./LogUpMedia";
 import {roster} from "./session";
 import type {Practice} from "./Tabs";
 import type {Place} from "./transport";
@@ -14,7 +14,7 @@ type Team={name:string;mine:boolean;hunter:boolean};
 type Entry={teamIndex:number;team:string;name:string;id:number;capturedAt:number;points:number;pending:boolean;position?:ShotLocation;hasPhoto?:boolean};
 type Feed={revision?:number;entries:Entry[];rules:(VisitRule & {id:number})[];canShoot:boolean;own:string|null;elapsed:number;channel?:string};
 export type MissionTask={action:"mission";command:"submit"|"list"|"photo"|"approve"|"cancel"|"configure"|"channel";
-  visit?:number;team?:string;photo?:string;location?:ShotLocation|null;capturedAt?:number;rule?:VisitRule;channel?:string;consent?:boolean;manage?:boolean;since?:number};
+  visit?:number;team?:string;photos?:string[];location?:ShotLocation|null;capturedAt?:number;rule?:VisitRule;channel?:string;consent?:boolean;manage?:boolean;since?:number};
 type Task=Omit<MissionTask,"action">;
 const send=(task:Task)=>roster({action:"mission",...task},AbortSignal.timeout(25000));
 const at=(stamp:number)=>new Date(stamp).toLocaleTimeString("ja-JP",{timeZone:"Asia/Tokyo",hour12:false});
@@ -72,62 +72,13 @@ export function useMissions(live:boolean,manage:boolean,practice:Practice|undefi
       say(errors[(e as Error).message]??"送信を確認できません。履歴を確認してください");
     }finally{reload(n=>n+1);lock(false);}
   }
-  const ids=feed?.rules.filter(r=>active(r,feed.elapsed)).map(r=>r.id)??[];
+  const ids=feed?.rules.filter(r=>active(r,feed.elapsed) && !feed.entries.some(p=>p.id===r.id && !p.pending)).map(r=>r.id)??[];
   return {feed,live,ids,run,manage,busy,error,practice,message};
 }
 type Model=ReturnType<typeof useMissions>;
 
-function Camera({visit,radius,close,submit}:{visit:Visit;radius:number;close:()=>void;submit:(task:Task)=>void}){
-  const video=useRef<HTMLVideoElement>(null);
-  const [error,fail]=useState("");
-  const [ready,set]=useState(false);
-  const shooting=useRef(false);
-  const [fix,position]=useState<ShotLocation|null>();
-  const [online,connect]=useState(navigator.onLine);
-  useEffect(()=>{
-    let stopped=false,stream:MediaStream|undefined;
-    const update=()=>connect(navigator.onLine);
-    window.addEventListener("offline",update);window.addEventListener("online",update);
-    async function start(){
-      try{
-        stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:"environment"},width:{ideal:1920}}});
-        if(stopped){stream.getTracks().forEach(t=>t.stop());return;}
-        video.current!.srcObject=stream;
-      }catch{if(!stopped)fail("カメラの使用を許可してください。");}
-    }
-    void start();
-    const watch=navigator.geolocation?.watchPosition(({coords,timestamp})=>position({
-      latitude:coords.latitude,longitude:coords.longitude,accuracy:coords.accuracy,capturedAt:Math.round(timestamp),
-    }),()=>position(null),{enableHighAccuracy:true,timeout:7000,maximumAge:0});
-    if(watch===undefined)position(null);
-    return ()=>{stopped=true;stream?.getTracks().forEach(t=>t.stop());
-      if(watch!==undefined)navigator.geolocation.clearWatch(watch);
-      window.removeEventListener("offline",update);window.removeEventListener("online",update);};
-  },[]);
-  async function shoot(){
-    if(shooting.current || !ready || !navigator.onLine || !video.current)return;
-    shooting.current=true;set(false);
-    try{
-      const capturedAt=Date.now(),photo=encode(video.current).split(",")[1];
-      const location=fix && Math.abs(capturedAt-fix.capturedAt)<9000?fix:await gps();
-      if(!video.current)return;
-      if(!navigator.onLine){fail("通信が切れました。再撮影してください。");shooting.current=false;set(true);return;}
-      submit({command:"submit",visit:visit.id,photo,capturedAt,location,consent:true});
-    }catch{fail("撮影できませんでした。");shooting.current=false;set(true);}
-  }
-  return <div className="visit-camera" role="dialog" aria-label="ミッション撮影">
-    <b>{visit.name} ／ {visit.line}</b>
-    <video muted autoPlay playsInline ref={video} onCanPlay={()=>{if(!shooting.current)set(true);}}/>
-    <p>{error || (!online?"圏外では撮影できません":fix===undefined?"測位中…":fix?
-      "目的地まで約"+Math.round(distance(visit.point,fix))+"m ／ 半径"+radius+"m以内":"測位できません")}</p>
-    <p>撮影で写真・時刻・正確な位置を鬼を含む全員に即時公開します。範囲外・測位不良時は運営に申請し、承認後に公開します。</p>
-    <LogUpShutter disabled={!online || !ready || fix===undefined} shoot={shoot}/>
-    <button onClick={close}>閉じる</button>
-  </div>;
-}
-
 function Photo({entry,manage}:{entry:Entry;manage:boolean}){
-  const [src,set]=useState("");
+  const [frames,set]=useState<string[]>();
   const node=useRef<HTMLDivElement>(null);
   useEffect(()=>{
     let stopped=false;
@@ -135,17 +86,22 @@ function Photo({entry,manage}:{entry:Entry;manage:boolean}){
       if(!records.some(r=>r.isIntersecting))return;
       observer.disconnect();
       send({command:"photo",manage,visit:entry.id,team:entry.team}).then(r=>{
-        if(!stopped)set("data:image/jpeg;base64,"+r.image);
-      }).catch(()=>{if(!stopped)set("error");});
+        if(!stopped)set(r.photos.map((photo:string)=>"data:image/jpeg;base64,"+photo));
+      }).catch(()=>{if(!stopped)set([]);});
     });
     observer.observe(node.current!);
     return ()=>{stopped=true;observer.disconnect();};
   },[entry.id,entry.team,manage]);
-  return <div ref={node} className="visit-photo">{src==="error"?"写真を取得できません":src?<img src={src} alt={title(entry.id)}/>:"読込中…"}</div>;
+  return <div ref={node} className="visit-photo">
+    {!frames?"読込中…":!frames.length?"写真を取得できません":frames.length===1?
+      <img src={frames[0]} alt={title(entry.id)}/>:
+      <LogUpPair outer={<img src={frames[0]} alt={title(entry.id)+"の外カメラ写真"}/>}
+        inner={<img src={frames[1]} alt={title(entry.id)+"の内カメラ写真"}/>}/>}
+  </div>;
 }
 
 function Settings({model,rule}:{model:Model;rule:VisitRule & {id:number}}){
-  const fields={radius:"半径（m）",points:"得点",limit:"先着数（0で全組）",drop:"順位ごとの減点",start:"開始分（-1で手動）",until:"終了分（0で常設）"};
+  const fields={radius:"半径（m）",points:"得点",start:"開始分（-1で手動）",until:"終了分（0で常設）"};
   return <details><summary>配信・得点設定</summary>
     <form onSubmit={e=>{
       e.preventDefault();
@@ -153,9 +109,9 @@ function Settings({model,rule}:{model:Model;rule:VisitRule & {id:number}}){
       const next=Object.fromEntries(Object.keys(fields).map(k=>[k,Number(values.get(k))])) as VisitRule;
       if(next.start!==-1)next.start*=60000;
       next.until*=60000;
-      void model.run({command:"configure",visit:rule.id,rule:next});
+      void model.run({command:"configure",visit:rule.id,rule:{...initialRule,...next}});
     }}>
-      {(Object.keys(fields) as (keyof VisitRule)[]).map(k=><label key={k}>{fields[k]}
+      {(Object.keys(fields) as (keyof typeof fields)[]).map(k=><label key={k}>{fields[k]}
         <input name={k} type="number" required min={k==="start"?-1:k==="points"||k==="radius"?1:0}
           defaultValue={(k==="start" || k==="until") && rule[k]>0?Math.floor(rule[k]/60000):rule[k]}/></label>)}
       <button disabled={model.busy}>設定を保存</button>
@@ -164,68 +120,170 @@ function Settings({model,rule}:{model:Model;rule:VisitRule & {id:number}}){
   </details>;
 }
 
-export function Missions({model,locate,running}:{model:Model;locate:(p:Place)=>void;running:boolean}){
-  const {feed,busy,manage,practice,run}=model;
-  const [history,show]=useState(false);
+function useNearby(enabled:boolean){
+  const [fix,set]=useState<GeolocationPosition|null>();
+  useEffect(()=>{
+    if(!enabled){set(undefined);return;}
+    if(!navigator.geolocation){set(null);return;}
+    let watch:number|undefined;
+    let expiry:number|undefined;
+    function stop(){
+      if(watch!==undefined)navigator.geolocation.clearWatch(watch);
+      clearTimeout(expiry);
+      watch=undefined;
+    }
+    function update(){
+      stop();
+      set(undefined);
+      if(document.hidden)return;
+      watch=navigator.geolocation.watchPosition(p=>{
+        set(p);
+        clearTimeout(expiry);
+        expiry=window.setTimeout(update,30000);
+      },e=>{
+        set(null);
+        if(e.code!==e.PERMISSION_DENIED){
+          clearTimeout(expiry);
+          expiry=window.setTimeout(update,15000);
+        }
+      },{enableHighAccuracy:true,maximumAge:3000,timeout:10000});
+    }
+    update();
+    document.addEventListener("visibilitychange",update);
+    return ()=>{stop();document.removeEventListener("visibilitychange",update);};
+  },[enabled]);
+  return fix;
+}
+
+function VisitHistory({model}:{model:Model}){
   const [mapKey,viewMap]=useState("");
+  const {feed,manage,busy,run,practice}=model;
+  if(!feed?.entries.length)return <p className="notice">まだ達成記録はありません。</p>;
+  return <>{feed.entries.map(p=>{
+    const expanded=mapKey===keyOf(p);
+    return <article key={keyOf(p)} className="visit-record">
+      <div className="visit-meta">
+        <time>{practice?"経過 "+clock(p.capturedAt):at(p.capturedAt)}</time>
+        <small>{p.pending?"確認待ち":"+"+p.points+" pt"}</small>
+      </div>
+      <h3>{title(p.id)}</h3>
+      <p>{p.name}</p>
+      {p.hasPhoto && <Photo entry={p} manage={manage}/>}
+      {p.position?<><button aria-expanded={expanded} onClick={()=>viewMap(expanded?"":keyOf(p))}>
+        {expanded?"地図を閉じる":"撮影地点を見る"}　{p.position.latitude.toFixed(6)}, {p.position.longitude.toFixed(6)}</button>
+        {expanded && <LogUpMap latitude={p.position.latitude} longitude={p.position.longitude}/>}</>:!practice && <small>位置情報なし</small>}
+      {manage && <div className="actions-row">
+        {p.pending && <button disabled={busy} onClick={()=>run({command:"approve",visit:p.id,team:p.team})}>承認して公開</button>}
+        <button disabled={busy} onClick={()=>{if(confirm("写真と記録を削除し、得点を取り消しますか？"))void run({command:"cancel",visit:p.id,team:p.team});}}>取り消す</button>
+      </div>}
+    </article>;
+  })}</>;
+}
+
+const areas=[
+  ["池袋・駒込・早稲田",[15,19,1,2]],
+  ["上野・本郷・御茶ノ水",[3,13,17,4,16]],
+  ["新宿・四ツ谷",[20,21,7,5]],
+  ["丸の内・皇居",[12,6]],
+  ["六本木・広尾",[9,10]],
+  ["芝・三田・高輪・大崎",[11,8,14,18]],
+] as const;
+
+function VisitAreas({places,locate}:{places:Visit[];locate:(p:Place)=>void}){
+  return <>{areas.map(([name,ids])=>{
+    const group=ids.flatMap(id=>places.filter(v=>v.id===id));
+    if(!group.length)return null;
+    return <section className="visit-area" key={name}>
+      <h3>{name}</h3>
+      <ul className="visit-list">{group.map(v=><li key={v.id}>
+        <span>{v.name}</span>
+        <button type="button" aria-label={v.name+"を地図で見る"} onClick={()=>locate(v)}>
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="21" height="21" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" fill="none">
+            <path d="M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3ZM9 2v17m6-14v17"/>
+          </svg>
+        </button>
+      </li>)}</ul>
+    </section>;
+  })}</>;
+}
+
+export function Missions({model,locate,running}:{model:Model;locate:(p:Place)=>void;running:boolean}){
+  const {feed,busy,manage,practice,run,ids}=model;
+  const [history,show]=useState(false);
   const [camera,open]=useState<Visit>();
   const [online,connect]=useState(navigator.onLine);
+  const [mock,simulate]=useState(0);
   useEffect(()=>{
     const update=()=>connect(navigator.onLine);
     window.addEventListener("offline",update);window.addEventListener("online",update);
     return ()=>{window.removeEventListener("offline",update);window.removeEventListener("online",update);};
   },[]);
-  useEffect(()=>{if(!running || !feed?.canShoot)open(undefined);},[running,feed?.canShoot]);
+  const canShoot=!!feed?.canShoot && running && !manage;
+  const available=visits.filter(v=>ids.includes(v.id));
+  const eligible=available.filter(v=>!feed?.entries.some(p=>p.id===v.id && p.team===feed.own));
+  const tracking=canShoot && !practice && online && !history && !camera && eligible.length>0;
+  const fix=useNearby(tracking);
   const rule=feed?.rules.find(r=>r.id===camera?.id);
+  const cameraAllowed=canShoot && !!rule && eligible.some(v=>v.id===camera?.id);
+  useEffect(()=>{if(!cameraAllowed || !online)open(undefined);},[cameraAllowed,online]);
+  const point=practice && (visits.find(v=>v.id===mock)?.point??practice.point);
+  const pos=point?{longitude:point[0],latitude:point[1],accuracy:0}:fix?.coords;
+  const nearby=canShoot && pos && (practice || online)?eligible.filter(v=>{
+    const r=feed!.rules.find(r=>r.id===v.id)!;
+    return pos.accuracy<=r.radius && distance(v.point,pos)<=r.radius;
+  }).sort((a,b)=>distance(a.point,pos)-distance(b.point,pos)):[];
+  const others=available.filter(v=>!nearby.includes(v));
   const total=feed?.entries.reduce((n,p)=>n+(p.team===feed.own?p.points:0),0);
   return <section className="visits">
     <h2>ミッション {feed?.own && <small>チーム合計 {total} pt</small>}</h2>
-    {practice && <p className="notice">デモ用の模擬達成です。撮影・測位・本番への加点はありません。</p>}
     {!feed?<p>{model.error || (model.live?"読み込み中…":"配信中のミッションはありません。")}</p>:<>
       {manage && <form onSubmit={e=>{e.preventDefault();void run({command:"channel",channel:String(new FormData(e.currentTarget).get("channel")).trim()});}}>
         <label>Discord通知先（空欄で停止）<input name="channel" defaultValue={feed.channel} inputMode="numeric"/></label>
         <button disabled={busy}>通知先を保存</button>
       </form>}
       <div className="visit-switch">
-        <button aria-pressed={!history} onClick={()=>show(false)}>{manage?"配信設定":"開催中"} {feed.rules.length}</button>
+        <button aria-pressed={!history} onClick={()=>show(false)}>{manage?"配信設定":"開催中"} {manage?feed.rules.length:available.length}</button>
         <button aria-pressed={history} onClick={()=>show(true)}>達成履歴 {feed.entries.length}</button>
       </div>
-      {history?<>
-        {!feed.entries.length && <p>まだ達成記録はありません。</p>}
-        {feed.entries.map(p=><article key={keyOf(p)}>
-          <small>{p.name} ／ {practice?"経過 "+clock(p.capturedAt):at(p.capturedAt)}　{p.pending?"確認待ち":"+"+p.points+" pt"}</small>
-          <h3>{title(p.id)}</h3>
-          {p.hasPhoto && <Photo entry={p} manage={manage}/>}
-          {p.position?<><button aria-expanded={mapKey===keyOf(p)} onClick={()=>viewMap(mapKey===keyOf(p)?"":keyOf(p))}>
-            撮影地点　{p.position.latitude.toFixed(6)}, {p.position.longitude.toFixed(6)}</button>
-            {mapKey===keyOf(p) && <LogUpMap latitude={p.position.latitude} longitude={p.position.longitude}/>}</>:!practice && <small>位置情報なし</small>}
-          {manage && <div className="actions-row">
-            {p.pending && <button disabled={busy} onClick={()=>run({command:"approve",visit:p.id,team:p.team})}>承認して公開</button>}
-            <button disabled={busy} onClick={()=>{if(confirm("写真と記録を削除し、得点を取り消しますか？"))void run({command:"cancel",visit:p.id,team:p.team});}}>取り消す</button>
-          </div>}
-        </article>)}
-      </>:<>
-        {!feed.rules.length && <p>開催中のミッションはありません。</p>}
-        {feed.rules.map(r=>{
-          const v=visits.find(x=>x.id===r.id)!;
-          const entries=feed.entries.filter(p=>p.id===v.id);
-          const mine=entries.find(p=>p.team===feed.own);
-          const count=entries.filter(p=>!p.pending).length;
-          const points=reward(r,count);
-          return <article key={v.id}>
-            <div className="visit-meta"><small>#{String(v.id).padStart(2,"0")}　{count}組達成 {r.limit>0 && "／先着"+r.limit+"組"}</small>
-            <b>{mine?.pending?"確認待ち":mine?"達成済み +"+mine.points+" pt":points?"+"+points+" pt":"受付終了"}</b></div>
+      {history?<VisitHistory model={model}/>:manage?feed.rules.map(r=>
+        <article key={r.id}>
+          <h3>{title(r.id)}</h3>
+          <small>{r.points} pt ／ 半径 {r.radius} m ／ {feed.entries.some(p=>p.id===r.id&&!p.pending)?"達成済み":r.start===-1?"手動公開待ち":active(r,feed.elapsed)?"公開中":r.start>feed.elapsed?"公開予定":"終了"}</small>
+          <Settings model={model} rule={r}/>
+        </article>):<>
+        {practice && canShoot && <label>デモの撮影位置
+          <select value={mock} onChange={e=>simulate(Number(e.target.value))}>
+            <option value={0}>模擬端末の位置</option>
+            {eligible.map(v=><option key={v.id} value={v.id}>{v.name}</option>)}
+          </select></label>}
+        {nearby.map(v=><article className="visit-ready" key={v.id}>
+          <figure><img src={"/mission-examples/"+v.id+".jpg"} alt={v.line+"の構図例"}/><figcaption>撮影例・AI生成</figcaption></figure>
+          <div><small>撮影できます　+{feed.rules.find(r=>r.id===v.id)!.points} pt</small>
             <h3>{v.name}</h3><p>{v.line}を撮影</p>
-            <small>半径 {r.radius} m　{r.start===-1?"手動公開待ち":r.start>feed.elapsed?"開始まで "+clock(r.start-feed.elapsed):r.until?"残り "+clock(Math.max(0,r.until-feed.elapsed)):"常設"}</small>
-            {manage?<Settings model={model} rule={r}/>:<div className="actions-row">
-              <button onClick={()=>locate(v)}>地図で見る ↗</button>
-              {running && feed.canShoot && !mine && points>0 && <button className="call" disabled={busy || (!practice && !online)}
-                onClick={()=>practice?practice.complete(v.kind):open(v)}>{practice?"達成を試す":online?"撮影する":"圏外"}</button>}
-            </div>}
-          </article>;
-        })}
+            <button disabled={busy} onClick={()=>{if(practice){practice.complete(v.kind);simulate(0);}else open(v);}}>
+              <svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" stroke="currentColor" strokeWidth="2" fill="none"><path d="M3 6h5l2-3h4l2 3h5v15H3Z"/><circle cx="12" cy="13" r="4"/></svg>
+              {practice?"達成を試す":"撮影する"}
+            </button>
+          </div>
+        </article>)}
+        {!available.length?<p>開催中のミッションはありません。</p>:<div className="visit-note">
+          <small>各地点 先着1チーム</small>
+          {canShoot && !practice && <small role="status">{!online?"圏外・撮影不可":tracking && fix===undefined?"測位中…":fix===null?"測位できません":""}</small>}
+        </div>}
+        <VisitAreas places={others} locate={locate}/>
+        {tracking && eligible.some(v=>others.includes(v)) && <details><summary>現地で撮影ボタンが出ない場合</summary>
+          <p>位置がずれている場合は地点を選び、撮影して運営の確認を依頼できます。</p>
+          <select aria-label="救済申請する地点" value="" onChange={e=>open(eligible.find(v=>v.id===Number(e.target.value)))}>
+            <option value="">地点を選択</option>
+            {eligible.filter(v=>others.includes(v)).map(v=><option key={v.id} value={v.id}>{v.name}</option>)}
+          </select></details>}
       </>}
-      {camera && rule && running && feed.canShoot && <Camera visit={camera} radius={rule.radius} close={()=>open(undefined)} submit={task=>{open(undefined);void run(task);}}/>}
+      {camera && online && cameraAllowed && <LogUpCamera mission={camera} available={!busy} close={()=>open(undefined)}
+        submit={async(photos,location,capturedAt)=>{
+          open(undefined);
+          if(!navigator.onLine)return;
+          await run({command:"submit",visit:camera.id,photos,location,capturedAt,consent:true});
+        }}/>}
     </>}
   </section>;
 }
