@@ -60,7 +60,7 @@ dialog.log-camera[open] {display:grid;grid-template-rows:auto minmax(0,1fr) auto
 .log-camera-controls {grid-row:3;padding-top:8px;padding-bottom:max(12px,env(safe-area-inset-bottom))}
 .log-camera-media {position:absolute;inset:0;overflow:hidden;background:#111419}
 .log-camera-media>video,.log-camera-media>svg {display:block;width:100%;height:100%;object-fit:cover}
-.log-camera-media>.log-front-view {object-fit:contain}
+.log-camera-media>.log-front-view {object-fit:contain;transform:scaleX(-1)}
 .log-captured-inset {
   position:absolute;inset:calc(max(8px,env(safe-area-inset-top)) + 54px) auto auto max(16px,env(safe-area-inset-left));
   width:min(25%,120px);aspect-ratio:4/5;object-fit:cover;border:2px solid white;border-radius:7px;
