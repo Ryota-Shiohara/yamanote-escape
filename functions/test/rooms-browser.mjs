@@ -4,11 +4,13 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
+import {profileStore} from "../lib/profiles.js";
 import { roomStore } from "../lib/rooms.js";
 
 assert.match(process.env.FIRESTORE_EMULATOR_HOST??"",/^127\.0\.0\.1:\d+$/);
 const db=getFirestore(initializeApp({projectId:"demo-yamanote-escape"}));
 const api=roomStore(db.doc("events/browser-test"));
+const profile=profileStore(db.doc("events/browser-test"));
 const base="https://yamanote-escape.web.app";
 const executablePath=[process.env.CHROME_BIN,"/usr/bin/google-chrome","/usr/bin/chromium"].find(p=>p && existsSync(p));
 assert(executablePath,"CHROME_BIN にChromeの場所を指定してください");
@@ -27,12 +29,17 @@ async function phone(user) {
       return route.fulfill({headers:{"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"*"},
         json:path.endsWith("lookup")?{users:[profile]}:{...profile,idToken:"fixture",refreshToken:"fixture",expiresIn:"3600"}});
     }
+    if(url.hostname==="cyberjapandata.gsi.go.jp")return route.fulfill({headers:{"Access-Control-Allow-Origin":"*"},body:""});
     if(url.origin!==base) return route.abort();
     if(path==="/__/firebase/init.json") return route.fulfill({json:{projectId:"yamanote-escape",apiKey:"fixture",appId:"demo"}});
     if(path==="/api/discord") return route.fulfill({json:{customToken:"fixture"}});
     if(path==="/api/roster") {
       const task=req.postDataJSON();
       if(task.action==="demo" && task.command==="list") return route.fulfill({json:{items:[]}});
+      if(task.action==="profile"){
+        try{return route.fulfill({json:await profile(user.uid,user.operator,task)});}
+        catch{issues.push("画像の保存・取得");return route.fulfill({status:400,json:{error:"profile_denied"}});}
+      }
       if(task.action==="room" && user.uid!=="discord:fixture3") {
         try {return route.fulfill({json:await api(user,task)});}
         catch {issues.push(task.command);return route.fulfill({status:400,json:{error:"invalid_game"}});}
@@ -68,10 +75,42 @@ try {
   await runner.getByText(/参加済みです/).waitFor();
   await button(hunter,"更新").click();
   await hunter.getByText("逃走テスト",{exact:true}).waitFor();
+  // 公開前の個人画像欄は編成の反映時に作り直される。両端末で反映を待つ。
+  const published=hunter.waitForResponse(response=>
+    response.url()===base+"/api/roster" && response.request().postDataJSON()?.command==="publishTeams");
+  await button(hunter,"編成を公開して画像設定を受け付ける").click();
+  assert.equal((await published).status(),200);
+  await button(runner,"更新").click();
+  await runner.getByLabel("チームの画像").waitFor();
+  const file={name:"test.png",mimeType:"image/png",buffer:Buffer.from(await runner.evaluate(()=>{
+    const canvas=document.createElement("canvas");
+    const ctx=canvas.getContext("2d");
+    ctx.fillStyle="#087D71";ctx.fillRect(0,0,300,150);
+    ctx.fillStyle="white";ctx.font="bold 80px sans-serif";ctx.fillText("B",120,106);
+    return canvas.toDataURL().split(",")[1];
+  }),"base64")};
+  await runner.getByLabel("自分の画像").setInputFiles(file);
+  await runner.locator(".portrait-editor img").waitFor();
+  await runner.getByLabel("チームの画像").setInputFiles(file);
+  await runner.locator(".portrait-editor img").nth(1).waitFor();
   await button(hunter,"今すぐ開始").click();
   await button(hunter,"参加者画面へ").click();
   await button(hunter,"捕獲する").waitFor();
   if(await button(runner,"更新").isVisible()) await button(runner,"更新").click();
+  await runner.locator(".portrait-pin img").first().click();
+  await runner.locator(".profile-card").getByText("逃走テスト").waitFor();
+  await runner.locator(".profile-card .portrait-members img").waitFor();
+  await runner.locator(".profile-card").evaluate(card=>{
+    const touch=new Touch({identifier:1,target:card,clientY:450});
+    card.dispatchEvent(new TouchEvent("touchstart",{bubbles:true,touches:[touch]}));
+    card.dispatchEvent(new TouchEvent("touchend",{bubbles:true,changedTouches:[new Touch({identifier:1,target:card,clientY:370})]}));
+  });
+  await runner.getByText("1位 / 1組").waitFor();
+  assert.equal(await runner.locator(".map-tools").isVisible(),false);
+  assert.equal(await runner.locator(".pin-label").evaluate(el=>getComputedStyle(el).bottom),"56px");
+  if(process.env.PROFILE_SCREENSHOT)await runner.screenshot({path:process.env.PROFILE_SCREENSHOT});
+  await button(runner,"詳細を閉じる").click();
+  await runner.locator(".map-tools").waitFor();
   await button(runner,"QRを提示").click();
   const qr=await runner.locator(".catch-dialog svg").evaluate(svg=>new XMLSerializer().serializeToString(svg));
   await hunter.evaluate(async svg=>{

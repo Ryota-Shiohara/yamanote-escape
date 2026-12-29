@@ -31,6 +31,7 @@
 .live .test-actions .gps-btn {padding-inline:4px}
 .live.test-monitor {height:auto;min-height:0;padding:0}
 .test-monitor .field {height:420px;flex:none}
+.live-panel .test-monitor {display:flex;flex-direction:column;margin-bottom:16px}
 .location-list {margin:16px 0}
 .location-list p {display:flex;flex-wrap:wrap;gap:8px;align-items:center;border-bottom:1px solid #d2dbe7;padding:10px 0;font-size:14px}
 .location-list small {margin-left:auto}

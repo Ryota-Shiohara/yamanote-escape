@@ -1,3 +1,5 @@
+import {paint,ProfileCard,type Choice} from "./Profiles";
+import type {Card} from "./standings";
 import {MapVisit,type useMissions} from "./Missions";
 import {boundary,districts} from "../../../functions/src/fieldData";
 import {railSource,routeColor,stationPaint,yamanote} from "./railStyle";
@@ -16,8 +18,9 @@ import { loop, tracks, matches, bus, stops, missions, type Place } from "./trans
 const guides=new Set(["東京","上野","西日暮里","駒込","池袋","新宿","渋谷","目黒","品川","新橋"]);
 const bounds: [[number,number],[number,number]] = [[139.698,35.616],[139.781,35.741]];
 export type Pin = { position: number; point?:[number,number]; hunter: boolean; selected: boolean; coarse?: boolean };
-export type FieldProps = {missionModel?:ReturnType<typeof useMissions>;solo?:boolean;placePoint?:(point:[number,number])=>void;locations?:LocationPin[];pins?: Pin[]};
-export function Field({missionModel,solo,placePoint,locations,pins,focus,visible}: FieldProps & {focus?: Place; visible:boolean}) {
+
+export type FieldProps = {cards?:Card[];missionModel?:ReturnType<typeof useMissions>;solo?:boolean;placePoint?:(point:[number,number])=>void;locations?:LocationPin[];pins?: Pin[]};
+export function Field({cards,missionModel,solo,placePoint,locations,pins,focus,visible}: FieldProps & {focus?: Place; visible:boolean}) {
   const instance = useRef<import("maplibre-gl").Map | null>(null);
   const sheet = useRef<HTMLDialogElement>(null);
   const [show,set] = useState({teams:true,tracks:false,stations:false,bus:false,stops:false,missions:false,boundary:true});
@@ -25,8 +28,12 @@ export function Field({missionModel,solo,placePoint,locations,pins,focus,visible
   const [buildings,showBuildings]=useState(true);
   const [lines,lineInfo]=useState<string[]>([]);
   const compass=useRef<SVGSVGElement>(null);
-  const [detail,inspect]=useState<LocationPin[]>([]);
-  const signature=locations?.map(m=>[m.team,m.member,m.area].join("/")).join(",");
+  const [detail,inspect]=useState<Choice[]>([]);
+  const selected:Choice[]=detail.flatMap<Choice>(d=>locations?locations.filter(m=>m.team===d.team && m.member===d.member):[d]);
+  useEffect(()=>{if(detail.length && !selected.length)inspect([]);},[detail.length,selected.length]);
+  const portraits=useRef(cards);
+  portraits.current=cards;
+  const portraitKey=cards?.map(t=>[t.name,t.hunter,t.members.length]).join("|");
   const [label,highlight] = useState<Place>();
   function clearInfo(){inspect([]);highlight(undefined);lineInfo([]);}
   function filterRail(name:string){
@@ -42,7 +49,7 @@ export function Field({missionModel,solo,placePoint,locations,pins,focus,visible
   const count = pins?.length ?? 0;
   const host = useRef<HTMLDivElement>(null);
   const [offline, fallback] = useState(false);
-  useEffect(()=>{inspect([]);},[signature,show.teams,visible,offline]);
+  useEffect(()=>{inspect([]);},[show.teams,visible,offline]);
   const [retry, reload] = useState(0);
   const [ready, loaded] = useState(false);
   const reset = useRef(()=>{});
@@ -99,7 +106,7 @@ export function Field({missionModel,solo,placePoint,locations,pins,focus,visible
         points.current.push({place,marker});
       }
       for (let i=0;i<count;i++) {
-        const element = document.createElement("div");
+        const element = document.createElement("button");
         element.style.display="none";
         element.textContent = String(i+1);
         markers.current.push(new Marker({element}).setLngLat([loop[0][0],loop[0][1]]).addTo(map));
@@ -261,9 +268,19 @@ export function Field({missionModel,solo,placePoint,locations,pins,focus,visible
       marker.setLngLat(point??[coord(0),coord(1)]);
       const el = marker.getElement();
       el.className = "maplibregl-marker demo-pin"+(hunter?" hunter":"")+(selected?" selected":"")+(coarse?" coarse":"");
-      el.setAttribute("aria-label","チーム"+(i+1)+(hunter?" 鬼":" 逃走者")+(coarse?" 概略":""));
+      const t=portraits.current?.[i];
+      el.setAttribute("aria-label",(t?.name??"チーム"+(i+1))+(hunter?" 鬼":" 逃走者")+(coarse?" 概略":""));
+      if(t){
+        const choices=t.hunter && t.members.length?t.members.map((_,member)=>({team:i,member})):[{team:i}];
+        paint(el,t,t.hunter?0:undefined,choices.length);
+        el.onclick=e=>{
+          e.stopPropagation();
+          if(placeRef.current){placeRef.current(marker.getLngLat().toArray());return;}
+          clearInfo();inspect(choices);
+        };
+      }
     });
-  },[pins,ready]);
+  },[pins,ready,portraitKey]);
   useEffect(()=>{
     const map=instance.current;
     if(!map || !ready) return;
@@ -280,7 +297,7 @@ export function Field({missionModel,solo,placePoint,locations,pins,focus,visible
     for(const ring of regions) rects.push({type:"Feature",properties:{hunter:false},
       geometry:{type:"Polygon",coordinates:[ring]}});
     source?.setData({type:"FeatureCollection",features:rects});
-    if(!solo) inspect([]);
+
     let refresh:()=>void;
     if(items.length) void import("maplibre-gl").then(({Marker})=>{
       if(!active) return;
@@ -294,6 +311,14 @@ export function Field({missionModel,solo,placePoint,locations,pins,focus,visible
           element.textContent=group.length>1?(item.hunter?"鬼":"逃")+"×"+group.length:
             item.label+(item.member===undefined?"":"-"+(item.member+1));
           element.setAttribute("aria-label",group.map(m=>"チーム"+m.label+" "+m.area).join("、"));
+          const t=portraits.current?.[item.team];
+          if(t){
+            paint(element,t,item.member,group.length);
+            element.setAttribute("aria-label",group.map(m=>{
+              const team=portraits.current?.[m.team];
+              return (m.member===undefined?team?.name:team?.members[m.member]?.name??team?.name)+" "+m.area;
+            }).join("、"));
+          }
           element.onclick=e=>{e.stopPropagation();if(placeRef.current){placeRef.current(item.point);return;}clearInfo();inspect(group);};
           drawn.push(new Marker({element}).setLngLat(item.point).addTo(map));
         }
@@ -302,7 +327,7 @@ export function Field({missionModel,solo,placePoint,locations,pins,focus,visible
       map.on("zoomend",refresh);
     });
     return ()=>{active=false;if(refresh) map.off("zoomend",refresh);drawn.forEach(m=>m.remove());};
-  },[locations,show.teams,visible,ready,offline]);
+  },[locations,show.teams,visible,ready,offline,portraitKey]);
   return <div className="field" hidden={!visible}>
     <div ref={host} style={{position:"absolute",inset:0,visibility:offline?"hidden":"visible"}}/>
     {(offline || !ready) && <MapArt field mask={!surroundings} boundary={show.boundary} pins={show.teams?pins:undefined}/>}
@@ -329,8 +354,9 @@ export function Field({missionModel,solo,placePoint,locations,pins,focus,visible
         <button aria-label="全域を表示" title="全域を表示" disabled={!ready} onClick={()=>{clearInfo();reset.current();}}><Icon name="fit"/></button>}
     </div>
     {!offline && lines.length>0 && <MapInfo close={clearInfo}><LineInfo names={lines} select={filterRail}/></MapInfo>}
-    {!!detail.length && !label && <MapInfo close={clearInfo}><div className="gps-info">
-      {detail.map(m=><span key={m.team+"-"+m.member}>TEAM {m.label}{m.member===undefined?"":"-"+(m.member+1)}　{m.area}</span>)}
+    {!!selected.length && !label && cards && <MapInfo close={clearInfo}><ProfileCard close={clearInfo} key={selected.map(m=>m.team+"-"+m.member).join(",")} cards={cards} choices={selected}/></MapInfo>}
+    {!!selected.length && !label && !cards && <MapInfo close={clearInfo}><div className="gps-info">
+      {selected.map(m=><span key={m.team+"-"+m.member}>TEAM {m.label}{m.member===undefined?"":"-"+(m.member+1)}　{m.area}</span>)}
     </div></MapInfo>}
     {label?.layer==="missions" && show.missions && !offline && missionModel?.places.has(label.name) &&
       <MapInfo close={clearInfo}><MapVisit model={missionModel} name={label.name}/></MapInfo>}
