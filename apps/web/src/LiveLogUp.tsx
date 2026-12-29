@@ -48,6 +48,9 @@ function encode(video:HTMLVideoElement) {
   throw new Error();
 }
 
+// サーバーの受付期限（撮影から30秒）まで通信に5秒を残す。
+const missionSendSeconds=25;
+
 export function LogUpCamera({close,submit,seconds,available,late=false,mission,practice=false}:{
   close:()=>void;submit:(photos:string[],position:ShotLocation|null,capturedAt:number)=>Promise<void>;
   seconds?:number;available:boolean;late?:boolean;mission?:{name:string;line:string};practice?:boolean;
@@ -61,7 +64,9 @@ export function LogUpCamera({close,submit,seconds,available,late=false,mission,p
   const position=useRef<Promise<ShotLocation|null>>(Promise.resolve(null));
   const step=photos.length;
   const shotTime=useRef(0);
-  const autoSent=useRef(false);
+  const [remaining,setRemaining]=useState(missionSendSeconds);
+  const sending=useRef(false);
+  const secondsLeft=()=>Math.max(0,missionSendSeconds-Math.floor((Date.now()-shotTime.current)/1000));
   const mounted=useRef(false);
   useEffect(()=>{
     mounted.current=true;
@@ -167,44 +172,57 @@ export function LogUpCamera({close,submit,seconds,available,late=false,mission,p
   }
 
   function retake(){
+    if(sending.current || (mission && step===2 && !secondsLeft()))return;
     setError("");
     setReady(false);
     setPhotos([]);
-    autoSent.current=false;
+    setRemaining(missionSendSeconds);
     position.current=Promise.resolve(null);
     retry(value=>value+1);
   }
 
   async function post(){
-    if(!available || busy) return;
+    if(!available || busy || sending.current || step!==2) return;
+    sending.current=true;
     setBusy(true);setError("");
     try {
       const capturedLocation=await position.current;
       if(mounted.current) await submit(photos.map(photo=>photo.split(",")[1]),capturedLocation,shotTime.current);
     } catch(e) {setError(message(e));}
-    finally {if(mounted.current) setBusy(false);}
+    finally {sending.current=false;if(mounted.current) setBusy(false);}
   }
 
-  const autoPost=useEffectEvent(post);
+  const onDeadline=useEffectEvent(post);
+  const reviewingMission=!!mission && step===2;
   useEffect(()=>{
-    if(mission && step===2 && available && !autoSent.current){
-      autoSent.current=true;
-      void autoPost();
+    if(!reviewingMission)return;
+    let timer:number;
+    function tick(){
+      const left=secondsLeft();
+      setRemaining(left);
+      if(left===0){void onDeadline();return;}
+      timer=window.setTimeout(tick,Math.min(500,Math.max(1,shotTime.current+missionSendSeconds*1000-Date.now())));
     }
-  },[step,available,mission]);
+    tick();
+    return ()=>window.clearTimeout(timer);
+  },[reviewingMission]);
+  const expired=reviewingMission && remaining===0;
 
   return <LogUpCaptureScreen title={mission?.name??(step===2?"投稿内容を確認":"LOG UP")} review={step===2}
     seconds={seconds} late={late} busy={busy} close={close} controls={<>
-      {mission && step===0 && <p className="visit-consent">{mission.line}を外カメラに収めてください。<br/>{practice?"内・外の順に撮影します。写真はこの端末でのデモ中のみ表示し、共有保存しません。":"内・外の順に自動撮影し、2枚と時刻・正確な位置を鬼を含む全員に公開します。測位不良時は運営の承認後に公開します。"}</p>}
-      {mission && !practice && step===2 && <p role="status">2枚を送信中…</p>}
+      {mission && step===0 && <p className="visit-consent">{mission.line}を外カメラに収めてください。<br/>{practice?"内・外の順に撮影し、時間切れで自動達成します。写真はデモ中の端末内だけに残ります。":"内・外の順に撮影し、撮影から"+missionSendSeconds+"秒後に自動送信します。送信すると2枚と時刻・正確な位置を鬼を含む全員に公開します。測位不良時は運営の承認後に公開します。"}</p>}
+      {mission && step===2 && <p className="visit-consent">
+        {practice?"写真はこの端末のデモ内だけに記録します。":"写真2枚・撮影時刻・正確な位置を全員に公開します。"}
+        <br/>{busy?"":(practice?"自動達成":"自動送信")+"まで "+remaining+" 秒"}
+      </p>}
       {error && <p className="log-camera-error" role="alert">{error}</p>}
       {available && step<2 && <div className="log-capture-actions">
         {error && !ready ? <button className="call" onClick={retake}>{step===0?"再試行":"最初から撮り直す"}</button>
           : step===0 ? <LogUpShutter disabled={!ready} shoot={shoot}/> : <p role="status">外カメラで撮影中…</p>}
       </div>}
-      {!mission && step===2 && <div className="log-review-actions">
-        <button disabled={busy || !available} onClick={retake}>撮り直す</button>
-        <button className="call" disabled={busy || !available} onClick={()=>void post()}>{busy?"送信中…":late?"遅刻で投稿":"2枚を投稿"}</button>
+      {step===2 && <div className="log-review-actions">
+        <button disabled={busy || !available || expired} onClick={retake}>撮り直す</button>
+        <button className="call" disabled={busy || !available || expired} onClick={()=>void post()}>{busy?"送信中…":mission?(practice?"デモで達成":"2枚を送信"):late?"遅刻で投稿":"2枚を投稿"}</button>
       </div>}
       {!available && (seconds??0)>0 && <p>現在は投稿できません。</p>}
     </>}>

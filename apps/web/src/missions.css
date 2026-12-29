@@ -45,6 +45,8 @@
 .visit-gallery .visit-meta {gap:3px;flex-wrap:wrap}
 .visit-photo .log-photo-tile,.visit-photo .log-photo-placeholder {aspect-ratio:4/5;width:100%;border-radius:10px;background:#eaf0f6}
 .visit-detail .visit-photo {width:min(100%,40dvh);margin:16px auto 12px}
+.visit-detail .visit-photo[aria-busy=true] .log-photo-tile {visibility:hidden}
+.visit-detail .log-photo-tile .log-photo-inset {z-index:1}
 .visit-detail .visit-close {z-index:2}
 .visit-preview-info {color:white;text-align:center;font-size:14px;overflow-wrap:anywhere}
 .live .visit-preview-info button {color:white;background:transparent;font-size:13px;width:100%}
