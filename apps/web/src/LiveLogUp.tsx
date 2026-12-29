@@ -48,9 +48,9 @@ function encode(video:HTMLVideoElement) {
   throw new Error();
 }
 
-export function LogUpCamera({close,submit,seconds,available,late=false,mission}:{
+export function LogUpCamera({close,submit,seconds,available,late=false,mission,practice=false}:{
   close:()=>void;submit:(photos:string[],position:ShotLocation|null,capturedAt:number)=>Promise<void>;
-  seconds?:number;available:boolean;late?:boolean;mission?:{name:string;line:string};
+  seconds?:number;available:boolean;late?:boolean;mission?:{name:string;line:string};practice?:boolean;
 }){
   const [photos,setPhotos]=useState<string[]>([]);
   const [ready,setReady]=useState(false);
@@ -157,7 +157,7 @@ export function LogUpCamera({close,submit,seconds,available,late=false,mission}:
     try {
       const photo=encode(video.current);
       shotTime.current=Date.now();
-      position.current=locate();
+      position.current=practice?Promise.resolve(null):locate();
       setReady(false);
       setError("");
       setPhotos([photo]);
@@ -195,8 +195,8 @@ export function LogUpCamera({close,submit,seconds,available,late=false,mission}:
 
   return <LogUpCaptureScreen title={mission?.name??(step===2?"投稿内容を確認":"LOG UP")} review={step===2}
     seconds={seconds} late={late} busy={busy} close={close} controls={<>
-      {mission && step===0 && <p className="visit-consent">{mission.line}を外カメラに収めてください。<br/>内・外の順に自動撮影し、2枚と時刻・正確な位置を鬼を含む全員に公開します。測位不良時は運営の承認後に公開します。</p>}
-      {mission && step===2 && <p role="status">2枚を送信中…</p>}
+      {mission && step===0 && <p className="visit-consent">{mission.line}を外カメラに収めてください。<br/>{practice?"内・外の順に撮影します。写真はこの端末でのデモ中のみ表示し、共有保存しません。":"内・外の順に自動撮影し、2枚と時刻・正確な位置を鬼を含む全員に公開します。測位不良時は運営の承認後に公開します。"}</p>}
+      {mission && !practice && step===2 && <p role="status">2枚を送信中…</p>}
       {error && <p className="log-camera-error" role="alert">{error}</p>}
       {available && step<2 && <div className="log-capture-actions">
         {error && !ready ? <button className="call" onClick={retake}>{step===0?"再試行":"最初から撮り直す"}</button>

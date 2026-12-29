@@ -1,3 +1,4 @@
+import {MapVisit,type useMissions} from "./Missions";
 import {boundary,districts} from "../../../functions/src/fieldData";
 import {railSource,routeColor,stationPaint,yamanote} from "./railStyle";
 import {LayerSheet} from "./LayerSheet";
@@ -15,8 +16,8 @@ import { loop, tracks, matches, bus, stops, missions, type Place } from "./trans
 const guides=new Set(["東京","上野","西日暮里","駒込","池袋","新宿","渋谷","目黒","品川","新橋"]);
 const bounds: [[number,number],[number,number]] = [[139.698,35.616],[139.781,35.741]];
 export type Pin = { position: number; point?:[number,number]; hunter: boolean; selected: boolean; coarse?: boolean };
-export type FieldProps = {missionIds?:number[];solo?:boolean;placePoint?:(point:[number,number])=>void;locations?:LocationPin[];pins?: Pin[]};
-export function Field({missionIds=[],solo,placePoint,locations,pins,focus,visible}: FieldProps & {focus?: Place; visible:boolean}) {
+export type FieldProps = {missionModel?:ReturnType<typeof useMissions>;solo?:boolean;placePoint?:(point:[number,number])=>void;locations?:LocationPin[];pins?: Pin[]};
+export function Field({missionModel,solo,placePoint,locations,pins,focus,visible}: FieldProps & {focus?: Place; visible:boolean}) {
   const instance = useRef<import("maplibre-gl").Map | null>(null);
   const sheet = useRef<HTMLDialogElement>(null);
   const [show,set] = useState({teams:true,tracks:false,stations:false,bus:false,stops:false,missions:false,boundary:true});
@@ -231,8 +232,12 @@ export function Field({missionIds=[],solo,placePoint,locations,pins,focus,visibl
         el.style.background=show.stations?stationPaint(place.lines,route):"";
         el.classList.toggle("interchange",!route && place.lines.length>1);
       }
-      const station=show[place.layer] && matches(place,route) &&
-        (place.layer!=="missions" || missionIds.some(id=>missions.find(m=>m.id===id)===place));
+      const mission=place.layer==="missions"?missionModel?.places.get(place.name):undefined;
+      if(mission){
+        el.classList.toggle("completed",!!mission.entry);
+        el.setAttribute("aria-label",place.name+(mission.entry?" 達成済み":" 未達成"));
+      }
+      const station=show[place.layer] && matches(place,route) && (place.layer!=="missions" || !!mission);
       const landmark=place.lines?.includes(yamanote) && guides.has(place.name);
       const guide=place.lines?.includes(yamanote) && (!show.stations || !route || route===yamanote) && zoom<14;
       const dot=landmark && !show.stations;
@@ -245,7 +250,7 @@ export function Field({missionIds=[],solo,placePoint,locations,pins,focus,visibl
       el.classList.toggle("focused",place.name===label?.name && place.layer===label.layer);
     }
     for(const marker of markers.current) marker.getElement().style.display=show.teams?"":"none";
-  },[show,label,ready,route,zoom,surroundings,buildings,missionIds]);
+  },[show,label,ready,route,zoom,surroundings,buildings,missionModel?.places]);
   useEffect(()=>{
     if (!ready) return;
     pins?.forEach(({position:p,point,hunter,selected,coarse},i)=>{
@@ -315,6 +320,8 @@ export function Field({missionIds=[],solo,placePoint,locations,pins,focus,visibl
           const enabled=!(show.tracks && show.stations);
           set({...show,tracks:enabled,stations:enabled});
         }}><Icon name="train"/></button>
+      <button aria-label="ミッション地点" title="ミッション地点" disabled={offline || !ready} aria-pressed={show.missions}
+        onClick={()=>{clearInfo();set(old=>({...old,missions:!old.missions}));}}><Icon name="missions"/></button>
       {route && (show.stations || show.tracks) && !offline &&
         <button title={route+"の絞り込みを解除"} aria-label={route+"の絞り込みを解除"} style={{color:routeColor(route)}}
           onClick={()=>filterRail("")}><Icon name="reset"/></button>}
@@ -325,7 +332,9 @@ export function Field({missionIds=[],solo,placePoint,locations,pins,focus,visibl
     {!!detail.length && !label && <MapInfo close={clearInfo}><div className="gps-info">
       {detail.map(m=><span key={m.team+"-"+m.member}>TEAM {m.label}{m.member===undefined?"":"-"+(m.member+1)}　{m.area}</span>)}
     </div></MapInfo>}
-    {label && matches(label,route) && show[label.layer] && <MapInfo close={clearInfo}><div className="station-detail">
+    {label?.layer==="missions" && show.missions && !offline && missionModel?.places.has(label.name) &&
+      <MapInfo close={clearInfo}><MapVisit model={missionModel} name={label.name}/></MapInfo>}
+    {label && label.layer!=="missions" && matches(label,route) && show[label.layer] && <MapInfo close={clearInfo}><div className="station-detail">
       <strong>{label.name}</strong>{offline?"表示不可":label.lines?label.lines.map(line=>
         <span key={line} className="line-name" style={{borderColor:routeColor(line)}}>{line}</span>):label.line}
     </div></MapInfo>}

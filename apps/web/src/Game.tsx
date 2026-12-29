@@ -197,7 +197,7 @@ export function GameFrame({phase, duration, end, teams, left, tab, select, admin
     {duration>0 && <div className="gauge"><div style={{width:100*left/duration+"%"}}/></div>}
     {warning}
     {missions.message && <div className="visit-toast" role="status">{missions.message}</div>}
-    {!admin && !done && <Field {...field} missionIds={missions.ids} focus={focus} visible={tab===0}/>}
+    {!admin && !done && <Field {...field} missionModel={missions} focus={focus} visible={tab===0}/>}
     {!done && soloLogUp && <div className="live-panel feature" hidden={tab!==2}>{soloLogUp}</div>}
     {!panel && tab!==0 && !(tab===2 && soloLogUp) && <div key={tab} className="live-panel feature">
       {tab===1 && <Transport locate={locate}/>}

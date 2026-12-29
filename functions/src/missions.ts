@@ -21,6 +21,7 @@ const places:[number,string,string,number,number][]=[
   [19,"六義園","園外から染井門",139.7465,35.735],
   [20,"花園神社","赤い鳥居",139.7056,35.6933],
   [21,"旧小笠原伯爵邸","敷地外から洋館の外観",139.7175,35.6984],
+  [22,"国会議事堂","敷地外から正面の中央塔",139.7465,35.6759],
 ];
 export const visits=places.map(([id,name,line,x,y])=>({
   id,name,line,point:[x,y],layer:"missions" as const,kind:`visit-${id}` as const,
