@@ -81,16 +81,6 @@ try{
       await page.locator(".visit-detail img").evaluate(img=>img.decode());
       assert.equal(await page.locator(".visit-detail").getByRole("button").count(),2);
       await button(page,"閉じる").click();
-      await button(page,"撮影する").first().click();
-      await page.locator(".log-front-view").waitFor();
-      await button(page,"撮影").click();
-      await page.locator(".log-captured-inset").waitFor();
-      await page.getByRole("button",{name:"達成履歴 1"}).waitFor();
-      assert.equal(await page.locator(".visit-ready").count(),0);
-      // 模擬カメラの送信を確認した後、履歴の画面例には生成画像を使う。
-      const sample=id=>readFileSync("apps/web/public/mission-examples/"+id+".jpg");
-      const captured=event.collection("missionPhotos").doc("1-a");
-      assert.equal((await captured.get()).get("photos").length,2);
       const portrait=Buffer.from(await page.evaluate(()=>{
         const canvas=document.createElement("canvas");
         canvas.width=320;canvas.height=400;
@@ -100,6 +90,35 @@ try{
         ctx.beginPath();ctx.arc(160,400,143,0,2*Math.PI);ctx.fill();
         return canvas.toDataURL("image/jpeg").split(",")[1];
       }),"base64");
+      await button(page,"撮影する").first().click();
+      await page.locator(".log-front-view").waitFor();
+      await button(page,"撮影").click();
+      await page.locator(".log-captured-inset").waitFor();
+      await button(page,"2枚を送信").waitFor();
+      assert.equal((await event.collection("missionPhotos").doc("1-a").get()).exists,false);
+      await page.getByText(/自動送信まで/).waitFor();
+      if(process.env.MISSION_REVIEW_PREVIEW){
+        // 画面例だけ履歴と同じ架空の写真を使用。送信データは模擬カメラのまま。
+        await page.locator(".log-camera-review img").evaluateAll(async ([outer,inner],avatar)=>{
+          outer.src="/mission-examples/1.jpg";
+          inner.src=avatar;
+          await Promise.all([outer.decode(),inner.decode()]);
+        },"data:image/jpeg;base64,"+portrait.toString("base64"));
+        await page.screenshot({path:"docs/planning/mission-review.png"});
+      }
+      const auto=!!process.env.MISSION_AUTO_SEND;
+      if(!auto)await button(page,"2枚を送信").click();
+      await page.getByRole("button",{name:"達成履歴 1"}).waitFor({timeout:45000});
+      assert.equal(await page.locator(".visit-ready").count(),0);
+      // 模擬カメラの送信を確認した後、履歴の画面例には生成画像を使う。
+      const sample=id=>readFileSync("apps/web/public/mission-examples/"+id+".jpg");
+      const captured=event.collection("missionPhotos").doc("1-a");
+      const saved=await captured.get();
+      assert.equal(saved.get("photos").length,2);
+      if(auto){
+        const post=await event.collection("missionPosts").doc("1-a").get();
+        assert.ok(post.createTime.toMillis()-post.get("capturedAt")>=25000);
+      }
       if(process.env.MISSION_PREVIEW)await captured.update({photos:[sample(1),portrait]});
       for(const [visit,longitude,latitude] of [[2,139.7215,35.7089],[12,139.7653,35.6816],[11,139.75,35.6603]]){
         await api("a",false,{command:"submit",visit,consent:true,capturedAt:Date.now(),
@@ -111,7 +130,12 @@ try{
       assert.equal(await page.locator(".visit-list [data-completed=true]").count(),4);
       if(process.env.MISSION_PREVIEW)await page.screenshot({path:"docs/planning/mission-completed.png"});
       await page.locator(".visit-name").filter({hasText:"護国寺"}).click();
-      await page.locator(".visit-detail .visit-photo img").nth(1).waitFor();
+      const firstInset=page.locator(".visit-detail .log-photo-inset img");
+      await firstInset.waitFor();
+      assert.ok(await firstInset.evaluate(img=>{
+        const r=img.getBoundingClientRect();
+        return img.naturalWidth>0 && document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===img.closest("button");
+      }));
       assert.equal(await page.locator(".visit-detail img[src^='/mission-examples']").count(),0);
       await page.locator(".visit-detail img").evaluateAll(imgs=>Promise.all(imgs.map(img=>img.decode())));
       if(process.env.MISSION_PREVIEW)await page.screenshot({path:"docs/planning/mission-record.png"});
@@ -154,6 +178,9 @@ try{
   await button(demo,"デモで撮影").click();
   await demo.locator(".log-front-view").waitFor();
   await button(demo,"撮影").click();
+  await button(demo,"撮り直す").click();
+  await button(demo,"撮影").click();
+  await button(demo,"デモで達成").click();
   await button(demo,"達成履歴 1").click();
   await demo.locator(".visit-photo img").nth(1).waitFor();
   await button(demo,"ゲーム状況").click();

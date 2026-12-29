@@ -93,7 +93,7 @@ export function useMissions(live:boolean,manage:boolean,practice:Practice|undefi
 }
 type Model=ReturnType<typeof useMissions>;
 
-function Photo({entry,model}:{entry:Entry;model:Model}){
+function Photo({entry,model,detail=false}:{entry:Entry;model:Model;detail?:boolean}){
   const {manage,practice,localPhotos}=model;
   const [frames,set]=useState<string[]>();
   const node=useRef<HTMLDivElement>(null);
@@ -112,10 +112,13 @@ function Photo({entry,model}:{entry:Entry;model:Model}){
   },[entry.id,entry.team,entry.hasPhoto,manage,practice]);
   const images=practice?localPhotos[entry.id]:entry.hasPhoto?frames:undefined;
   const name=title(entry.id);
-  return <div ref={node} className="visit-photo">
+  const [loaded,setLoaded]=useState(0);
+  const waitForPair=detail && images?.length===2 && loaded!==3;
+  const markLoaded=(bit:number)=>setLoaded(value=>value|bit);
+  return <div ref={node} className="visit-photo" aria-busy={waitForPair}>
     {images?.length===2?<LogUpPhotoTile name={name}
-      outer={<img src={images[0]} alt={name+"の外カメラ写真"}/>}
-      inner={<img src={images[1]} alt={name+"の内カメラ写真"}/>}
+      outer={<img onLoad={detail?()=>markLoaded(1):undefined} onError={()=>markLoaded(1)} src={images[0]} alt={name+"の外カメラ写真"}/>}
+      inner={<img onLoad={detail?()=>markLoaded(2):undefined} onError={()=>markLoaded(2)} src={images[1]} alt={name+"の内カメラ写真"}/>}
       controls={<div className="visit-preview-info">
         <div>{entry.name}　{practice?"経過 "+clock(entry.capturedAt):at(entry.capturedAt)}</div>
         {entry.position?<ShotMap position={entry.position}/>:!practice && "位置情報なし"}
@@ -245,7 +248,7 @@ function VisitDetail({visit,rule,close,locate,shoot,entry,model}:{entry?:Entry;m
   return <dialog ref={ref} className="visit-detail" aria-label={visit.name} onCancel={close}
     onClick={e=>{if(e.target===ref.current)close();}}>
     <div>
-      {entry?<Photo key={keyOf(entry)} entry={entry} model={model}/>:
+      {entry?<Photo detail key={keyOf(entry)} entry={entry} model={model}/>:
         <img src={"/mission-examples/"+visit.id+".jpg"} alt={visit.line+"の構図例"}/>}
       <button className="visit-close" aria-label="閉じる" onClick={close}>×</button>
       <div className="visit-meta"><small>{entry?"✓ 達成済み":"半径 "+rule.radius+" m ／ 先着1チーム"}</small><b>+{entry?.points??rule.points} pt</b></div>
