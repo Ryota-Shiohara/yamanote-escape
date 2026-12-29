@@ -114,8 +114,8 @@ export default function SoloPlay({exit,initial}:{exit:()=>void;initial?:Snapshot
     <button onClick={()=>open(2)}>{s.queue.length?"保留 "+s.queue.length:view>=0&&!teams[view].hunter?"QR提示":"捕獲"}</button>
   </div>;
   const teamsWithView=teams.map((t,i)=>({...t,mine:view===i,area:markers.find(m=>m.team===i)?.area}));
-  const practice:import("./Tabs").Practice={entries:s.activity,complete:kind=>{
-    if(s.running && g && view>=0 && !s.activity.some(a=>a.team===view && a.kind===kind))
+  const practice:import("./Tabs").Practice={point:s.devices[view]?.[viewer]?.point,entries:s.activity,complete:kind=>{
+    if(s.running && g && view>=0 && !s.activity.some(a=>a.kind===kind && (kind.startsWith("visit-") || a.team===view)))
       s.activity.push({kind,team:view,elapsed:g.duration-g.remaining});
     refresh();
   }};

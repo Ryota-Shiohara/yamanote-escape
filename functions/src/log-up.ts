@@ -49,7 +49,7 @@ export function cleanPhoto(value: unknown): Buffer {
   return reject();
 }
 
-function locationOf(value: unknown, now: number) {
+export function locationOf(value: unknown, now: number) {
   if (value == null) return null;
   if (typeof value !== "object") return reject();
   const {latitude,longitude,accuracy,capturedAt} = value as Record<string,unknown>;

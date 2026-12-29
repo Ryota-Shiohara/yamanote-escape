@@ -5,7 +5,7 @@ import { clock } from "./time";
 import { GameFrame } from "./Game";
 import { demoCacheKey, roster } from "./session";
 import {
-  cell, complete, hunter, parseSnapshot, prepare, preview, scenarios, simulate, skip, speeds, teamName,
+  cell, complete, demoPoint, hunter, parseSnapshot, prepare, preview, scenarios, simulate, skip, speeds, teamName,
   type Saved, type Scenario, type Setup, type Snapshot,
 } from "../../../functions/src/simulation";
 import "./demo.css";
@@ -282,7 +282,7 @@ function Play({initial,cache,leave}:{initial:Saved;cache:string;leave:()=>void})
       teams={sides.map((side,i)=>({...side,mine:i===view}))} tools={<>{gps.button}{tools}</>}
       tab={tab} select={switchTab} warning={warning}
       events={g?.history}
-      practice={{entries:s.activity??[],complete:kind=>change(complete(s,view,kind),true)}}
+      practice={{point:view>=0?demoPoint(s,view):undefined,entries:s.activity??[],complete:kind=>change(complete(s,view,kind),true)}}
       field={gps.real?{locations:gps.locations}:{pins:sides,placePoint:placing?move:undefined}}>
       <button disabled={busy} onClick={exit}>デモ一覧に戻る</button>
     </GameFrame>

@@ -48,9 +48,9 @@ function encode(video:HTMLVideoElement) {
   throw new Error();
 }
 
-function LogUpCamera({close,submit,seconds,available,late}:{
-  close:()=>void;submit:(photos:string[],position:ShotLocation|null)=>Promise<void>;
-  seconds:number;available:boolean;late:boolean;
+export function LogUpCamera({close,submit,seconds,available,late=false,mission}:{
+  close:()=>void;submit:(photos:string[],position:ShotLocation|null,capturedAt:number)=>Promise<void>;
+  seconds?:number;available:boolean;late?:boolean;mission?:{name:string;line:string};
 }){
   const [photos,setPhotos]=useState<string[]>([]);
   const [ready,setReady]=useState(false);
@@ -60,6 +60,8 @@ function LogUpCamera({close,submit,seconds,available,late}:{
   const video=useRef<HTMLVideoElement>(null);
   const position=useRef<Promise<ShotLocation|null>>(Promise.resolve(null));
   const step=photos.length;
+  const shotTime=useRef(0);
+  const autoSent=useRef(false);
   const mounted=useRef(false);
   useEffect(()=>{
     mounted.current=true;
@@ -154,6 +156,7 @@ function LogUpCamera({close,submit,seconds,available,late}:{
     if(!available || !ready || !video.current) return;
     try {
       const photo=encode(video.current);
+      shotTime.current=Date.now();
       position.current=locate();
       setReady(false);
       setError("");
@@ -167,6 +170,7 @@ function LogUpCamera({close,submit,seconds,available,late}:{
     setError("");
     setReady(false);
     setPhotos([]);
+    autoSent.current=false;
     position.current=Promise.resolve(null);
     retry(value=>value+1);
   }
@@ -176,23 +180,33 @@ function LogUpCamera({close,submit,seconds,available,late}:{
     setBusy(true);setError("");
     try {
       const capturedLocation=await position.current;
-      if(mounted.current) await submit(photos.map(photo=>photo.split(",")[1]),capturedLocation);
+      if(mounted.current) await submit(photos.map(photo=>photo.split(",")[1]),capturedLocation,shotTime.current);
     } catch(e) {setError(message(e));}
     finally {if(mounted.current) setBusy(false);}
   }
 
-  return <LogUpCaptureScreen title={step===2?"投稿内容を確認":"LOG UP"} review={step===2}
+  const autoPost=useEffectEvent(post);
+  useEffect(()=>{
+    if(mission && step===2 && available && !autoSent.current){
+      autoSent.current=true;
+      void autoPost();
+    }
+  },[step,available,mission]);
+
+  return <LogUpCaptureScreen title={mission?.name??(step===2?"投稿内容を確認":"LOG UP")} review={step===2}
     seconds={seconds} late={late} busy={busy} close={close} controls={<>
+      {mission && step===0 && <p className="visit-consent">{mission.line}を外カメラに収めてください。<br/>内・外の順に自動撮影し、2枚と時刻・正確な位置を鬼を含む全員に公開します。測位不良時は運営の承認後に公開します。</p>}
+      {mission && step===2 && <p role="status">2枚を送信中…</p>}
       {error && <p className="log-camera-error" role="alert">{error}</p>}
       {available && step<2 && <div className="log-capture-actions">
         {error && !ready ? <button className="call" onClick={retake}>{step===0?"再試行":"最初から撮り直す"}</button>
           : step===0 ? <LogUpShutter disabled={!ready} shoot={shoot}/> : <p role="status">外カメラで撮影中…</p>}
       </div>}
-      {step===2 && <div className="log-review-actions">
+      {!mission && step===2 && <div className="log-review-actions">
         <button disabled={busy || !available} onClick={retake}>撮り直す</button>
         <button className="call" disabled={busy || !available} onClick={()=>void post()}>{busy?"送信中…":late?"遅刻で投稿":"2枚を投稿"}</button>
       </div>}
-      {!available && seconds>0 && <p>現在は投稿できません。</p>}
+      {!available && (seconds??0)>0 && <p>現在は投稿できません。</p>}
     </>}>
     {step===2 ? <PhotoPair photos={photos}/> : <>
       {available && <video key={step} className={step===0?"log-front-view":undefined} ref={video} autoPlay muted playsInline/>}

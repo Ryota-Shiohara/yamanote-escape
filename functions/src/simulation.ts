@@ -1,3 +1,4 @@
+import {visits} from "./missions";
 // 本番と同じ判定を仮想時計で実行する。端末時刻や実際の参加者は保存しない。
 import { advance, current, type Game, type GameEvent } from "./game";
 
@@ -23,7 +24,7 @@ export function demoPoint(s:Snapshot,i:number):[number,number]|undefined {
     35.59+Math.floor(id/1401)/10000+.0015*(1-Math.cos(angle))];
 }
 export type Setup = { startCells?:Cells; name: string; minutes: number; hunter: number; starts: number[]; scenario: Scenario };
-export type Activity = { team: number; elapsed: number; kind: "photo" | "park" | "station" };
+export type Activity = { team: number; elapsed: number; kind: "photo" | typeof visits[number]["kind"] | "park" | "station" };
 export type Snapshot = Setup & { cells?:Cells; activity?: Activity[]; game: Game | null; positions: number[]; speed: number; auto: boolean };
 export type Saved = { id: string; revision: number; updated: number; snapshot: Snapshot };
 export const teamName = (i:number) => "TEAM " + String(i+1).padStart(2,"0");
@@ -70,7 +71,7 @@ export function complete(s:Snapshot,team:number,kind:Activity["kind"]):Snapshot 
   const g=s.game;
   const entries=s.activity??[];
   if (!g || g.runningSince===null || !int(team,s.starts.length) ||
-      (kind!=="photo" && hunter(s,team)) || entries.some(a=>a.team===team && a.kind===kind)) return s;
+      (kind!=="photo" && hunter(s,team)) || entries.some(a=>a.kind===kind && (kind.startsWith("visit-") || a.team===team))) return s;
   return {...s,activity:[...entries,{team,kind,elapsed:g.duration-g.remaining}]};
 }
 
@@ -111,12 +112,12 @@ export function parseSnapshot(input: unknown): Snapshot {
   const result: Snapshot = {...base,game:{caught,duration,remaining,runningSince,...(end?{end}:{})}};
   const activity=(input as Snapshot).activity;
   if (activity!==undefined) {
-    check(Array.isArray(activity) && activity.length<=3*n);
+    check(Array.isArray(activity) && activity.length<=(3+visits.length)*n);
     result.activity=activity.map(a=>{
-      check(a && int(a.team,n) && int(a.elapsed,duration-remaining+1) && ["photo","park","station"].includes(a.kind));
+      check(a && int(a.team,n) && int(a.elapsed,duration-remaining+1) && ["photo","park","station",...visits.map(v=>v.kind)].includes(a.kind));
       return {team:a.team,elapsed:a.elapsed,kind:a.kind};
     });
-    check(new Set(result.activity.map(a=>a.team+":"+a.kind)).size===activity.length);
+    check(new Set(result.activity.map(a=>a.kind.startsWith("visit-")?a.kind:a.team+":"+a.kind)).size===activity.length);
   }
   if (game.history!==undefined) {
     check(Array.isArray(game.history) && game.history.length<=40);

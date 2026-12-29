@@ -131,3 +131,14 @@ export async function deliver(event:DocumentReference,id:unknown,round:unknown,c
   });
   return {status:failed?"failed":"sent"};
 }
+
+export async function notifyVisit(client:DiscordClient,data:{channel:string;team:string;name:string;points:number;capturedAt:number}){
+  await verifyDestination(client,data.channel);
+  const time=new Date(data.capturedAt+9*3600000).toISOString().slice(11,19);
+  const team=data.team.replace(/[<>@*_~`|]/g,"");
+  const res=await api(client,data.channel+"/messages",{
+    content:"【ミッション達成】"+team+"　"+data.name+"　+"+data.points+"pt　"+time+" JST",
+    allowed_mentions:{parse:[]},
+  });
+  if(!res.ok) throw new Error("notification_failed");
+}
