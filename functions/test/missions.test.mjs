@@ -6,8 +6,8 @@ import {boundary} from "../lib/fieldData.js";
 import {parseRule} from "../lib/mission-store.js";
 import {complete,prepare,simulate,parseSnapshot} from "../lib/simulation.js";
 
-test("21地点は境界内で、各地点の模擬達成を先着1組だけ保存できる",()=>{
-  assert.deepEqual(visits.map(m=>m.id),Array.from({length:21},(_,i)=>i+1));
+test("22地点は境界内で、各地点の模擬達成を先着1組だけ保存できる",()=>{
+  assert.deepEqual(visits.map(m=>m.id),Array.from({length:22},(_,i)=>i+1));
   let s=simulate(prepare({name:"試遊",minutes:60,hunter:1,starts:[1,4,18],scenario:"waiting"}),"start");
   for(const {point,kind} of visits){
     const [longitude,latitude]=point;
@@ -17,7 +17,7 @@ test("21地点は境界内で、各地点の模擬達成を先着1組だけ保�
     assert.equal(complete(s,0,kind),s);
     assert.equal(complete(s,2,kind),s);
   }
-  assert.equal(parseSnapshot(s).activity.length,21);
+  assert.equal(parseSnapshot(s).activity.length,22);
 });
 
 test("公開期間・先着1組・手動公開待ちと距離",()=>{
