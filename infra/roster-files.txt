@@ -5,6 +5,8 @@ fieldData.js
 game.js
 log-up-photo.js
 log-up.js
+mission-store.js
+missions.js
 notices.js
 package-lock.json
 package.json

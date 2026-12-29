@@ -5,8 +5,8 @@ import {pathToFileURL} from "node:url";
 
 const targets=["functions","login","roster","hosting"];
 const roster=new Set(readFileSync(new URL("./roster-files.txt",import.meta.url),"utf8")
-  .trim().split("\n").filter(f=>f.endsWith(".js")).map(f=>"functions/src/"+f.replace(/\.js$/,".ts")));
-const webModules=new Set(["field","fieldData","game","log-up-photo","rooms","simulation","solo","visibility"]
+  .trim().split(/\r?\n/).filter(f=>f.endsWith(".js")).map(f=>"functions/src/"+f.replace(/\.js$/,".ts")));
+const webModules=new Set(["field","fieldData","game","log-up-photo","missions","rooms","simulation","solo","visibility"]
   .map(name=>"functions/src/"+name+".ts"));
 
 export function affected(files){
