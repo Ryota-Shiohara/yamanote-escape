@@ -1,3 +1,5 @@
+import {EventGps} from "./Devices";
+import {ProfileEditor} from "./Profiles";
 import { useEffect, useState, lazy, Suspense } from "react";
 import { Game } from "./Game";
 import { Link } from "react-router";
@@ -119,11 +121,13 @@ export function Entry({ admin, logout, busy, error }: Props) {
       </>}
       {!admin && account && <>
         <Identity person={account}/>
+        {account.team && <EventGps phase="waiting"/>}
+        {account.joined && !account.closed && <ProfileEditor key={account.team?.revision}/>}
         {account.team ? <MyTeam key={account.team.revision} team={account.team} busy={!!task || busy} submit={setTask}/> : account.closed ? <section role="status"><h2>参加受付終了</h2><p>公開された編成に所属していません。運営にお問い合わせください。</p></section> : account.joined ? <section role="status">
           <h2>参加登録済み</h2>
           <p>チームの発表をお待ちください。運営が編成を公開すると、所属チームと相方を確認できます。</p>
         </section> : <>
-          <p>「参加する」を押すと、Discordの表示名とユーザー名が運営の参加者名簿に登録され、編成の公開後は相方にも表示されます。</p>
+          <p>「参加する」を押すと、Discordの表示名とユーザー名が運営の参加者名簿に登録され、編成の公開後は相方にも表示されます。ゲーム開始後は表示名とプロフィール画像が参加者に共有されます。</p>
           <p className="mt-3 text-sm">この操作で位置情報は取得しません。</p>
           <button disabled={!!task || busy} onClick={() => setTask({action:"join"})}>{task?.action === "join" ? "登録中…" : "参加する"}</button>
         </>}

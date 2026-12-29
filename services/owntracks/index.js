@@ -19,8 +19,17 @@ export async function ingest(db, auth, body, arrival, clock = nowSeconds, game =
     if (game && trial.demoGps===true) {
       if (trial.roomId || trial.share || trial.end-trial.start>7200) return 403;
     } else if (game) {
-      if (!/^[a-f0-9]{32}$/.test(trial.roomId)) return 403;
-      const room=(await tx.get(event.collection("testGames").doc(trial.roomId))).data();
+      let room;
+      if(trial.liveEvent===true){
+        if(trial.roomId || trial.round!==event.id || trial.share!==true || trial.format!=="mesh" || trial.fine!==500)return 403;
+        const setup=event.collection("setup");
+        const [plan,registry]=await tx.getAll(setup.doc("teams"),setup.doc("liveGps"));
+        if(!plan.get("game"))return 403;
+        room={...plan.data(),devices:registry.get("devices"),gps:true,share:true,round:event.id,format:"mesh",fine:500};
+      }else{
+        if (!/^[a-f0-9]{32}$/.test(trial.roomId)) return 403;
+        room=(await tx.get(event.collection("testGames").doc(trial.roomId))).data();
+      }
       if (!room?.gps || !trial.round || room.round!==trial.round || room.devices?.[trial.owner]!==auth.id ||
           !room.published?.some(team=>team.members.includes(trial.owner))) return 403;
       sharing=room.share===true;

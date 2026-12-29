@@ -1,9 +1,11 @@
+import {liveMarkers} from "./live-gps";
+import {freeze} from "./profiles";
 import { advance, Conflict, view, type Game, type Command } from "./game";
 import type { DocumentReference } from "firebase-admin/firestore";
 
 export type Person = { name: string; username: string };
 type Team = { id: string; name: string; members: string[]; hunter: boolean };
-type Plan = { game?: Game; revision: number; publishedRevision: number; draft: Team[] | null; published: Team[] };
+type Plan = { activeFrom?:number; captureScores?:Record<number,{points:number;count:number}>; game?: Game; revision: number; publishedRevision: number; draft: Team[] | null; published: Team[] };
 export class Invalid extends Error {}
 export class Closed extends Error {}
 
@@ -46,9 +48,12 @@ export function teamStore(event: DocumentReference, size: number) {
       return !!(await ref.get()).get("game");
     },
     async live(uid: string, operator: boolean) {
-      const plan = readPlan((await ref.get()).data());
-      if (!operator && !plan.published.some(t => t.members.includes(uid))) return null;
-      return view(plan, uid, Date.now());
+      return event.firestore.runTransaction(async tx=>{
+        const plan = readPlan((await tx.get(ref)).data());
+        if (!operator && !plan.published.some(t => t.members.includes(uid))) return null;
+        const now=Date.now();
+        return {...view(plan,uid,now),markers:await liveMarkers(tx,event,plan,uid,operator,now)};
+      },{readOnly:true});
     },
     async control(uid: string, input: Command) {
       return event.firestore.runTransaction(async tx => {
@@ -57,6 +62,15 @@ export function teamStore(event: DocumentReference, size: number) {
         const now = Date.now();
         const game = advance(plan.game, plan.published, input, now);
         const next = { ...plan, revision: plan.revision + 1, game };
+        if(input.command==="start" || input.command==="resume")next.activeFrom=now;
+        if(input.command==="start")await freeze(tx,event,ref,plan.published,"event");
+        if(input.command==="capture" && typeof input.target==="number"){
+          const rows=await tx.get(event.collection("missionPosts").where("team","==",plan.published[input.target].id));
+          const approved=rows.docs.filter(row=>!row.get("pending"));
+          Object.assign(next,{captureScores:{...plan.captureScores,[input.target]:{
+            count:approved.length,points:approved.reduce((sum,row)=>sum+row.get("points"),0)
+          }}});
+        }
         tx.set(ref, next);
         return view(next, uid, now);
       });

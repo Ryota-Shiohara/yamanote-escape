@@ -3,6 +3,7 @@ discord.js
 field.js
 fieldData.js
 game.js
+live-gps.js
 log-up-photo.js
 log-up.js
 mission-store.js
@@ -10,6 +11,7 @@ missions.js
 notices.js
 package-lock.json
 package.json
+profiles.js
 rooms.js
 roster-entry.js
 roster.js

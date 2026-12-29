@@ -11,6 +11,8 @@ test("アプリの差分、共有コード、マニュアル管理対象の分�
   assert.deepEqual(affected(["functions/src/receive.ts","services/owntracks/index.js"]),["functions"]);
   assert.deepEqual(affected(["functions/src/discord.ts","services/login/package-lock.json"]),["login","roster"]);
   assert.deepEqual(affected(["functions/src/missions.ts"]),["roster","hosting"]);
+  assert.deepEqual(affected(["functions/src/live-gps.ts"]),["roster"]);
+  assert.deepEqual(affected(["functions/src/profiles.ts"]),["roster","hosting"]);
   assert.deepEqual(affected(["functions/src/mission-store.ts"]),["roster"]);
   assert.deepEqual(affected(["functions/src/simulation.ts"]),["roster","hosting"]);
   assert.deepEqual(affected(["apps/web/src/Demo.tsx","functions/src/solo.ts"]),["hosting"]);

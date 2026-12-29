@@ -10,7 +10,8 @@
 .field .maplibregl-ctrl-bottom-left {pointer-events:none}
 .field .maplibregl-ctrl-bottom-left .maplibregl-ctrl-scale {margin:0 0 6px 12px;pointer-events:none}
 .field .maplibregl-ctrl-attrib {max-width:calc(100vw - 114px)}
-.live .field .pin-label {position:absolute;left:12px;right:12px;bottom:92px;background:white;border:1px solid #bcc9d9;border-radius:8px;
+.live .field:has(.pin-label) .map-tools {display:none}
+.live .field .pin-label {position:absolute;left:12px;right:12px;bottom:56px;background:white;border:1px solid #bcc9d9;border-radius:8px;
   padding:6px 4px 6px 12px;display:flex;align-items:flex-start;max-height:45%;box-shadow:0 1px 5px #15294218;font-size:14px}
 .pin-label>div {flex:1;min-width:0;overflow:auto;min-height:0;align-self:stretch;overscroll-behavior:contain}
 .live .pin-label>button {width:44px;flex:none;padding:0}

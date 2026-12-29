@@ -1,3 +1,6 @@
+import {EventGps} from "./Devices";
+import {standings} from "./standings";
+import {Face,useProfiles} from "./Profiles";
 import {Missions,useMissions} from "./Missions";
 import {LiveLogUp} from "./LiveLogUp";
 import { useEffect, useRef, useState } from "react";
@@ -11,6 +14,7 @@ import "./game.css";
 
 export type GameTask = { action: "live" | "control"; command?: string; minutes?: number; target?: number; revision?: number };
 type State = {
+  markers?:FieldProps["locations"];
   history?: GameEvent[];
   phase: "waiting" | "running" | "paused" | "ended";
   revision: number; publishedRevision: number; duration: number; remaining: number;
@@ -30,6 +34,7 @@ export function Game({ admin, operator, back, logout, waiting, publishedRevision
   const [minutes, duration] = useState("");
   const [elapsed, tick] = useState(0);
   const request = useRef<(task?:GameTask)=>void>(()=>{});
+  function clearPins(){update(old=>old && {...old,markers:[]});}
   const refresh = useRef(back);
   refresh.current = back;
   useEffect(()=>{
@@ -61,7 +66,7 @@ export function Game({ admin, operator, back, logout, waiting, publishedRevision
         received = performance.now();
         tick(0);
         report("");
-        update(data);
+        update(document.hidden || !navigator.onLine?{...data,markers:[]}:data);
         ended = data.phase === "ended";
         if (data.phase === "running" && data.remaining < interval-100)
           expiry = window.setTimeout(()=>sync(), data.remaining+100);
@@ -84,7 +89,8 @@ export function Game({ admin, operator, back, logout, waiting, publishedRevision
       }
     }
     request.current = sync;
-    const resume = ()=>{ if (!document.hidden) void sync(); };
+    const resume = ()=>{ if (!document.hidden) void sync(); else clearPins(); };
+    window.addEventListener("offline",clearPins);
     document.addEventListener("visibilitychange",resume);
     window.addEventListener("online",resume);
     const ticker = window.setInterval(()=>{
@@ -99,6 +105,7 @@ export function Game({ admin, operator, back, logout, waiting, publishedRevision
       window.clearTimeout(expiry);
       document.removeEventListener("visibilitychange",resume);
       window.removeEventListener("online",resume);
+      window.removeEventListener("offline",clearPins);
     };
   },[admin,publishedRevision]);
 
@@ -114,14 +121,16 @@ export function Game({ admin, operator, back, logout, waiting, publishedRevision
   const running = phase==="running";
   const done = phase==="ended";
   const left = Math.max(0,state.remaining-(running?elapsed:0));
+  const locations=running && left>0 && !issue && elapsed<30000?state.markers:undefined;
   const stale = !!issue || pending || (running && !left);
   function act(command:string, question:string, target?:number) {
     if (window.confirm(question)) request.current({action:"control",command,revision:state!.revision,target,
       minutes:command==="start"?Number(minutes):undefined});
   }
   return <GameFrame phase={phase} duration={state.duration} left={left} end={end} teams={teams}
-    liveLogUp admin={admin} tab={tab} select={select} warning={warning} events={state.history}
-    tools={<button disabled={pending} onClick={()=>request.current()}>↻ 更新</button>}
+    field={{locations:locations??[]}} liveLogUp admin={admin} tab={tab} select={select} warning={warning} events={state.history}
+    tools={<><EventGps phase={phase} admin={admin} clear={()=>{clearPins();request.current();}}/>
+      <button disabled={pending} onClick={()=>request.current()}>↻ 更新</button></>}
     teamAction={i=>admin && running && !teams[i].hunter && <button disabled={stale} onClick={()=>act("capture",
       teams[i].name+" の2人を鬼に変更します。"+(runners.length===1?"最後の1組のためゲームが終了します。":"")+"取り消せません。",i)}>鬼に変更</button>}
     controls={<>
@@ -149,20 +158,24 @@ export function Game({ admin, operator, back, logout, waiting, publishedRevision
 type FrameProps = Pick<State,"phase"|"duration"|"end"> & {
   teams: (State["teams"][number] & { area?: string })[];
   left: number; tab: number; select: (tab:number)=>void;
+  profileScope?:{room:string;round:string};
   admin?: boolean; demo?: boolean; liveLogUp?:boolean;
   tools: React.ReactNode; field?: FieldProps; events?:GameEvent[]; practice?:Practice; warning?: React.ReactNode;
   soloLogUp?:React.ReactNode; controls?: React.ReactNode; children?: React.ReactNode;
   teamAction?: (index:number)=>React.ReactNode;
 };
-export function GameFrame({phase, duration, end, teams, left, tab, select, admin, demo,
+export function GameFrame({profileScope,phase, duration, end, teams, left, tab, select, admin, demo,
   tools, field, events, practice, warning, controls, children, teamAction,liveLogUp,soloLogUp}: FrameProps) {
   const mine = teams.find(t=>t.mine);
   const runners = teams.filter(t=>!t.hunter);
   const done = phase==="ended";
   const running = phase==="running";
   const missions=useMissions(!!liveLogUp,!!admin,practice,teams,running,done);
+  const profiles=useProfiles((!!liveLogUp || !!profileScope) && phase!=="waiting",profileScope,
+    liveLogUp?teams.map(t=>Number(t.hunter)).join(""):"");
+  const cards=standings(teams,profiles,missions.feed?.entries??[]);
   const list = <ol className="sides">{teams.map((t,i)=><li key={i}>
-    <i className={t.hunter?"oni":""}/><b><bdi>{t.name}</bdi>{t.mine && "（自分）"}</b>
+    <Face team={cards[i]}/><b><bdi>{t.name}</bdi>{t.mine && "（自分）"}</b>
     <span>{t.hunter?"鬼":"逃走"}</span>
     {t.area && <small>{t.area}</small>}
     {teamAction?.(i)}
@@ -197,22 +210,23 @@ export function GameFrame({phase, duration, end, teams, left, tab, select, admin
     {duration>0 && <div className="gauge"><div style={{width:100*left/duration+"%"}}/></div>}
     {warning}
     {missions.message && <div className="visit-toast" role="status">{missions.message}</div>}
-    {!admin && !done && <Field {...field} missionModel={missions} focus={focus} visible={tab===0}/>}
+    {!admin && !done && <Field {...field} cards={cards} missionModel={missions} focus={focus} visible={tab===0}/>}
     {!done && soloLogUp && <div className="live-panel feature" hidden={tab!==2}>{soloLogUp}</div>}
     {!panel && tab!==0 && !(tab===2 && soloLogUp) && <div key={tab} className="live-panel feature">
       {tab===1 && <Transport locate={locate}/>}
-      {tab===2 && (liveLogUp?<LiveLogUp running={running}/>:<LogUp key={viewer} teams={teams} practice={practice} running={running}/>)}
+      {tab===2 && (liveLogUp?<LiveLogUp running={running}/>:<LogUp key={viewer} teams={teams} practice={profileScope?undefined:practice} running={running}/>)}
       {tab===3 && <Missions key={viewer} model={missions} running={running} locate={locate}/>}
     </div>}
     {panel && <div className="live-panel">
       {done && <Outcome demo={demo} end={end} runners={runners}/>}
+      {admin && liveLogUp && running && <div className="test-monitor"><Field visible cards={cards} locations={field?.locations}/></div>}
       {controls}
       {liveLogUp && (admin || done) && <LiveLogUp operator={admin} running={running}/>}
       {admin && liveLogUp && !done && <details><summary>ミッション管理</summary><Missions model={missions} running={running} locate={locate}/></details>}
       <h2>チーム状況</h2>{list}
       {mine?.hunter && <><h2>鬼陣営</h2><p>駅のホームや車内では追走せず、安全な場所で声をかけてください。</p>
         <ol className="sides">{teams.map((t,i)=>t.hunter && <li key={i}><i className="oni"/><b>{t.name}{t.mine && "（自分）"}</b><span>{t.area??"位置共有なし"}</span></li>)}</ol></>}
-      {missions.feed && <><h2>ミッション得点</h2><ol className="sides">{teams.map((t,i)=><li key={i}><b>{t.name}</b><span>{missions.feed!.entries.reduce((n,p)=>n+(p.teamIndex===i?p.points:0),0)} pt</span></li>)}</ol></>}
+      {missions.feed && <><h2>ミッション得点</h2><ol className="sides">{teams.map((t,i)=><li key={i}><b>{t.name}</b><span>{cards[i].initialHunter?"対象外":(cards[i].captured?"捕獲時 ":cards[i].rank?cards[i].rank+"位　":"")+cards[i].points+" pt"}</span></li>)}</ol></>}
       <History events={events} teams={teams}/>
       {children}
     </div>}

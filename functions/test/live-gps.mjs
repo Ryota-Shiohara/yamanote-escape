@@ -1,0 +1,63 @@
+// テスト用のプロジェクトと架空のデータのみ。端末設定と座標は出力しない。
+import assert from "node:assert/strict";
+import {initializeApp} from "firebase-admin/app";
+import {getFirestore} from "firebase-admin/firestore";
+import {firestoreRoster} from "../lib/roster.js";
+import {ingest} from "../../services/owntracks/index.js";
+import {deviceCredentials} from "../../services/owntracks/session.js";
+
+assert.match(process.env.FIRESTORE_EMULATOR_HOST??"",/^127\.0\.0\.1:\d+$/);
+const db=getFirestore(initializeApp({projectId:"demo-yamanote-escape"}));
+db.settings({ignoreUndefinedProperties:true});
+const store=firestoreRoster(db);
+const participants=["a","b","c","d","e","f"];
+const setup=db.doc("events/ye-001/setup/teams");
+const issue={command:"issue",consent:true,share:true,format:"mesh",fine:500};
+const send=({device,password},now,tst=now)=>ingest(db,deviceCredentials(device,password),
+  {_type:"location",lat:35.701,lon:139.711,tst,acc:10},now,()=>now,true);
+const pins=async uid=>(await store.teams.live(uid,false)).markers;
+const seconds=()=>Math.floor(Date.now()/1000);
+const nextSecond=()=>new Promise(resolve=>setTimeout(resolve,1100));
+try{
+  const published=["鬼","青","緑"].map((name,i)=>({id:String(i),name,hunter:i===0,members:participants.slice(i*2,i*2+2)}));
+  await setup.create({revision:1,published,publishedRevision:1,draft:null});
+  await assert.rejects(store.gps("other",false,issue));
+  await assert.rejects(store.gps("a",false,{...issue,consent:false}));
+  await assert.rejects(store.gps("a",false,{command:"health",manage:true}));
+  const a=await store.gps("a",false,issue),c=await store.gps("c",false,issue);
+  await nextSecond();
+  assert.equal(await send(a,seconds()),403);
+  const control=(command,revision)=>store.teams.control("op",{command,minutes:10,revision,target:1});
+  await control("start",1);
+  await nextSecond();
+  const before=seconds();
+  assert.equal(await send(a,before),200);
+  assert.equal(await send(c,before),200);
+  assert.equal((await pins("e")).length,0);
+  const runner=await pins("c"),hunter=await pins("a");
+  assert.equal(runner.length,2);
+  assert.equal(runner[0].area,"6000mメッシュ");
+  assert.equal(runner[1].area,"詳細");
+  assert(hunter[1].radius>0);
+  assert(!("owner" in runner[0]) && !("battery" in runner[0]));
+  await control("capture",2);
+  assert.equal((await pins("c"))[0].area,"詳細");
+  await control("pause",3);
+  assert.equal(await send(a,seconds()),403);
+  assert.equal((await pins("a")).length,0);
+  await control("resume",4);
+  await nextSecond();
+  await send(a,seconds(),before);
+  assert.equal((await pins("a")).length,0);
+  assert.equal(await send(a,seconds()),200);
+  assert.equal((await pins("c")).length,1);
+  await store.gps("a",false,{command:"withdraw"});
+  assert.equal((await pins("c")).length,0);
+  assert.equal(await send(a,seconds()),401);
+  const revoked=await db.doc("events/ye-001/owntracksTrials/"+a.device).get();
+  assert.deepEqual(Object.keys(revoked.data()).sort(),["active","consent","expiresAt"]);
+  await control("finish",5);
+  assert.equal(await send(c,seconds()),403);
+  assert.equal((await pins("c")).length,0);
+  console.log("本番GPSの発行・受信・陣営変更・停止再開・撤回・終了 OK");
+}finally{await db.terminate();}

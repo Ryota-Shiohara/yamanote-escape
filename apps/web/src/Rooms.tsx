@@ -1,3 +1,6 @@
+import {standings} from "./standings";
+import {initialRule,visits} from "../../../functions/src/missions";
+import {ProfileEditor,useProfiles} from "./Profiles";
 import { Announcements, type Notices } from "./Announcements";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
@@ -16,6 +19,7 @@ export type RoomTask=RoomInput & {action:"room"};
 type Team={name:string;members:string[];hunter:boolean;id:string};
 type Summary={title:string;id:string;created:number};
 type Room={
+  activity?:import("../../../functions/src/simulation").Activity[];
   format?:keyof typeof modeNames;warnings?:string[];fine?:number;share?:boolean;separated?:string[];markers?:Marker[];now:number;gps:boolean;id:string;title:string;minutes:number;joined:boolean;closed?:boolean;scheduled:number|null;
   operator:boolean;revision:number;round:string;phase:"waiting"|"running"|"paused"|"ended";
   teams:{name:string;hunter:boolean;mine:boolean}[];pins:(Pin & {area:string})[];code:string|null;
@@ -65,6 +69,7 @@ export default function Rooms({invite,back}:{invite?:string;back:()=>void}) {
   const mine=room?.teams?.find(t=>t.mine);
   const active=room?.phase==="running";
   const admin=room?.admin;
+  const monitor=useProfiles(!!admin && !!live,{room:room?.id,round:room?.round},"");
   const player=room?.joined && !admin;
   const key=player && room.round;
   useEffect(()=>{
@@ -172,7 +177,9 @@ export default function Rooms({invite,back}:{invite?:string;back:()=>void}) {
   if (room && player && room.phase!=="waiting") {
     const left=Math.max(0,room.remaining-(active || room.fixed?time:0));
     return <>
-      <GameFrame demo phase={room.phase} duration={room.duration} left={left} end={room.end}
+      <GameFrame demo profileScope={{room:room.id,round:room.round}}
+        practice={{entries:room.activity??[],complete:kind=>run({command:"practiceVisit",round:room.round,target:kind})}}
+        phase={room.phase} duration={room.duration} left={left} end={room.end}
         teams={room.teams.map((t,i)=>({...t,area:room.pins[i]?.area}))} events={room.history}
         field={{pins:room.gps?undefined:room.pins,locations:room.share?(positions??[]):undefined}} tab={tab} select={select}
         tools={<button onClick={refresh} disabled={busy}>テスト・更新</button>}
@@ -239,8 +246,9 @@ export default function Rooms({invite,back}:{invite?:string;back:()=>void}) {
         <p>{room.minutes} 分　／　{room.scheduled?"開始予定 "+stamp(room.scheduled)+"（日本時間）":
           room.phase==="ended"?"終了":active?"進行中":room.phase==="paused"?"停止中":"参加受付"}</p>
         {!room.joined && !room.closed && !room.scheduled && (!admin || room.phase==="waiting") && <>
-          <p>参加するとDiscordの表示名がこのテストの運営に共有されます。{room.gps?"位置情報は参加後に別途同意が必要です。":"実際の位置は使いません。"}</p>
+          <p>参加するとDiscordの表示名がこのテストの運営と参加者に共有されます。{room.gps?"位置情報は参加後に別途同意が必要です。":"実際の位置は使いません。"}</p>
           <button onClick={()=>run({command:"join"})}>テストに参加する</button></>}
+        {room.joined && room.phase==="waiting" && <ProfileEditor key={room.round+room.teams.findIndex(t=>t.mine)} room={room.id} round={room.round}/>}
         {room.gps && (admin || room.joined) && <>
           <p>GPSから同意・端末設定・受信状況の確認・撤回ができます。</p>
           <Devices key={room.round} room={room} clear={clearPositions}/>
@@ -254,7 +262,9 @@ export default function Rooms({invite,back}:{invite?:string;back:()=>void}) {
           }}>自分の参加を取り消す</button>}
         {admin && separation}
         {room.share && admin && active && <div className="live test-monitor">
-          <Field visible locations={positions??[]}/>
+          <Field visible locations={positions??[]} cards={standings(room.teams,monitor,(room.activity??[])
+            .filter(a=>visits.some(v=>v.kind===a.kind))
+            .map(a=>({teamIndex:a.team,pending:false,points:initialRule.points})))}/>
           <LocationList room={room} positions={positions} elapsed={time}/>
         </div>}
         {room.operator && !admin && <button onClick={()=>run({command:"read",manage:true})}>運営画面へ</button>}
@@ -312,6 +322,7 @@ function Control({room,run}:{room:Room;run:Run}) {
       <h2>チーム編成　{teams.length}人</h2>
       <p>TEAM 1 が鬼。各組1〜2人、合計2組以上で開始できます。</p>
       {teams}
+      <button disabled={!ok} onClick={()=>run({command:"publishTeams",teams:plan})}>編成を公開して画像設定を受け付ける</button>
       <label>予約開始（日本時間・任意）<input type="datetime-local" value={start} onChange={e=>when(e.target.value)}/></label>
       <button disabled={!ok} onClick={()=>{if(confirm("この編成で参加受付を締め切りますか？"))
         run(start?{command:"schedule",teams:plan,scheduled:Date.parse(start+":00+09:00")}:{command:"start",teams:plan});}}>

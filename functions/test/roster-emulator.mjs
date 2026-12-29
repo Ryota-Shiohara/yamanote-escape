@@ -105,7 +105,15 @@ try {
   assert.equal(lateRound.posts.find(post=>post.team==="a").late,true);
   assert.equal((await row.collection("logUpPosts").doc("a").get()).get("late"),true);
   await assert.rejects(logUp(uid,"submit",input),{message:"already_posted"});
+  const posts=db.collection("events").doc(firstEvent.id).collection("missionPosts");
+  await posts.doc("approved").set({team:"b",pending:false,points:120});
+  await posts.doc("pending").set({team:"b",pending:true,points:500});
   const done = await api.control(uid,{revision:live.revision,command:"capture",target:1});
+  await posts.doc("pending").update({pending:false});
+  const roster=await store.profiles(uid,false,{});
+  assert.deepEqual(roster.profiles[1].captured,{points:120,count:1});
+  await assert.rejects(store.profiles(uid,false,{edit:"personal",photo:null}));
+  await assert.rejects(store.profiles("outsider",false,{}));
   assert.equal(done.end,"all");
   await assert.rejects(logUp(uid,"submit",input),{message:"log_up_closed"});
   assert.equal((await api.live(ids[1],false)).teams[1].hunter,true);

@@ -22,6 +22,21 @@ const issues=[];
 async function phone(user) {
   const page=await browser.newPage({viewport:{width:390,height:844},geolocation:{longitude:139.7267,latitude:35.7208,accuracy:6},permissions:["geolocation","camera"],serviceWorkers:"block"});
   page.setDefaultTimeout(30000);
+  // カメラの切り替えに非対応の環境でも、架空の映像で撮影フローを検証する。
+  if(process.env.MISSION_CANVAS_CAMERA)await page.addInitScript(()=>{
+    Object.defineProperty(navigator.mediaDevices,"getUserMedia",{value:async()=>{
+      const canvas=document.createElement("canvas");
+      canvas.width=480;canvas.height=600;
+      const ctx=canvas.getContext("2d");
+      const stream=canvas.captureStream(12);
+      const timer=setInterval(()=>{
+        if(!stream.active){clearInterval(timer);return;}
+        ctx.fillStyle="#adc9ef";ctx.fillRect(0,0,480,600);
+        ctx.fillStyle="#224886";ctx.fillRect(120,150,240,300);
+      },80);
+      return stream;
+    }});
+  });
   page.on("pageerror",e=>issues.push(e.name));
   page.on("dialog",d=>d.accept());
   await page.route("**/*",async route=>{
@@ -32,7 +47,7 @@ async function phone(user) {
       return route.fulfill({headers:{"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"*"},
         json:path.endsWith("lookup")?{users:[profile]}:{...profile,idToken:"fixture",refreshToken:"fixture",expiresIn:"3600"}});
     }
-    if(user.uid==="demo" && url.hostname==="cyberjapandata.gsi.go.jp")return route.fulfill({headers:{"Access-Control-Allow-Origin":"*"},body:""});
+    if(url.hostname==="cyberjapandata.gsi.go.jp")return route.fulfill({headers:{"Access-Control-Allow-Origin":"*"},body:""});
     if(url.origin!==base) return route.abort();
     if(path==="/__/firebase/init.json") return route.fulfill({json:{projectId:"yamanote-escape",apiKey:"fixture",appId:"demo"}});
     if(path==="/api/discord") return route.fulfill({json:{customToken:"fixture"}});
@@ -45,7 +60,11 @@ async function phone(user) {
         issues.push("デモからの予期しない通信");
         return route.abort();
       }
-      if(task.action==="live")return route.fulfill({json:{teams:teams.map(t=>({...t,mine:t.id===user.uid})),phase:"running",duration:3600000,remaining:3570000,revision:1,publishedRevision:1}});
+      if(task.action==="gps" && task.command==="health")return route.fulfill({json:{rows:[{name:"自分",own:true,enabled:true}],now:Date.now()}});
+      if(task.action==="profile")return route.fulfill({json:{profiles:teams.map((t,i)=>({
+        name:t.name,initialHunter:t.hunter,photo:null,members:[{name:i?"架空の鬼":"架空の逃走者",photo:null}]
+      }))}});
+      if(task.action==="live")return route.fulfill({json:{markers:[{team:0,label:"1",point:[139.72,35.69],hunter:false,radius:0,area:"詳細",measuredAt:Math.floor(Date.now()/1000)}],teams:teams.map(t=>({...t,mine:t.id===user.uid})),phase:"running",duration:3600000,remaining:3570000,revision:1,publishedRevision:1}});
       if(task.action==="mission"){
         try{return route.fulfill({json:await api(user.uid,false,task,{request:()=>assert.fail()})});}
         catch(e){issues.push(e.message);return route.fulfill({status:400,json:{error:e.message}});}
@@ -65,6 +84,15 @@ try{
   for(const uid of ["a","b"]){
     const page=await phone({uid});
     await page.goto(callback);
+    if(uid==="a"){
+      await button(page,"GPS").click();
+      await page.getByText("登録済み・未受信").waitFor();
+      await button(page,"閉じる").click();
+      await page.locator(".gps-marker.portrait-pin").click();
+      await page.locator(".profile-card").getByText("架空の逃走者").waitFor();
+      assert.equal(await page.locator(".map-tools").isVisible(),false);
+      await button(page,"詳細を閉じる").click();
+    }
     await button(page,"ミッション").click();
     await page.locator(".visit-list li").first().waitFor();
     if(uid==="a")await page.locator(".visit-ready").waitFor();

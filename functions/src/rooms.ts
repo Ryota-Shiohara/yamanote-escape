@@ -1,3 +1,4 @@
+import {freeze,clearPortraits} from "./profiles";
 import {formats,outside,type Format} from "./field";
 import { deliver, progress, enqueue, notices, verifyDestination, type Delivery, type DiscordClient } from "./notices";
 import { usable, visible, pairState, runnerGrid, type Feed } from "./visibility";
@@ -5,13 +6,15 @@ import { createHash, randomBytes } from "node:crypto";
 import type { DocumentReference } from "firebase-admin/firestore";
 import { advance, Conflict, current, InvalidGame, record, view, type Command, type Game } from "./game";
 import { validateTeams } from "./teams";
-import { preview, stations } from "./simulation";
+import {visits} from "./missions";
+import { preview, stations,type Activity } from "./simulation";
 
 export class Forbidden extends Error {}
 type User = { uid:string; name:string; operator:boolean };
 type Team = ReturnType<typeof validateTeams>[number];
 type Correction = {reason:string; at:number; actor:string; target:number};
 type Room = {
+  activity?:Activity[];
   format?:Format; fine?:number; syncRooms?:boolean; voice?:boolean; delivery?:Delivery; share?:boolean; seed?:string; gps?:boolean; activeFrom?:number; devices?:Record<string,string>;
   title:string; revision:number; created:number; minutes:number;
   people:{id:string;name:string}[]; published:Team[];
@@ -61,7 +64,7 @@ function output(r:Room,id:string,user:User,manage:boolean,now:number) {
   const index=live.teams.findIndex(t=>t.mine);
   const snapshot={name:r.title,minutes:r.minutes,starts:r.positions,positions:r.positions,
     hunter:r.published.findIndex(t=>t.hunter),scenario:"start" as const,game:r.game??null,auto:false,speed:1};
-  return {...info,...live,round:r.round,fixed:!!r.fixedUntil,
+  return {...info,...live,activity:r.activity??[],round:r.round,fixed:!!r.fixedUntil,
     pins:!r.gps && r.game && (manage || index>=0) ? live.teams.map((t,i)=>({
       ...preview(snapshot,manage?-1:index,i),hunter:t.hunter,selected:t.mine,
     })):[],
@@ -105,7 +108,7 @@ export function roomStore(event:DocumentReference) {
         count:0,maxGap:0,maxDelay:0});
       return {device,password};
     }
-    if (manage || !["join","cancelJoin","read","scan","move","issue","withdraw","health"].includes(command)) requireAccess(user.operator);
+    if (manage || !["join","cancelJoin","read","scan","practiceVisit","move","issue","withdraw","health"].includes(command)) requireAccess(user.operator);
     if (command==="list") {
       const list=await rooms.orderBy("created","desc").select("title","created").get();
       return {items:list.docs.map(d=>({id:d.id,title:d.get("title"),created:d.get("created")}))};
@@ -248,12 +251,18 @@ export function roomStore(event:DocumentReference) {
         if (room.people.some(p=>p.id===user.uid)) return output(room,id,user,manage===true,now);
         requireValid(!locked && room.people.length<14);
         room.people.push({id:user.uid,name:user.name});
-      } else if (command==="scan" || command==="move") {
+      } else if (command==="scan" || command==="practiceVisit" || command==="move") {
         const live=view(room,user.uid,now);
         const me=live.teams.findIndex(t=>t.mine);
         requireAccess(me>=0);
         requireValid(live.phase==="running");
-        if (command==="scan") {
+        if(command==="practiceVisit"){
+          const visit=visits.find(v=>v.kind===input.target);
+          requireValid(visit && room.game && input.round===room.round && !live.teams[me].hunter);
+          const activity=room.activity??=[];
+          if(activity.some(a=>a.kind===visit.kind))throw new Conflict();
+          activity.push({team:me,kind:visit.kind,elapsed:room.game.duration-room.game.remaining});
+        }else if (command==="scan") {
           requireAccess(live.teams[me].hunter);
           const target=room.codes.findIndex(c=>c===input.code);
           room.game=advance(room.game,room.published,{command:"capture",target},now);
@@ -266,6 +275,7 @@ export function roomStore(event:DocumentReference) {
       } else {
         requireAccess(user.operator && manage===true);
         if (input.revision!==room.revision) throw new Conflict();
+        if(command==="deleteTest" || command==="reset")await clearPortraits(tx,ref);
         if (command==="deleteTest") {
           requireValid(input.round===room.round && input.title===room.title && !room.scheduled &&
             (!room.game || !!room.game.end) && !room.syncRooms && !room.delivery);
@@ -301,13 +311,19 @@ export function roomStore(event:DocumentReference) {
             tx.set(devices.doc(device),{active:false,consent:false,expiresAt:new Date(now)});
           }
           room={...fresh(room.title,room.minutes,room.created,room),revision:room.revision};
-        } else if (command==="start" || command==="schedule") {
+        } else if (command==="publishTeams" || command==="start" || command==="schedule") {
           requireValid(!locked);
           const registered=new Set(room.people.map(p=>p.id));
           const teams=validateTeams(input.teams,registered,false,2);
           requireValid(teams.length>=2 && teams.every(t=>t.members.length>0) &&
             teams.filter(t=>t.hunter).length===1 && teams.flatMap(t=>t.members).length===registered.size &&
             new Set(teams.map(t=>t.name)).size===teams.length);
+          if(command==="publishTeams"){
+            room.published=teams;
+            room.revision++;
+            tx.set(ref,room);
+            return output(room,id,user,true,now);
+          }
           if (room.gps) {
             const deadline=command==="schedule" && typeof input.scheduled==="number" ? input.scheduled : now;
             const ids=room.people.map(p=>room.devices?.[p.id]);
@@ -324,6 +340,7 @@ export function roomStore(event:DocumentReference) {
               input.scheduled>now && input.scheduled<=now+365*86400000);
             room.scheduled=input.scheduled;
           } else start(room,now);
+          await freeze(tx,event,ref,teams,room.round,room.scheduled);
         } else if (command==="correct") {
           const g=room.game, target=input.target;
           requireValid(g && (!g.end || g.end==="all") && typeof target==="number" && g.caught.includes(target) &&
