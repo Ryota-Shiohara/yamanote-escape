@@ -75,8 +75,13 @@ try {
   await runner.getByText(/参加済みです/).waitFor();
   await button(hunter,"更新").click();
   await hunter.getByText("逃走テスト",{exact:true}).waitFor();
+  // 公開前の個人画像欄は編成の反映時に作り直される。両端末で反映を待つ。
+  const published=hunter.waitForResponse(response=>
+    response.url()===base+"/api/roster" && response.request().postDataJSON()?.command==="publishTeams");
   await button(hunter,"編成を公開して画像設定を受け付ける").click();
+  assert.equal((await published).status(),200);
   await button(runner,"更新").click();
+  await runner.getByLabel("チームの画像").waitFor();
   const file={name:"test.png",mimeType:"image/png",buffer:Buffer.from(await runner.evaluate(()=>{
     const canvas=document.createElement("canvas");
     const ctx=canvas.getContext("2d");
