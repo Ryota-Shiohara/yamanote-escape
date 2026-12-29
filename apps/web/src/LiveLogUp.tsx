@@ -17,7 +17,7 @@ const send = (task:Omit<LogUpTask,"action">) =>
   roster({action:"log_up",...task},AbortSignal.timeout(15000));
 const date = new Intl.DateTimeFormat("ja-JP",{timeZone:"Asia/Tokyo",month:"numeric",day:"numeric",hour:"numeric"});
 
-function locate(): Promise<ShotLocation|null> {
+export function locate(): Promise<ShotLocation|null> {
   return new Promise(resolve=>{
     if (!navigator.geolocation) return resolve(null);
     navigator.geolocation.getCurrentPosition(({coords,timestamp})=>resolve({
@@ -26,7 +26,7 @@ function locate(): Promise<ShotLocation|null> {
   });
 }
 
-function encode(video:HTMLVideoElement) {
+export function encode(video:HTMLVideoElement) {
   const {videoWidth:width,videoHeight:height}=video;
   if(!width || !height) throw new Error();
   const canvas=document.createElement("canvas");

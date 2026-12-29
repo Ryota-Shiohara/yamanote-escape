@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { missions, stops, routes, matches, normalize, type Place } from "./transport";
+import { stops, routes, matches, normalize, type Place } from "./transport";
 import type { GameEvent } from "../../../functions/src/game";
 import type { Activity } from "../../../functions/src/simulation";
 import { clock } from "./time";
@@ -17,11 +17,11 @@ const icons = [
   "M5 22V3m0 1c5-5 9 5 15 0v10c-6 5-10-5-15 0",
   "M3 6h3m3 0h12M3 12h3m3 0h12M3 18h3m3 0h12",
 ];
-export function Navigation({hunter,tab,select}:{hunter:boolean;tab:number;select:(t:number)=>void}) {
-  return <nav aria-label="ゲーム画面">{["マップ","交通機関","LOG UP",hunter?"鬼陣営":"ミッション","ゲーム状況"].map((name,i)=>
+export function Navigation({tab,select}:{tab:number;select:(t:number)=>void}) {
+  return <nav aria-label="ゲーム画面">{["マップ","交通機関","LOG UP","ミッション","ゲーム状況"].map((name,i)=>
     <button key={i} aria-pressed={i===tab} onClick={()=>select(i)}>
       <svg viewBox="0 0 24 24" width="22" height="22" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" fill="none" aria-hidden="true">
-        <path d={i===3 && hunter?"M3 3l5 5h8l5-5v10a9 9 0 0 1-18 0ZM7 13l3 2m7-2-3 2":icons[i]}/>
+        <path d={icons[i]}/>
       </svg>{name}</button>)}</nav>;
 }
 
@@ -93,31 +93,6 @@ export function LogUp({teams,practice,running}:Omit<Props,"locate">) {
       </article>)}</div> : <p>写真投稿は準備中です。</p>}
     </>}
   </section>;
-}
-export function RoleTab({teams,practice,running,locate}:Props) {
-  const me=teams.findIndex(t=>t.mine);
-  if(teams[me]?.hunter) return <>
-    <h2>鬼陣営</h2><p>鬼は単独で行動できます。駅のホームや車内では追走せず、安全な場所で声をかけてください。</p>
-    <h3>味方のチーム</h3>
-    <ol className="sides">{teams.map((t,i)=>t.hunter && <li key={i}><i className="oni"/><b>{t.name}{t.mine && "（自分）"}</b><span>{t.area??"位置共有なし"}</span></li>)}</ol>
-  </>;
-  return <>
-    <h2>ミッション</h2>
-    {!practice ? <p>配信中のミッションはありません。</p> : <>
-      <p className="notice">デモ用の任務です。現地への移動・得点加算はありません。</p>
-      {me<0 && <p>逃走チームの視点で達成を試せます。</p>}
-      {missions.map((m,i)=>{
-        const kind=i===0?"park":"station";
-        const done=practice.entries.some(a=>a.team===me && a.kind===kind);
-        return <article key={kind}>
-          <small>{done?"✓ 達成済み":"未達成"}　／　{m.name}</small>
-          <h3>{m.line}</h3>
-          <div className="actions-row"><button onClick={()=>locate(m)}>地図で見る ↗</button>
-            {!done && <button className="call" disabled={me<0 || !running} onClick={()=>practice.complete(kind)}>達成を試す</button>}</div>
-        </article>;
-      })}
-    </>}
-  </>;
 }
 const kinds = {start:"ゲーム開始",pause:"一時停止",resume:"ゲーム再開",capture:"鬼に転換",correct:"捕獲を訂正",finish:"運営による終了",time:"時間終了",all:"全組捕獲"};
 export function History({events,teams}:{events?:GameEvent[];teams:Team[]}) {

@@ -1,3 +1,4 @@
+import {missionStore} from "./mission-store";
 import {logUpStore,LogUpError,type LogUpInput} from "./log-up";
 import { roomStore, Forbidden, type RoomInput } from "./rooms";
 import { getApps, initializeApp } from "firebase-admin/app";
@@ -12,6 +13,7 @@ import { Closed, Invalid, teamStore, type Person } from "./teams";
 import { demoStore, Full, type DemoInput } from "./demos";
 import { InvalidDemo } from "./simulation";
 type Store = {
+  missions: ReturnType<typeof missionStore>;
   logUp: ReturnType<typeof logUpStore>;
   rooms: ReturnType<typeof roomStore>;
   demos: ReturnType<typeof demoStore>;
@@ -33,6 +35,7 @@ export function firestoreRoster(db: Firestore): Store {
         tx.create(row, { ...person, joinedAt: FieldValue.serverTimestamp() });
       });
     },
+    missions: missionStore(event),
     logUp: logUpStore(event),
     rooms: roomStore(event),
     demos: demoStore(db, firstEvent.id),
@@ -49,7 +52,7 @@ type Dependencies = {
 
 export async function handleRoster(action: unknown, authorization: string | undefined, deps: Dependencies, input: RoomInput & DemoInput & LogUpInput & {name?: unknown; teams?: unknown; revision?: unknown} = {}) {
   const failure = (status: number, error: string) => ({ status, body: { error } });
-  if (typeof action !== "string" || !["status","join","list","save","publish","rename","live","control","demo","room","log_up"].includes(action)) return failure(400, "invalid");
+  if (typeof action !== "string" || !["status","join","list","save","publish","rename","live","control","demo","room","log_up","mission"].includes(action)) return failure(400, "invalid");
   const bearer = /^Bearer ([^\s]+)$/.exec(authorization ?? "");
   const unauthorized = failure(401, "login_required");
   if (!bearer) return unauthorized;
@@ -77,6 +80,7 @@ export async function handleRoster(action: unknown, authorization: string | unde
     if (member.user?.id !== id || !Array.isArray(member.roles) ||
         !member.roles.every((role: unknown) => typeof role === "string")) return unavailable;
     const operator = member.roles.includes(firstEvent.operatorRoleId);
+    if (action === "mission") return {status:200,body:await deps.store.missions(uid,operator,input,deps)};
     if (action === "log_up") return {status:200,body:await deps.store.logUp(uid,operator,input)};
     if (action === "demo") {
       if (!operator) return failure(403, "operator_required");

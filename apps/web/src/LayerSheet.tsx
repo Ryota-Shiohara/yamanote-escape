@@ -25,7 +25,7 @@ export function LayerSheet({sheet,route,filter,offline,pins,locations,solo,value
     bus:"バスの運行経路を表示",stops:"バスの停留所を表示",
   };
   function reason(key:Key){
-    if(!pins && ((key==="teams" && !locations) || (key==="missions" && !solo))) return "デモのみ";
+    if(!pins && key==="teams" && !locations) return "デモのみ";
     if(offline && key!=="surroundings" && key!=="boundary" && (key!=="teams" || locations)) return "模式図では無効";
     return "";
   }

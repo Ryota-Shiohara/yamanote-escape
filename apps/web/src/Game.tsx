@@ -1,8 +1,9 @@
+import {Missions,useMissions} from "./Missions";
 import {LiveLogUp} from "./LiveLogUp";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { clock } from "./time";
-import { Navigation, History, Transport, LogUp, RoleTab, type Practice } from "./Tabs";
+import { Navigation, History, Transport, LogUp, type Practice } from "./Tabs";
 import type { GameEvent } from "../../../functions/src/game";
 import type { Place } from "./transport";
 import { Field, type FieldProps } from "./Field";
@@ -159,6 +160,7 @@ export function GameFrame({phase, duration, end, teams, left, tab, select, admin
   const runners = teams.filter(t=>!t.hunter);
   const done = phase==="ended";
   const running = phase==="running";
+  const missions=useMissions(!!liveLogUp,!!admin,practice,teams,running,done);
   const list = <ol className="sides">{teams.map((t,i)=><li key={i}>
     <i className={t.hunter?"oni":""}/><b><bdi>{t.name}</bdi>{t.mine && "（自分）"}</b>
     <span>{t.hunter?"鬼":"逃走"}</span>
@@ -194,22 +196,27 @@ export function GameFrame({phase, duration, end, teams, left, tab, select, admin
     </div>
     {duration>0 && <div className="gauge"><div style={{width:100*left/duration+"%"}}/></div>}
     {warning}
-    {!admin && !done && <Field {...field} focus={focus} visible={tab===0}/>}
+    {missions.message && <div className="visit-toast" role="status">{missions.message}</div>}
+    {!admin && !done && <Field {...field} missionIds={missions.ids} focus={focus} visible={tab===0}/>}
     {!done && soloLogUp && <div className="live-panel feature" hidden={tab!==2}>{soloLogUp}</div>}
     {!panel && tab!==0 && !(tab===2 && soloLogUp) && <div key={tab} className="live-panel feature">
       {tab===1 && <Transport locate={locate}/>}
       {tab===2 && (liveLogUp?<LiveLogUp running={running}/>:<LogUp key={viewer} teams={teams} practice={practice} running={running}/>)}
-      {tab===3 && <RoleTab teams={teams} practice={practice} running={running} locate={locate}/>}
+      {tab===3 && <Missions key={viewer} model={missions} running={running} locate={locate}/>}
     </div>}
     {panel && <div className="live-panel">
       {done && <Outcome demo={demo} end={end} runners={runners}/>}
       {controls}
       {liveLogUp && (admin || done) && <LiveLogUp operator={admin} running={running}/>}
+      {admin && liveLogUp && !done && <details><summary>ミッション管理</summary><Missions model={missions} running={running} locate={locate}/></details>}
       <h2>チーム状況</h2>{list}
+      {mine?.hunter && <><h2>鬼陣営</h2><p>駅のホームや車内では追走せず、安全な場所で声をかけてください。</p>
+        <ol className="sides">{teams.map((t,i)=>t.hunter && <li key={i}><i className="oni"/><b>{t.name}{t.mine && "（自分）"}</b><span>{t.area??"位置共有なし"}</span></li>)}</ol></>}
+      {missions.feed && <><h2>ミッション得点</h2><ol className="sides">{teams.map((t,i)=><li key={i}><b>{t.name}</b><span>{missions.feed!.entries.reduce((n,p)=>n+(p.teamIndex===i?p.points:0),0)} pt</span></li>)}</ol></>}
       <History events={events} teams={teams}/>
       {children}
     </div>}
-    {!admin && !done && <Navigation hunter={!!mine?.hunter} tab={tab} select={select}/>}
+    {!admin && !done && <Navigation tab={tab} select={select}/>}
   </div>;
 }
 

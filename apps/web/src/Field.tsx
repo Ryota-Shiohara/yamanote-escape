@@ -15,8 +15,8 @@ import { loop, tracks, matches, bus, stops, missions, type Place } from "./trans
 const guides=new Set(["東京","上野","西日暮里","駒込","池袋","新宿","渋谷","目黒","品川","新橋"]);
 const bounds: [[number,number],[number,number]] = [[139.698,35.616],[139.781,35.741]];
 export type Pin = { position: number; point?:[number,number]; hunter: boolean; selected: boolean; coarse?: boolean };
-export type FieldProps = {solo?:boolean;placePoint?:(point:[number,number])=>void;locations?:LocationPin[];pins?: Pin[]};
-export function Field({solo,placePoint,locations,pins,focus,visible}: FieldProps & {focus?: Place; visible:boolean}) {
+export type FieldProps = {missionIds?:number[];solo?:boolean;placePoint?:(point:[number,number])=>void;locations?:LocationPin[];pins?: Pin[]};
+export function Field({missionIds=[],solo,placePoint,locations,pins,focus,visible}: FieldProps & {focus?: Place; visible:boolean}) {
   const instance = useRef<import("maplibre-gl").Map | null>(null);
   const sheet = useRef<HTMLDialogElement>(null);
   const [show,set] = useState({teams:true,tracks:false,stations:false,bus:false,stops:false,missions:false,boundary:true});
@@ -82,7 +82,7 @@ export function Field({solo,placePoint,locations,pins,focus,visible}: FieldProps
       map.on("rotate",()=>{
         if(map && compass.current) compass.current.style.transform="rotate("+(-map.getBearing())+"deg)";
       });
-      for(const place of count||solo?[...stops,...missions]:stops) {
+      for(const place of [...stops,...missions]) {
         const element=document.createElement("div");
         element.className="poi "+place.layer;
         element.style.display="none";
@@ -231,7 +231,8 @@ export function Field({solo,placePoint,locations,pins,focus,visible}: FieldProps
         el.style.background=show.stations?stationPaint(place.lines,route):"";
         el.classList.toggle("interchange",!route && place.lines.length>1);
       }
-      const station=show[place.layer] && matches(place,route);
+      const station=show[place.layer] && matches(place,route) &&
+        (place.layer!=="missions" || missionIds.some(id=>missions.find(m=>m.id===id)===place));
       const landmark=place.lines?.includes(yamanote) && guides.has(place.name);
       const guide=place.lines?.includes(yamanote) && (!show.stations || !route || route===yamanote) && zoom<14;
       const dot=landmark && !show.stations;
@@ -244,7 +245,7 @@ export function Field({solo,placePoint,locations,pins,focus,visible}: FieldProps
       el.classList.toggle("focused",place.name===label?.name && place.layer===label.layer);
     }
     for(const marker of markers.current) marker.getElement().style.display=show.teams?"":"none";
-  },[show,label,ready,route,zoom,surroundings,buildings]);
+  },[show,label,ready,route,zoom,surroundings,buildings,missionIds]);
   useEffect(()=>{
     if (!ready) return;
     pins?.forEach(({position:p,point,hunter,selected,coarse},i)=>{

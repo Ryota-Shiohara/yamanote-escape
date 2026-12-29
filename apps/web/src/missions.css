@@ -1,0 +1,22 @@
+.visits {padding-bottom:24px}
+.visits h2,.visit-meta,.visit-switch,.visits label {display:flex;justify-content:space-between;align-items:center;gap:8px}
+.visits h2 small,.visit-meta b {color:#086952;font-weight:800;font-variant-numeric:tabular-nums}
+.visits article {padding:18px 0;border-top:1px solid #dce3ec}
+.visits article h3 {font-size:19px;font-weight:800;margin:6px 0}
+.visits article p {margin:0 0 6px;font-size:15px}
+.visits .actions-row {margin-top:10px}
+.visits .actions-row button,.visit-switch button {flex:1}
+.visits .actions-row .call {background:#194bbb;color:white;border-radius:10px}
+.visit-switch {margin:12px 0}
+.visit-switch button[aria-pressed=true] {background:#edf2ff;border-bottom:3px solid var(--blue)}
+.visits summary {cursor:pointer;padding:12px 0;font-weight:bold}
+.visits label {margin:8px 0;flex-wrap:wrap}
+.visits input {border:1px solid #a7b5c4;padding:8px;min-width:0;width:11em;max-width:100%;font-size:16px}
+.visit-camera {position:fixed;inset:0;z-index:1000;background:#101725;color:white;display:flex;flex-direction:column;align-items:center;gap:12px;padding:calc(16px + env(safe-area-inset-top)) 16px calc(12px + env(safe-area-inset-bottom));overflow:auto}
+.visit-camera video {flex:1;min-height:100px;width:100%;object-fit:contain}
+.visit-camera p {font-size:14px;max-width:36em;margin:0}
+.live .visit-camera .log-shutter {flex:none;background:white;border:5px double #192435;border-radius:50%;height:74px;width:74px}
+.visit-camera button:last-child {padding:0 28px}
+.visit-toast {position:fixed;top:12%;left:5%;right:5%;z-index:1200;background:#123853;color:#fff;text-align:center;border-radius:12px;padding:14px;pointer-events:none}
+.visit-photo {min-height:80px}
+.visit-photo img {display:block;max-height:60vh;width:100%;object-fit:contain;background:#111923;border-radius:12px}

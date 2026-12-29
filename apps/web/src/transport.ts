@@ -23,9 +23,6 @@ export const bus:Place[] = [
   {name:"御徒町駅前",point:loop[27]},
 ].map(p=>({...p,layer:"stops",line:"都営バス 都02"}));
 export const stops = [...rail,...bus];
-export const missions:Place[] = [
-  {name:"日比谷公園",point:[139.756,35.673],line:"公園の入口を探す",layer:"missions"},
-  {name:"飯田橋駅",point:interchanges["飯田橋"][0],line:"駅名標を見つける",layer:"missions"},
-];
+export {visits as missions} from "../../../functions/src/missions";
 export const layers = {teams:"チーム位置",tracks:"鉄道路線",stations:"駅",bus:"バス路線",stops:"バス停",missions:"ミッション地点",boundary:"フィールド境界"};
 export type Layer = keyof typeof layers;
