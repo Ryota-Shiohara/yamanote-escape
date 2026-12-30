@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {demoNotice} from "../lib/demos.js";
+import {demoNotice,demoDestination} from "../lib/demos.js";
 import {firstEvent} from "../lib/discord.js";
 import {Solo} from "../lib/solo.js";
 
@@ -28,6 +28,18 @@ test("別サーバーのチャンネルには送らない",async()=>{
   const {client}=fixture();
   client.request=async()=>Response.json({id:channel,guild_id:"100000000000000002",type:0});
   await assert.rejects(demoNotice({channel,nonce,text:"ゲーム開始"},client));
+});
+test("自動構築された通知先を種類ごとに選び、手動管理中は拒否",async()=>{
+  const result="100000000000000002";
+  let manual=[];
+  const docs={discordBot:{active:true,ids:{feed:channel,result}},discordConfig:{get manual(){return manual;}}};
+  const event={collection:()=>({doc:key=>({get:async()=>({get:field=>docs[key][field]})})})};
+  assert.equal(await demoDestination(event,"ゲーム開始"),channel);
+  assert.equal(await demoDestination(event,"鬼 1組 ／ 逃走 3組"),result);
+  manual=["cat_game"];
+  await assert.rejects(demoDestination(event,"ゲーム開始"));
+  manual=[];docs.discordBot.active=false;
+  await assert.rejects(demoDestination(event));
 });
 test("模擬通知の設定を尊重し、運営の訂正理由を送らない",()=>{
   const solo=new Solo(),sent=[];

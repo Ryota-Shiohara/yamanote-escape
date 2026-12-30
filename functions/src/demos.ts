@@ -7,6 +7,19 @@ import {verifyDestination,type DiscordClient} from "./notices";
 export type DemoInput = { command?: unknown; id?: unknown; revision?: unknown; snapshot?: unknown; channel?:unknown; text?:unknown; nonce?:unknown };
 export class Full extends Error {}
 
+export async function demoDestination(event:FirebaseFirestore.DocumentReference,text?:unknown){
+  const [bot,settings]=await Promise.all([
+    event.collection("setup").doc("discordBot").get(),
+    event.collection("setup").doc("discordConfig").get(),
+  ]);
+  const key=typeof text==="string" && /^鬼 [1-7]組 ／ 逃走 [0-7]組$/.test(text)?"result":"feed";
+  const manual=settings.get("manual")??[];
+  const channel=bot.get("ids")?.[key];
+  if(bot.get("active")!==true || manual.some((id:string)=>[key,"cat_game","player"].includes(id)) ||
+    typeof channel!=="string" || !/^[1-9]\d{16,19}$/.test(channel))throw new InvalidDemo();
+  return channel;
+}
+
 // 模擬イベントの定型文だけを送信する。任意の文章や位置情報は受け付けない。
 export async function demoNotice(input:DemoInput,client:DiscordClient) {
   const {channel,text,nonce}=input;

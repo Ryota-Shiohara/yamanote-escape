@@ -32,12 +32,12 @@ try{
   await page.getByText("ひとりで試す →").click();
   await page.locator(".demo-trigger").click();
   await page.locator(".solo-sheet").getByRole("button",{name:"通知",exact:true}).click();
-  await page.getByLabel("Discord通知先チャンネルID").fill("100000000000000001");
   await page.getByRole("button",{name:"Discord通知を開始"}).click();
   await page.getByText(/Discordへの通知を開始しました/).waitFor();
   await page.getByRole("button",{name:"VC入室を試す"}).click();
   await page.getByText("Discordへ送信しました。").waitFor();
   assert.equal(calls.filter(c=>c.command==="verify").length,1);
+  assert.equal(calls.filter(c=>c.command==="notify").at(-1).channel,undefined);
   assert.equal(calls.filter(c=>c.command==="notify").at(-1).text,"TEAM 02-1 がVCに入室");
   if(process.env.BOT_SCREENSHOT)await page.screenshot({path:process.env.BOT_SCREENSHOT});
 }finally{await browser.close();}

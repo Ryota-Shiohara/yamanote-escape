@@ -14,7 +14,7 @@ import { firstEvent, origin } from "./discord";
 
 import { Conflict, InvalidGame } from "./game";
 import { Closed, Invalid, teamStore, type Person } from "./teams";
-import { demoStore, demoNotice, Full, type DemoInput } from "./demos";
+import { demoStore, demoNotice, demoDestination, Full, type DemoInput } from "./demos";
 import { InvalidDemo } from "./simulation";
 type Store = {
   discord:ReturnType<typeof botSettings>;
@@ -24,6 +24,7 @@ type Store = {
   logUp: ReturnType<typeof logUpStore>;
   rooms: ReturnType<typeof roomStore>;
   demos: ReturnType<typeof demoStore>;
+  demoDestination: (text?:unknown)=>Promise<string>;
   registered: (uid: string) => Promise<boolean>;
   register: (uid: string, person: Person) => Promise<void>;
   teams: ReturnType<typeof teamStore>;
@@ -47,7 +48,7 @@ export function firestoreRoster(db: Firestore): Store {
     missions: missionStore(event),
     logUp: logUpStore(event),
     rooms: roomStore(event),
-    demos: demoStore(db, firstEvent.id),
+    demos: demoStore(db, firstEvent.id),demoDestination:text=>demoDestination(event,text),
     teams: teamStore(event, firstEvent.teamSize),
   };
 }
@@ -99,10 +100,13 @@ export async function handleRoster(action: unknown, authorization: string | unde
     if (action === "log_up") return {status:200,body:await deps.store.logUp(uid,operator,input)};
     if (action === "demo") {
       if (!operator) return failure(403, "operator_required");
-      if(input.command==="notify")return {status:200,body:await demoNotice(input,deps)};
+      if(input.command==="notify"){
+        const channel=await deps.store.demoDestination(input.text);
+        return {status:200,body:await demoNotice({...input,channel},deps)};
+      }
       if(input.command==="verify"){
-        if(typeof input.channel!=="string")throw new InvalidDemo();
-        await verifyDestination(deps,input.channel);
+        const channels=await Promise.all([deps.store.demoDestination(),deps.store.demoDestination("鬼 1組 ／ 逃走 1組")]);
+        await Promise.all(channels.map(channel=>verifyDestination(deps,channel)));
         return {status:200,body:{verified:true}};
       }
       return { status: 200, body: await deps.store.demos(input) };
