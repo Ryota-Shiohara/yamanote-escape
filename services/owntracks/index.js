@@ -1,4 +1,5 @@
 import { collection, connect, credentials, deviceCredentials, nowSeconds } from "./session.js";
+import { deadlines, pairEnabled } from "./alerts.mjs";
 import { receive } from "./receive.ts";
 
 const db = connect();
@@ -14,7 +15,7 @@ export async function ingest(db, auth, body, arrival, clock = nowSeconds, game =
         !Number.isSafeInteger(trial.start) || !Number.isSafeInteger(trial.end) ||
         arrival < trial.start || now >= trial.end || arrival >= trial.end) return 403;
 
-    let sharing=false,partnerId;
+    let sharing=false,partnerId,mode,otherSince,monitorFrom=0;
     // デモ専用の発行記録だけを試合外で受け付け、公開用スロットは作らない。
     if (game && trial.demoGps===true) {
       if (trial.roomId || trial.share || trial.end-trial.start>7200) return 403;
@@ -25,6 +26,8 @@ export async function ingest(db, auth, body, arrival, clock = nowSeconds, game =
         const setup=event.collection("setup");
         const [plan,registry]=await tx.getAll(setup.doc("teams"),setup.doc("liveGps"));
         if(!plan.get("game"))return 403;
+        mode=registry.get("detectionMode")??"off";
+        monitorFrom=Math.ceil((registry.get("monitorFrom")??0)/1000);
         room={...plan.data(),devices:registry.get("devices"),gps:true,share:true,round:event.id,format:"mesh",fine:500};
       }else{
         if (!/^[a-f0-9]{32}$/.test(trial.roomId)) return 403;
@@ -35,7 +38,7 @@ export async function ingest(db, auth, body, arrival, clock = nowSeconds, game =
       sharing=room.share===true;
       if (sharing && (trial.share!==true || (trial.format??"mesh")!==(room.format??"mesh") || (trial.fine??500)!==(room.fine??500))) return 403;
       const g=room.game;
-      if (sharing) {
+      if (sharing && (!trial.liveEvent || pairEnabled(mode))) {
         const index=room.published.findIndex(t=>t.members.includes(trial.owner));
         const team=room.published[index];
         if (!team.hunter && !g?.caught?.includes(index)) {
@@ -59,15 +62,17 @@ export async function ingest(db, auth, body, arrival, clock = nowSeconds, game =
     // 端末の測位間隔と公開間隔を分離。各間隔につき最新の公開候補だけを残す。
     const slots={};
     let separatedSince=null;
+    const sinceFrom=Math.max(trial.start,monitorFrom);
     if (partnerId) {
       const partner=(await tx.get(event.collection(collection).doc(partnerId))).data();
       const p=partner?.latest;
       // 東京付近での距離の目安。精度円が重なる場合や古い測位で補正しない。
       if (partner?.active && partner.consent && partner.share && partner.round===trial.round && partner.end>now &&
-          p && p.measuredAt>=trial.start && now-Math.min(p.measuredAt,fix.measuredAt)<=180 &&
+          p && p.measuredAt>=sinceFrom && fix.measuredAt>=sinceFrom && now-Math.min(p.measuredAt,fix.measuredAt)<=180 &&
           Math.hypot((fix.longitude-p.longitude)*90400,(fix.latitude-p.latitude)*111000)>250+fix.accuracy+p.accuracy) {
-        separatedSince=trial.partnerId===partnerId && trial.separatedSince>=trial.start &&
+        separatedSince=trial.partnerId===partnerId && trial.separatedSince>=sinceFrom &&
           now-previous?.measuredAt<=180 ? trial.separatedSince : now;
+        if(partner.partnerId===auth.id)otherSince=partner.separatedSince;
       }
     }
     if (sharing) {
@@ -78,6 +83,7 @@ export async function ingest(db, auth, body, arrival, clock = nowSeconds, game =
     }
     tx.update(ref, {
       ...(sharing?{slots,separatedSince,partnerId:partnerId??null}:{}),
+      ...(trial.liveEvent?deadlines(mode,fix,separatedSince,otherSince,sinceFrom):{}),
       latest: fix,
       count: trial.count + 1,
       firstBattery: trial.firstBattery ?? fix.battery ?? null,

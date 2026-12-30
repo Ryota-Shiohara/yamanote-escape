@@ -1,6 +1,6 @@
 # 実装がそろった対象だけを有効にする。対象を増やす変更も PR で確認する。
 locals {
-  deploy_targets = toset(["rules", "functions", "login", "hosting", "roster"])
+  deploy_targets = toset(["rules", "functions", "login", "hosting", "roster", "bot"])
   # 手動の専用ワークフローに加え、アプリだけ Release からの同一リポジトリ内呼び出しを許可。
   manual = { for target in local.deploy_targets : target => [
     "assertion.event_name == 'workflow_dispatch'",
@@ -12,6 +12,7 @@ locals {
     "assertion.job_workflow_ref == 'Ryota-Shiohara/yamanote-escape/.github/workflows/deploy-${target}.yml@refs/heads/main'",
   ] }
   deploy_roles = {
+    bot       = "roles/serviceusage.serviceUsageConsumer"
     rules     = google_project_iam_custom_role.rules.name
     hosting   = "roles/firebasehosting.admin"
     functions = "roles/cloudfunctions.developer"
@@ -62,7 +63,7 @@ resource "google_iam_workload_identity_pool_provider" "publisher" {
     "assertion.repository_id == '1513087399'",
     "assertion.actor_id == '169583185'",
     "assertion.ref == 'refs/heads/main'",
-    ], each.key == "rules" ? local.manual[each.key] : [
+    ], contains(["rules", "bot"], each.key) ? local.manual[each.key] : [
     format("((%s) || (%s))", join(" && ", local.manual[each.key]), join(" && ", local.release[each.key]))
     ], [
     "assertion.environment == 'production'",

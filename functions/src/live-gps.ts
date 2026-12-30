@@ -6,7 +6,7 @@ import {runnerGrid,visible,type Feed} from "./visibility";
 
 type Team={members:string[];name:string;hunter:boolean};
 type Plan={published:Team[];game?:Game;activeFrom?:number};
-type Registry={devices:Record<string,string>;seed:string};
+type Registry={devices:Record<string,string>;seed?:string;detectionMode?:string;monitorFrom?:number};
 type Task={command?:unknown;consent?:unknown;share?:unknown;format?:unknown;fine?:unknown;manage?:unknown};
 const key=()=>randomBytes(16).toString("hex");
 const registry=(event:DocumentReference)=>event.collection("setup").doc("liveGps");
@@ -14,7 +14,7 @@ const devices=(event:DocumentReference)=>event.collection("owntracksTrials");
 const denied=():never=>{throw new LogUpError(403,"gps_denied");};
 const policy={share:true,format:"mesh",fine:500};
 
-function valid(row:FirebaseFirestore.DocumentData|undefined,uid:string,now:number){
+function validDevice(row:FirebaseFirestore.DocumentData|undefined,uid:string,now:number){
   return row?.liveEvent===true && row.owner===uid && row.active===true && row.consent===true &&
     row.share===true && row.format===policy.format && row.fine===policy.fine && row.end*1000>now;
 }
@@ -36,7 +36,7 @@ export function liveGpsStore(event:DocumentReference){
         const rows=await Promise.all((manage?members:[uid]).map(async id=>{
           const name=manage?(await tx.get(event.collection("participants").doc(id))).get("name"):"自分";
           const row=ids[id]?(await tx.get(devices(event).doc(ids[id]))).data():undefined;
-          const enabled=valid(row,id,now);
+          const enabled=validDevice(row,id,now);
           const fix=enabled?row?.latest:undefined;
           return {name,own:id===uid,enabled,measuredAt:fix?.measuredAt??null,receivedAt:fix?.receivedAt??null,
             accuracy:fix?.accuracy??null,battery:fix?.battery??null};
@@ -55,10 +55,11 @@ export function liveGpsStore(event:DocumentReference){
       const device=key(),password=randomBytes(32).toString("base64url");
       const start=Math.ceil(now/1000),end=start+30*86400;
       if(old)revoke();
-      tx.create(devices(event).doc(device),{liveEvent:true,round:event.id,owner:uid,...policy,
+      const gpsAt=data?.detectionMode==="gps"||data?.detectionMode==="both"?start+181:null;
+      tx.create(devices(event).doc(device),{gpsAt,alertAt:gpsAt,liveEvent:true,round:event.id,owner:uid,...policy,
         active:true,consent:true,consentedAt:now,start,end,expiresAt:new Date(end*1000),
         hash:createHash("sha256").update(password).digest("hex"),count:0,maxGap:0,maxDelay:0});
-      tx.set(ref,{seed:data?.seed??key(),devices:{...ids,[uid]:device}});
+      tx.set(ref,{...data,seed:data?.seed??key(),devices:{...ids,[uid]:device}});
       return {device,password};
     });
   };
@@ -68,7 +69,8 @@ export async function liveMarkers(tx:Transaction,event:DocumentReference,plan:Pl
   const {game,activeFrom}=plan;
   if(!game || !activeFrom || game.runningSince===null || current(game,now).end)return [];
   const data=(await tx.get(registry(event))).data() as Registry|undefined;
-  if(!data || (!manage && !data.devices[uid]))return [];
+  if(!data?.seed || (!manage && !data.devices[uid]))return [];
+  const seed=data.seed;
   const sides=plan.published.map((t,i)=>({...t,hunter:t.hunter || game.caught.includes(i)}));
   const owners=sides.flatMap(t=>t.members).filter(id=>data.devices[id]);
   if(!owners.length)return [];
@@ -76,13 +78,13 @@ export async function liveMarkers(tx:Transaction,event:DocumentReference,plan:Pl
   const feeds=new Map<string,Feed>();
   rows.forEach((doc,i)=>{
     const row=doc.data();
-    if(row && row.round===event.id && valid(row,owners[i],now))
+    if(row && row.round===event.id && validDevice(row,owners[i],now))
       feeds.set(owners[i],{latest:row.latest,slots:row.slots,separatedSince:row.separatedSince});
   });
   if(!manage && !feeds.has(uid))return [];
   const hunter=sides.some(t=>t.hunter && t.members.includes(uid));
   return visible(sides,feeds,uid,manage,Math.floor(now/1000),Math.ceil(activeFrom/1000),(team,epoch,extended)=>{
-    const pick=createHash("sha256").update(data.seed+":"+team+":"+epoch).digest().readUInt32BE();
+    const pick=createHash("sha256").update(seed+":"+team+":"+epoch).digest().readUInt32BE();
     return runnerGrid(policy.fine,hunter,pick,extended);
   });
 }

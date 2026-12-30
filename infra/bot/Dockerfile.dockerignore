@@ -1,0 +1,14 @@
+**
+!functions/lib/*.js
+!functions/scripts/discord-bot.mjs
+!functions/scripts/bot-events.mjs
+!functions/scripts/bot-cache.mjs
+!services/login/package.json
+!services/login/package-lock.json
+!services/voice/package.json
+!services/voice/package-lock.json
+!services/owntracks/alerts.mjs
+!services/voice/arrival.mjs
+!services/voice/client.mjs
+!services/voice/commands.mjs
+!services/voice/layout.mjs

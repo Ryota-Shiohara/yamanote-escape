@@ -7,6 +7,13 @@ const id = "100000000000000001";
 const uid = "discord:" + id;
 const person = { name: "参加者A", username: "fixture" };
 const member = { user: { id, username: person.username }, nick: person.name, roles: [] };
+test("Discord連携設定は運営限定",async()=>{
+  const {run,deps}=fixture();
+  deps.store.discord=async()=>({enabled:[]});
+  assert.equal((await run("discord")).status,403);
+  deps.request=async()=>Response.json({...member,roles:[firstEvent.operatorRoleId]});
+  assert.equal((await run("discord")).status,200);
+});
 function fixture() {
   const calls = [];
   const deps = {

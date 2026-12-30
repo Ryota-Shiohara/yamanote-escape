@@ -6,7 +6,7 @@ cd "$(dirname "$0")"
 fail() { echo "$1" >&2; exit 1; }
 source ./terraform-cli.sh
 target=${1:-rules}
-[[ "$target" == cd || "$target" == rules || "$target" == functions || "$target" == discord || "$target" == web || "$target" == roster ]] || fail "反映対象を確認してください"
+[[ "$target" == cd || "$target" == rules || "$target" == functions || "$target" == discord || "$target" == web || "$target" == roster || "$target" == bot ]] || fail "反映対象を確認してください"
 [[ $(gcloud config get-value project) == yamanote-escape ]] || fail "対象プロジェクトが違います"
 owner=$(gcloud storage buckets describe gs://yamanote-escape-tfstate --raw --format='value(projectNumber)')
 [[ "$owner" == 329501088756 ]] || fail "バケットの所有者が違います"

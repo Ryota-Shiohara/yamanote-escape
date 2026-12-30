@@ -53,7 +53,10 @@ run "publisher_scope" {
   command = plan
   assert {
     condition = (
-      toset(keys(google_service_account.publisher)) == toset(["rules", "functions", "login", "hosting", "roster"]) &&
+      toset(keys(google_service_account.publisher)) == toset(["rules", "functions", "login", "hosting", "roster", "bot"]) &&
+      !strcontains(google_iam_workload_identity_pool_provider.publisher["bot"].attribute_condition, "release.yml") &&
+      strcontains(google_iam_workload_identity_pool_provider.publisher["bot"].attribute_condition, "deploy-bot.yml@refs/heads/main") &&
+      toset(google_project_iam_custom_role.bot.permissions) == toset(["run.workerpools.get", "run.workerpools.update"]) &&
       google_iam_workload_identity_pool.publisher["rules"].workload_identity_pool_id == "yamanote-rules" &&
       strcontains(google_iam_workload_identity_pool_provider.publisher["rules"].attribute_condition, "deploy-rules.yml@refs/heads/main") &&
       length(google_service_account.runtime) == 1 &&

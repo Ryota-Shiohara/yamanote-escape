@@ -1,0 +1,91 @@
+name: Discord Bot
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: 初回は publish、更新は停止後に deploy
+        type: choice
+        options: [status, publish, deploy, start, stop]
+        default: status
+        required: true
+      approved_sha:
+        description: 確認済み main の完全なコミット SHA
+        type: string
+        required: true
+
+permissions: {}
+concurrency:
+  group: discord-bot-production
+  cancel-in-progress: false
+
+jobs:
+  bot:
+    if: github.repository_id == '1513087399' && github.actor_id == '169583185' && github.ref == 'refs/heads/main' && github.run_attempt == 1
+    environment: production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      OPERATION: ${{ inputs.operation }}
+      APPROVED_SHA: ${{ inputs.approved_sha }}
+      REPO: asia-northeast1-docker.pkg.dev/yamanote-escape/discord-bot/bot
+    steps:
+      - name: 承認された操作とコミットを確認
+        run: |
+          [[ "$GITHUB_SHA" == "$APPROVED_SHA" ]]
+          [[ "$OPERATION" =~ ^(publish|deploy|start|stop|status)$ ]]
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: 認証前にコンテナを検証
+        if: inputs.operation == 'publish' || inputs.operation == 'deploy'
+        run: |
+          npm install --global pnpm@11.25.0
+          pnpm install --frozen-lockfile
+          pnpm --dir functions test
+          npm --prefix services/voice ci --ignore-scripts
+          npm --prefix services/voice test
+          node --test infra/bot-control.test.mjs
+          docker build -f infra/bot/Dockerfile -t "$REPO:$GITHUB_SHA" .
+          docker run --rm --network none "$REPO:$GITHUB_SHA" node --check functions/scripts/discord-bot.mjs
+          docker run --rm --network none "$REPO:$GITHUB_SHA" node --input-type=module -e 'await import("./functions/scripts/bot-events.mjs"); await import("./services/voice/client.mjs"); await import("./services/owntracks/alerts.mjs")'
+      - name: main の先頭を再確認
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77
+        id: auth
+        with:
+          project_id: yamanote-escape
+          workload_identity_provider: projects/329501088756/locations/global/workloadIdentityPools/yamanote-bot/providers/actions
+          service_account: github-bot@yamanote-escape.iam.gserviceaccount.com
+          token_format: access_token
+          create_credentials_file: false
+      - name: 専用リポジトリに保存
+        if: inputs.operation == 'publish' || inputs.operation == 'deploy'
+        env:
+          RUN_TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: |
+          export DOCKER_CONFIG="$(mktemp -d)"
+          trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+          printf '%s' "$RUN_TOKEN" | docker login -u oauth2accesstoken --password-stdin asia-northeast1-docker.pkg.dev
+          docker push "$REPO:$GITHUB_SHA"
+          ref=$(docker image inspect --format '{{index .RepoDigests 0}}' "$REPO:$GITHUB_SHA")
+          digest=${ref#"$REPO@"}
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          echo "DIGEST=$digest" >> "$GITHUB_ENV"
+          echo "初回構築用ダイジェスト $digest" >> "$GITHUB_STEP_SUMMARY"
+      - name: Worker Pool を操作して状態を確認
+        if: inputs.operation != 'publish'
+        env:
+          RUN_TOKEN: ${{ steps.auth.outputs.access_token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          node infra/bot-control.mjs | tee -a "$GITHUB_STEP_SUMMARY"

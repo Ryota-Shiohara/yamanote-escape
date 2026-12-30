@@ -1,7 +1,7 @@
 import { Client, Events, GatewayIntentBits } from "discord.js";
 import { announce } from "./arrival.mjs";
 
-export async function connect(token,getConfig) {
+export async function connect(token,getConfig,configure=()=>{}) {
   const client = new Client({
     intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildVoiceStates],
   });
@@ -11,6 +11,7 @@ export async function connect(token,getConfig) {
     if(config) announce(config, before, after).catch(() => console.error("入室通知を送信できませんでした。送信権限と接続を確認してください"));
   });
   client.once(Events.ClientReady, () => console.log("入室通知を開始しました"));
+  configure(client);
   try {
     await client.login(token);
     return client;
