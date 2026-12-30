@@ -91,7 +91,9 @@ try {
   assert.equal(photo.photos.length,2);
   assert(!Buffer.from(photo.photos[0],"base64").includes(marker));
   const row=db.doc("events/"+firstEvent.id+"/logUpRounds/"+round.id);
-  await row.update({closesAt:Date.now()-1});
+  const deadline=Date.now()-1;
+  await row.update({closesAt:deadline});
+  await logUpSettings.parent.doc("teams").update({["log.rounds."+round.id+".closesAt"]:deadline});
   const olderId=String(round.hour-1).padStart(8,"0");
   const older=row.parent.doc(olderId);
   await older.create({hour:round.hour-1,closesAt:Date.now()-1});
@@ -111,7 +113,7 @@ try {
   const done = await api.control(uid,{revision:live.revision,command:"capture",target:1});
   await posts.doc("pending").update({pending:false});
   const roster=await store.profiles(uid,false,{});
-  assert.deepEqual(roster.profiles[1].captured,{points:120,count:1});
+  assert.deepEqual(roster.profiles[1].captured,{points:170,count:1});
   await assert.rejects(store.profiles(uid,false,{edit:"personal",photo:null}));
   await assert.rejects(store.profiles("outsider",false,{}));
   assert.equal(done.end,"all");

@@ -8,6 +8,7 @@ fieldData.js
 game.js
 live-gps.js
 log-up-photo.js
+log-up-state.js
 log-up.js
 mission-store.js
 missions.js

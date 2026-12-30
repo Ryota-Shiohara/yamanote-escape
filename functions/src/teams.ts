@@ -1,3 +1,4 @@
+import {schedule,settle,status,rules,type Ledger} from "./log-up-state";
 import {randomBytes} from "node:crypto";
 import {scanCapture,type ScanInput,type CaptureDetail} from "./capture";
 import {liveMarkers} from "./live-gps";
@@ -7,7 +8,7 @@ import type { DocumentReference } from "firebase-admin/firestore";
 
 export type Person = { name: string; username: string };
 type Team = { id: string; name: string; members: string[]; hunter: boolean };
-type Plan = { codes?:string[]; captures?:Record<number,CaptureDetail>;  activeFrom?:number; captureScores?:Record<number,{points:number;count:number}>; game?: Game; revision: number; publishedRevision: number; draft: Team[] | null; published: Team[] };
+type Plan = { log?:Ledger; autoAt?:number; codes?:string[]; captures?:Record<number,CaptureDetail>;  activeFrom?:number; captureScores?:Record<number,{points:number;count:number}>; game?: Game; revision: number; publishedRevision: number; draft: Team[] | null; published: Team[] };
 export class Invalid extends Error {}
 export class Closed extends Error {}
 
@@ -42,6 +43,22 @@ function readPlan(value: FirebaseFirestore.DocumentData | undefined): Plan {
   return value ? value as Plan : { revision: 0, publishedRevision: 0, draft: null, published: [] };
 }
 
+function gameView(plan:Plan,uid:string,now:number,operator:boolean){
+  settle(plan,now);
+  const state=view(plan,uid,now);
+  const teams=state.teams.map((team,i)=>{
+    const {logPoints,penalty}=status(plan,i,now);
+    return {...team,logPoints,...(operator || team.mine?{penalty:penalty??null}:{})};
+  });
+  // 各回で追加・確定・投稿・救済は各一度。既存の進行取得に同梱する。
+  let logVersion=0;
+  for(const round of Object.values(plan.log?.rounds??{})){
+    logVersion+=1+Number(!!round.required);
+    for(const post of Object.values(round.posts))logVersion+=post.rescuedAt?2:1;
+  }
+  return {...state,teams,logVersion};
+}
+
 export function teamStore(event: DocumentReference, size: number) {
   const ref = event.collection("setup").doc("teams");
   const participants = event.collection("participants");
@@ -54,7 +71,7 @@ export function teamStore(event: DocumentReference, size: number) {
         const plan = readPlan((await tx.get(ref)).data());
         if (!operator && !plan.published.some(t => t.members.includes(uid))) return null;
         const now=Date.now();
-        const state=view(plan,uid,now);
+        const state=gameView(plan,uid,now,operator);
         const index=state.teams.findIndex(t=>t.mine && !t.hunter);
         const markers=await liveMarkers(tx,event,plan,uid,operator,now);
         const runner=!operator && state.phase==="running" && index>=0;
@@ -65,7 +82,7 @@ export function teamStore(event: DocumentReference, size: number) {
       // 導入前から進行中のゲームだけ初回に発行。通常のポーリングでは端末の更新をロックしない。
       return event.firestore.runTransaction(async tx=>{
         const plan=readPlan((await tx.get(ref)).data());
-        const state=view(plan,uid,Date.now());
+        const state=gameView(plan,uid,Date.now(),operator);
         const index=state.teams.findIndex(t=>t.mine && !t.hunter);
         if(state.phase!=="running" || index<0)throw new Conflict();
         if(!plan.codes){
@@ -85,9 +102,15 @@ export function teamStore(event: DocumentReference, size: number) {
           plan.captures={...plan.captures,[target]:detail};
         }else if (input.revision !== plan.revision) throw new Conflict();
         const game = advance(plan.game, plan.published, input, now);
+        settle(plan,now,!!game.end);
         const next = { ...plan, revision: plan.revision + 1, game };
-        if(input.command==="start" || input.command==="resume")next.activeFrom=now;
+        if(input.command==="start" || input.command==="resume"){
+          next.activeFrom=now;
+          next.autoAt=schedule(now);
+        }
         if(input.command==="start"){
+          const config=await tx.get(event.collection("setup").doc("logUp"));
+          next.log={rules:rules(config.get("rules")??{}),missions:{},rounds:{}};
           next.codes=plan.published.map(()=>randomBytes(16).toString("hex"));
           await freeze(tx,event,ref,plan.published,"event");
         }
@@ -95,16 +118,16 @@ export function teamStore(event: DocumentReference, size: number) {
           const rows=await tx.get(event.collection("missionPosts").where("team","==",plan.published[input.target].id));
           const approved=rows.docs.filter(row=>!row.get("pending"));
           Object.assign(next,{captureScores:{...plan.captureScores,[input.target]:{
-            count:approved.length,points:approved.reduce((sum,row)=>sum+row.get("points"),0)
+            count:approved.length,points:approved.reduce((sum,row)=>sum+row.get("points"),status(plan,input.target,now).logPoints)
           }}});
         }
         tx.set(ref, next);
-        return view(next, uid, now);
+        return gameView(next,uid,now,!scan);
       });
     },
     async admin() {
       const rows = await participants.orderBy("joinedAt").select("name", "username").get();
-      const {codes,captures,...plan} = readPlan((await ref.get()).data());
+      const {codes,captures,autoAt,log,...plan} = readPlan((await ref.get()).data());
       return {
         participants: rows.docs.map(doc => ({ id: doc.id, name: doc.get("name"), username: doc.get("username") })),
         ...plan, locked: !!plan.game,

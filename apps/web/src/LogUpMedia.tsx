@@ -42,8 +42,8 @@ export function LogUpPhotoTile({name,outer,inner,outerAspect,controls}:PairProps
   </>;
 }
 
-export function LogUpBlank(){
-  return <div className="log-photo-frame log-photo-blank">未投稿</div>;
+export function LogUpBlank({label="未投稿"}:{label?:string}){
+  return <div className="log-photo-frame log-photo-blank">{label}</div>;
 }
 
 export function LogUpCountdown({seconds,late=false}:{seconds:number;late?:boolean}){

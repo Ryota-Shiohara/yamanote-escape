@@ -48,7 +48,7 @@ export function pairState(side:Side,feeds:Map<string,Feed>,now:number,from:numbe
   return since>=from && now-since>=policy.grace?"extended":"warning";
 }
 export function visible(sides:Side[],feeds:Map<string,Feed>,viewer:string,manage:boolean,
-  now:number,from:number,choose:(team:number,epoch:number,extended:boolean)=>number,format:Format="mesh",draw?:(team:number,epoch:number)=>Format) {
+  now:number,from:number,choose:(team:number,epoch:number,extended:boolean,member:number)=>number,format:Format="mesh",draw?:(team:number,epoch:number)=>Format) {
   const index=sides.findIndex(t=>t.members.includes(viewer));
   const result:Marker[]=[];
   if (!manage && index<0) return result;
@@ -68,8 +68,9 @@ export function visible(sides:Side[],feeds:Map<string,Feed>,viewer:string,manage
       const mode=format==="mix"?(draw?.(team,epoch)??"mesh"):format;
       const geo=!precise && !side.hunter && sides[index].hunter && !extended
         ? hint(s,mode):undefined;
-      const shown=geo??(precise?{point:[s.longitude,s.latitude] as [number,number],area:"詳細",radius:0}:
-        mesh(s,side.hunter?6000:choose(team,epoch,extended)));
+      const size=precise?0:side.hunter?6000:choose(team,epoch,extended,member);
+      const shown=geo??(size===0?{point:[s.longitude,s.latitude] as [number,number],area:"詳細",radius:0}:
+        mesh(s,size));
       result.push({...shown,label:side.name?.replace(/^TEAM /,"")??String(team+1),team,...(side.hunter || manage?{member}:{}),hunter:side.hunter,measuredAt:s.measuredAt});
     }
   });

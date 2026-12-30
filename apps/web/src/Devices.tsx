@@ -80,7 +80,7 @@ export function Devices({room,clear,demo}:{room:Props;clear:()=>void;demo?:{real
     pending.current=c;lock(true);notify("");
     const timer=setTimeout(()=>c.abort(),18000);
     try {
-      const task=room.event?{action:"gps" as const,manage:!!room.admin}:{action:"room" as const,id:room.id,round:room.round,manage:!!room.admin,demoGps:!!demo};
+      const task=room.event?{action:"gps" as const,manage:!!room.admin,logUpConsent:agree}:{action:"room" as const,id:room.id,round:room.round,manage:!!room.admin,demoGps:!!demo};
       if (command!=="health") {
         save(undefined);
         const result=await roster({...task,command,consent:agree,share:room.share,format:room.format,fine:room.fine},c.signal);
@@ -132,8 +132,9 @@ export function Devices({room,clear,demo}:{room:Props;clear:()=>void;demo?:{real
           <h3>{room.event?"第1回の端末設定":"このテストの端末設定"}</h3>
           {room.event && <p>位置共有は任意です。同意して端末を登録すると、試合中に参加者の位置アイコンを閲覧できます。試合前・一時停止中・終了後の位置は保存しません。</p>}
           {demo ? <p>発行から2時間、画面を閉じても最新位置・精度・電池・測位時刻・受信時刻を保存します。運営本人だけが確認でき、共有デモには保存しません。終了時は送信を止め、撤回して削除してください。期限後は順次削除します。</p> :
-          <p>進行中の最新位置・精度・電池・測位時刻・受信時刻を保存します。運営は接続状態を確認できます。{room.share?"運営と自チーム、鬼同士には詳細位置を、それ以外には概略範囲を地図で共有します。更新間隔ごとに直近の測位点を保存します。ペアが離れ続けると位置の公開精度が上がります。":"位置の地図共有はありません。"}発行から30日で失効し、順次削除します。撤回時は即時削除します。</p>}
-          {room.share && <p>鬼に公開する逃走者の位置は「{modeNames[room.format??"mesh"]}」です。メッシュは一辺{room.fine??500}m〜2kmです。区や駅を判定できない場合もメッシュで示します。逃走ペアの離脱が続くと、他の逃走者にも一辺200m、鬼には最小{Math.min(200,room.fine??500)}mの区画で表示することがあります。</p>}
+          <p>進行中の最新位置・精度・電池・測位時刻・受信時刻を保存します。運営は接続状態を確認できます。{room.share?"運営と自チーム、鬼同士には詳細位置を、それ以外には通常は概略範囲を地図で共有します。更新間隔ごとに直近の測位点を保存します。ペアが離れ続けると位置の公開精度が上がります。":"位置の地図共有はありません。"}発行から30日で失効し、順次削除します。撤回時は即時削除します。</p>}
+          {room.event && <p><strong>LOG UPの締切時に未提出の場合、全チームに詳細位置を一時公開します。</strong>初期設定は10分間です。遅刻投稿後も続き、運営の救済で解除されます。低得点時はメッシュが細かくなります。開催ごとの条件は運営の案内を確認してください。</p>}
+          {room.share && <p>鬼に公開する逃走者の通常の位置は「{modeNames[room.format??"mesh"]}」です。メッシュは一辺{room.fine??500}m〜2kmです。区や駅を判定できない場合もメッシュで示します。逃走ペアの離脱が続くと、他の逃走者にも一辺200m、鬼には最小{Math.min(200,room.fine??500)}mの区画で表示することがあります。</p>}
           <label>送信アプリ
             <select value={app} disabled={busy || !!file} onChange={e=>{selectApp(e.target.value);check(false);}}>
               <option value="owntracks">OwnTracks</option>

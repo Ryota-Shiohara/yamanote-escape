@@ -5,14 +5,14 @@ import {roster} from "./session";
 import {LogUpBlank,LogUpCaptureScreen,LogUpCountdown,LogUpPair,LogUpPhotoTile,LogUpShutter,logUpCameraDelay,logUpRearSettleTime} from "./LogUpMedia";
 
 export type LogUpTask = {
-  action:"log_up"; command:"list"|"photo"|"submit"|"open"; round?:string;team?:string;
+  action:"log_up"; command:"list"|"photo"|"submit"|"open"|"rescue"; round?:string;team?:string;
   photos?:string[];location?:ShotLocation|null;
 };
 export type ShotLocation = {latitude:number;longitude:number;accuracy:number;capturedAt:number};
-type Post = {team:string;name:string;location:ShotLocation|null;late?:boolean};
-type Round = {id:string;hour:number;closesAt:number;canPost:boolean;posts:Post[]};
+type Post = {rescued?:boolean;canRescue?:boolean;points?:number|null;team:string;name:string;location:ShotLocation|null;late?:boolean};
+type Round = {required?:string[];submitted?:string[];id:string;hour:number;closesAt:number;canPost:boolean;posts:Post[]};
 type LogUpTeam = {id:string;name:string};
-export type LogUpFeed = {configured:boolean;teams?:LogUpTeam[];rounds:Round[]};
+export type LogUpFeed = {now?:number;configured:boolean;teams?:LogUpTeam[];rounds:Round[]};
 const send = (task:Omit<LogUpTask,"action">) =>
   roster({action:"log_up",...task},AbortSignal.timeout(15000));
 const date = new Intl.DateTimeFormat("ja-JP",{timeZone:"Asia/Tokyo",month:"numeric",day:"numeric",hour:"numeric"});
@@ -282,7 +282,7 @@ function Published({post,loadPhotos,localMap}:{post:Post;loadPhotos:()=>Promise<
     return ()=>{active=false;observer.disconnect();};
   },[attempt]);
   return <article>
-    <h4><bdi>{post.name}</bdi>{post.late && <span className="log-late">遅刻</span>}</h4>
+    <h4><bdi>{post.name}</bdi>{post.late && <span className="log-late">{post.rescued?"救済":"遅刻"}</span>}{post.points===null?" 判定待ち":post.points!==undefined?" +"+post.points+"pt":""}</h4>
     {photos.length>0 ? <LogUpPhotoTile name={post.name} outer={<img src={photos[0]} alt="外カメラの写真"/>}
       inner={<img src={photos[1]} alt="内カメラの写真"/>}
       controls={post.location && <PhotoLocation location={post.location} localMap={localMap}/>}/> : <div ref={placeholder} className="log-photo-frame log-photo-placeholder">
@@ -292,17 +292,18 @@ function Published({post,loadPhotos,localMap}:{post:Post;loadPhotos:()=>Promise<
   </article>;
 }
 
-export function LiveLogUp({operator=false,running}:{operator?:boolean;running:boolean}){
+export function LiveLogUp({operator=false,running,version}:{version?:number;operator?:boolean;running:boolean}){
   const [feed,setFeed]=useState<LogUpFeed>();
   const [error,setError]=useState("");
   useEffect(()=>{
     let active=true;
-    send({command:"list"}).then(data=>{if(active)setFeed(data);})
+    send({command:"list"}).then(data=>{if(active){setFeed(data);setError("");}})
       .catch(e=>{if(active)setError(message(e));});
     return ()=>{active=false;};
-  },[]);
+  },[version,running]);
   return <LogUpPanel feed={feed} running={running} initialError={error}
     refresh={async()=>setFeed(await send({command:"list"}))}
+    rescue={operator?async(round,team)=>{await send({command:"rescue",round,team});}:undefined}
     openRound={operator?async()=>{await send({command:"open"});}:undefined}
     loadPhotos={async(round,team)=>(await send({command:"photo",round,team})).photos}
     submit={async(round,photos,location)=>{await send({command:"submit",round,photos,location});}}/>;
@@ -315,12 +316,13 @@ type PanelProps = {
   initialError?:string;
   localMap?:boolean;
   refresh?:()=>Promise<void>;
+  rescue?:(round:string,team:string)=>Promise<void>;
   openRound?:()=>Promise<void>;
   loadPhotos:(round:string,team:string)=>Promise<string[]>;
   submit:(round:string,photos:string[],location:ShotLocation|null)=>Promise<void>;
 };
 
-export function LogUpPanel({feed,running,simulatedNow,initialError="",localMap=false,refresh,openRound,loadPhotos,submit}:PanelProps){
+export function LogUpPanel({feed,running,simulatedNow,initialError="",localMap=false,refresh,openRound,rescue,loadPhotos,submit}:PanelProps){
   const [camera,setCamera]=useState<string>();
   const [error,setError]=useState<string>();
   const [loading,setLoading]=useState(false);
@@ -336,17 +338,20 @@ export function LogUpPanel({feed,running,simulatedNow,initialError="",localMap=f
   const rounds=feed?.rounds??[];
   const latest=rounds[0];
   const closesAt=latest?.closesAt;
+  const anchor=useRef({feed,at:performance.now()});
+  if(feed!==anchor.current.feed)anchor.current={feed,at:performance.now()};
+  const serverNow=()=>feed?.now===undefined?Date.now():feed.now+performance.now()-anchor.current.at;
   const [,tick]=useState<number>();
   useEffect(()=>{
-    if(simulatedNow!==undefined || closesAt===undefined || closesAt<=Date.now()) return;
+    if(simulatedNow!==undefined || closesAt===undefined || closesAt<=serverNow()) return;
     const timer=window.setInterval(()=>{
-      const remaining=Math.max(0,Math.ceil((closesAt-Date.now())/1000));
+      const remaining=Math.max(0,Math.ceil((closesAt-serverNow())/1000));
       tick(remaining);
       if(remaining===0) window.clearInterval(timer);
     },250);
     return ()=>window.clearInterval(timer);
-  },[closesAt,simulatedNow]);
-  const now=simulatedNow??Date.now();
+  },[closesAt,simulatedNow,feed]);
+  const now=simulatedNow??serverNow();
   const teams=feed?.teams??[...new Map(rounds.flatMap(round=>round.posts.map(post=>[
     post.team,{id:post.team,name:post.name},
   ] as const))).values()];
@@ -383,8 +388,13 @@ export function LogUpPanel({feed,running,simulatedNow,initialError="",localMap=f
         }}/> : available && <button className="call" onClick={()=>setCamera(round.id)}>{late?"遅刻で撮影する":"撮影する"}</button>}
         <div className="log-team-grid" data-many={teams.length>4}>{teams.map(team=>{
           const post=posts.get(team.id);
-          return post ? <Published key={team.id} post={post} localMap={localMap} loadPhotos={()=>loadPhotos(round.id,team.id)}/>
-            : <article key={team.id}><h4><bdi>{team.name}</bdi></h4><LogUpBlank/></article>;
+          return post ? <div key={team.id}><Published post={post} localMap={localMap} loadPhotos={()=>loadPhotos(round.id,team.id)}/>
+            {running && rescue && post.canRescue && <button disabled={loading} onClick={async()=>{
+              if(!window.confirm(team.name+" の遅刻を救済しますか？"))return;
+              setLoading(true);
+              try{await rescue(round.id,team.id);await update();}catch(e){setError(message(e));setLoading(false);}
+            }}>遅刻を救済</button>}</div>
+            : <article key={team.id}><h4><bdi>{team.name}</bdi></h4><LogUpBlank label={round.submitted?.includes(team.id)?"提出済み":round.required?round.required.includes(team.id)?"未提出":"任意":undefined}/></article>;
         })}</div>
       </section>;
     })}

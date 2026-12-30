@@ -29,13 +29,14 @@ function locateScan(task:ScanTask):Promise<ScanTask>{
   });
 }
 type State = {
+  logVersion?:number;
   code?:string;
   markers?:FieldProps["locations"];
   history?: GameEvent[];
   phase: "waiting" | "running" | "paused" | "ended";
   revision: number; publishedRevision: number; duration: number; remaining: number;
   end: "time" | "all" | "manual" | null;
-  teams: { name: string; hunter: boolean; mine: boolean }[];
+  teams: { logPoints?:number;penalty?:{mesh:number;until:number;minimum:number};name: string; hunter: boolean; mine: boolean }[];
 };
 const labels = {waiting:"開始待ち",running:"ゲーム進行中",paused:"一時停止中",ended:"ゲーム終了"};
 const interval = 15000;
@@ -173,7 +174,7 @@ export function Game({ admin, operator, back, logout, waiting, publishedRevision
       minutes:command==="start"?Number(minutes):undefined});
   }
   return <GameFrame phase={phase} duration={state.duration} left={left} end={end} teams={teams}
-    field={{locations:locations??[]}} liveLogUp admin={admin} tab={tab} select={select} events={state.history}
+    field={{locations:locations??[]}} liveLogUp logVersion={state.logVersion} admin={admin} tab={tab} select={select} events={state.history}
     warning={<>{warning}
       {!admin && running && left>0 && mine && (mine.hunter || state.code) && <>
         <button disabled={pending || !!retry.current} onClick={()=>{
@@ -219,13 +220,13 @@ type FrameProps = Pick<State,"phase"|"duration"|"end"> & {
   teams: (State["teams"][number] & { area?: string })[];
   left: number; tab: number; select: (tab:number)=>void;
   profileScope?:{room:string;round:string};
-  admin?: boolean; demo?: boolean; liveLogUp?:boolean;
+  admin?: boolean; demo?: boolean; liveLogUp?:boolean;logVersion?:number;
   tools: React.ReactNode; field?: FieldProps; events?:GameEvent[]; practice?:Practice; warning?: React.ReactNode;
   soloLogUp?:React.ReactNode; controls?: React.ReactNode; children?: React.ReactNode;
   teamAction?: (index:number)=>React.ReactNode;
 };
 export function GameFrame({profileScope,phase, duration, end, teams, left, tab, select, admin, demo,
-  tools, field, events, practice, warning, controls, children, teamAction,liveLogUp,soloLogUp}: FrameProps) {
+  tools, field, events, practice, warning, controls, children, teamAction,liveLogUp,logVersion,soloLogUp}: FrameProps) {
   const mine = teams.find(t=>t.mine);
   const runners = teams.filter(t=>!t.hunter);
   const done = phase==="ended";
@@ -237,6 +238,7 @@ export function GameFrame({profileScope,phase, duration, end, teams, left, tab, 
   const list = <ol className="sides">{teams.map((t,i)=><li key={i}>
     <Face team={cards[i]}/><b><bdi>{t.name}</bdi>{t.mine && "（自分）"}</b>
     <span>{t.hunter?"鬼":"逃走"}</span>
+    {t.penalty && <small>{t.penalty.mesh?t.penalty.mesh+"mメッシュ":"詳細位置を公開中"}</small>}
     {t.area && <small>{t.area}</small>}
     {teamAction?.(i)}
   </li>)}</ol>;
@@ -253,6 +255,10 @@ export function GameFrame({profileScope,phase, duration, end, teams, left, tab, 
         </div>
         {tools}
       </div>
+      {running && mine?.penalty && <small role="status">全チームに{mine.penalty.mesh?mine.penalty.mesh+"mメッシュ":"詳細位置"}を公開中
+        {!!mine.penalty.until && " ／ 未提出 "+new Date(mine.penalty.until).toLocaleTimeString("ja-JP",{timeZone:"Asia/Tokyo"})+"まで（救済で解除）"}
+        {!!mine.penalty.minimum && " ／ 低得点 "+mine.penalty.minimum+"ptで解除"}
+      </small>}
       <div className="live-summary">
         <div>
           <small>{done?"プレイ時間":phase==="waiting"?"第1回":"残り時間"}</small>
@@ -274,19 +280,19 @@ export function GameFrame({profileScope,phase, duration, end, teams, left, tab, 
     {!done && soloLogUp && <div className="live-panel feature" hidden={tab!==2}>{soloLogUp}</div>}
     {!panel && tab!==0 && !(tab===2 && soloLogUp) && <div key={tab} className="live-panel feature">
       {tab===1 && <Transport locate={locate}/>}
-      {tab===2 && (liveLogUp?<LiveLogUp running={running}/>:<LogUp key={viewer} teams={teams} practice={profileScope?undefined:practice} running={running}/>)}
+      {tab===2 && (liveLogUp?<LiveLogUp version={logVersion} running={running}/>:<LogUp key={viewer} teams={teams} practice={profileScope?undefined:practice} running={running}/>)}
       {tab===3 && <Missions key={viewer} model={missions} running={running} locate={locate}/>}
     </div>}
     {panel && <div className="live-panel">
       {done && <Outcome demo={demo} end={end} runners={runners}/>}
       {admin && liveLogUp && running && <div className="test-monitor"><Field visible cards={cards} locations={field?.locations}/></div>}
       {controls}
-      {liveLogUp && (admin || done) && <LiveLogUp operator={admin} running={running}/>}
+      {liveLogUp && (admin || done) && <LiveLogUp version={logVersion} operator={admin} running={running}/>}
       {admin && liveLogUp && !done && <details><summary>ミッション管理</summary><Missions model={missions} running={running} locate={locate}/></details>}
       <h2>チーム状況</h2>{list}
       {mine?.hunter && <><h2>鬼陣営</h2><p>駅のホームや車内では追走せず、安全な場所で声をかけてください。</p>
         <ol className="sides">{teams.map((t,i)=>t.hunter && <li key={i}><i className="oni"/><b>{t.name}{t.mine && "（自分）"}</b><span>{t.area??"位置共有なし"}</span></li>)}</ol></>}
-      {missions.feed && <><h2>ミッション得点</h2><ol className="sides">{teams.map((t,i)=><li key={i}><b>{t.name}</b><span>{cards[i].initialHunter?"対象外":(cards[i].captured?"捕獲時 ":cards[i].rank?cards[i].rank+"位　":"")+cards[i].points+" pt"}</span></li>)}</ol></>}
+      {missions.feed && <><h2>{liveLogUp?"総合得点":"ミッション得点"}</h2><ol className="sides">{teams.map((t,i)=><li key={i}><b>{t.name}</b><span>{cards[i].initialHunter?"対象外":(cards[i].captured?"捕獲時 ":cards[i].rank?cards[i].rank+"位　":"")+cards[i].points+" pt"}</span></li>)}</ol></>}
       <History events={events} teams={teams}/>
       {children}
     </div>}

@@ -1,3 +1,4 @@
+import {due,hourOf,roundId,hourMs,schedule,settle,rules,points,type Ledger,type Rules} from "./log-up-state";
 import {Timestamp, type DocumentReference} from "firebase-admin/firestore";
 import {current, type Game} from "./game";
 import {logUpPhotoBytes,logUpPhotoDimension} from "./log-up-photo";
@@ -60,28 +61,40 @@ export function locationOf(value: unknown, now: number) {
   return {latitude,longitude,accuracy,capturedAt};
 }
 
-type Team = {id:string;name:string;members:string[]};
+type Team = {hunter:boolean;id:string;name:string;members:string[]};
 type Round = {hour:number;closesAt:number};
-type Config = {photoDays:number;locationDays:number;shareAfterEnd?:boolean};
+type Config = {rules?:Partial<Rules>;photoDays:number;locationDays:number;shareAfterEnd?:boolean};
 const day = 86400000;
 const validDays = (days:number) => Number.isInteger(days) && days>=1 && days<=90;
 const validRound = (value:unknown): value is string => typeof value==="string" && /^\d{8,10}$/.test(value);
 
-export function logUpStore(event:DocumentReference) {
+type Plan={published:Team[];game?:Game;log?:Ledger;autoAt?:number};
+
+// Bot からのみ実行。HTTP の入力では自動開催権限を指定できない。
+export function autoOpen(event:DocumentReference,clock=Date.now){
+  return store(event,clock,true)("",true,{command:"open"});
+}
+export function logUpStore(event:DocumentReference,clock=Date.now){
+  return store(event,clock,false);
+}
+function store(event:DocumentReference,clock:()=>number,automatic:boolean) {
   const rounds = event.collection("logUpRounds");
   const latestRounds = rounds.orderBy("hour","desc");
   const teams = event.collection("setup").doc("teams");
   const settings = event.collection("setup").doc("logUp");
   return async (uid:string,operator:boolean,input:LogUpInput) => {
     const command = input.command;
-    if (typeof command!=="string" || !["list","photo","submit","open"].includes(command)) return reject();
-    const now = Date.now();
+    if (typeof command!=="string" || !["list","photo","submit","open","rescue"].includes(command)) return reject();
+    const received = clock();
     const photos = command==="submit" && Array.isArray(input.photos) && input.photos.length===2
       ? input.photos.map(cleanPhoto) : null;
     if (command==="submit" && !photos) return reject();
-    const position = command==="submit" ? locationOf(input.location,now) : null;
+    const position = command==="submit" ? locationOf(input.location,received) : null;
     return event.firestore.runTransaction(async tx=>{
-      const plan = (await tx.get(teams)).data() as {published?:Team[];game?:Game}|undefined;
+      const plan = (await tx.get(teams)).data() as Plan|undefined;
+      const now=clock();
+      if(!plan || !plan.published)throw new LogUpError(409,"log_up_closed");
+      settle(plan,now);
       const published = plan?.published ?? [];
       const own = published.find(team=>team.members.includes(uid));
       if (!own && !operator) throw new LogUpError(403,"assignment_required");
@@ -89,27 +102,44 @@ export function logUpStore(event:DocumentReference) {
       const config = (await tx.get(settings)).data() as Config|undefined;
       const configured = !!config && validDays(config.photoDays) && validDays(config.locationDays);
       if (command==="open") {
+        if(automatic && !due(plan,now))return {};
         if (!operator) throw new LogUpError(403,"operator_required");
-        if (!configured || !game || game.end || game.runningSince===null) throw new LogUpError(409,"log_up_closed");
-        const hour = Math.floor((now+1800000)/3600000);
-        const ref = rounds.doc(String(hour).padStart(8,"0"));
-        if ((await tx.get(ref)).exists) throw new LogUpError(409,"round_exists");
-        tx.create(ref,{hour,closesAt:now+180000});
+        if (!game || game.end || game.runningSince===null) throw new LogUpError(409,"log_up_closed");
+        const hour=hourOf(now);
+        const ref=rounds.doc(roundId(hour));
+        const exists=(await tx.get(ref)).exists;
+        if(automatic){
+          const expired=now>hourOf(plan.autoAt!)*hourMs+600000;
+          tx.update(teams,{autoAt:schedule(expired?now:hour*hourMs+600001)});
+          if(expired || exists || !configured)return {};
+        }else if(exists)throw new LogUpError(409,"round_exists");
+        if(!configured)throw new LogUpError(409,"log_up_closed");
+        const closesAt=now+180000;
+        const log=plan.log??{rounds:{},missions:{},rules:rules(config?.rules)};
+        log.rounds[ref.id]={openedAt:now,closesAt,posts:{}};
+        tx.update(teams,{log});
+        tx.create(ref,{hour,openedAt:now,closesAt,automatic});
         return {};
       }
       if (command==="list") {
         const list = await tx.get(latestRounds.limit(30));
-        return {configured,teams:published.map(({id,name})=>({id,name})),shareAfterEnd:config?.shareAfterEnd===true,rounds:await Promise.all(list.docs.map(async (row,index)=>{
+        return {configured,now,teams:published.map(({id,name})=>({id,name})),shareAfterEnd:config?.shareAfterEnd===true,rounds:await Promise.all(list.docs.map(async (row,index)=>{
           const round = row.data() as Round;
+          const record=plan.log?.rounds[row.id];
           const posts = await tx.get(row.ref.collection("logUpPosts").select("expiresAt","postedAt","late"));
           const items = await Promise.all(posts.docs.filter(p=>p.get("expiresAt").toMillis()>now).map(async p=>{
             const team = published.find(t=>t.id===p.id);
             const allowed = operator || own?.id===p.id || (game?.end && config?.shareAfterEnd===true);
             const place = allowed ? await tx.get(row.ref.collection("logUpLocations").doc(p.id)) : null;
-            return {team:p.id,name:team?.name ?? "チーム",postedAt:p.get("postedAt"),late:p.get("late")===true,
+            const i=published.indexOf(team!);
+            const entry=record?.posts[i];
+            return {rescued:!!entry?.rescuedAt,points:record?.required && plan.log?points(record,i,plan.log.rules):null,
+              canRescue:operator && entry?.late && !entry.rescuedAt && !!record?.required?.includes(i) && !game?.end && game?.runningSince!==null,
+              team:p.id,name:team?.name ?? "チーム",postedAt:p.get("postedAt"),late:p.get("late")===true,
               location:place?.exists && place.get("expiresAt").toMillis()>now ? place.get("position") : null};
           }));
-          return {id:row.id,...round,posts:items,canPost:configured && !!own && !!game && !game.end &&
+          return {id:row.id,hour:round.hour,closesAt:record?.closesAt??round.closesAt,
+            required:record?.required?.map(i=>published[i].id),submitted:Object.keys(record?.posts??{}).map(i=>published[Number(i)].id),posts:items,canPost:configured && !!own && !!game && !game.end &&
             game.runningSince!==null && (now<round.closesAt || index===0) && !posts.docs.some(p=>p.id===own.id)};
         }))};
       }
@@ -121,15 +151,34 @@ export function logUpStore(event:DocumentReference) {
         if (!post.exists || post.get("expiresAt").toMillis()<=now) throw new LogUpError(404,"photo_expired");
         return {photos:(post.get("photos") as Buffer[]).map(photo=>photo.toString("base64"))};
       }
+      const record=plan.log?.rounds[ref.id];
+      if(command==="rescue"){
+        if(!operator)throw new LogUpError(403,"operator_required");
+        const i=published.findIndex(t=>t.id===input.team);
+        const entry=record?.posts[i];
+        if(!game || game.end || game.runningSince===null || !entry?.late || !record?.required?.includes(i))
+          throw new LogUpError(409,"log_up_closed");
+        if(!entry.rescuedAt){
+          entry.rescuedAt=now;
+          tx.update(teams,{log:plan.log});
+        }
+        return {};
+      }
       if (!own || !configured || !config || !game || game.end || game.runningSince===null) throw new LogUpError(409,"log_up_closed");
       const round = await tx.get(ref);
-      if (!round.exists) throw new LogUpError(409,"log_up_closed");
-      const late = now>=round.get("closesAt");
-      if (late && (await tx.get(latestRounds.limit(1))).docs[0]?.id!==round.id)
+      if (!round.exists || received<(round.get("openedAt")??0)) throw new LogUpError(409,"log_up_closed");
+      const closesAt=record?.closesAt??round.get("closesAt");
+      const late=received>=closesAt;
+      if ((late || now>=closesAt) && (await tx.get(latestRounds.limit(1))).docs[0]?.id!==round.id)
         throw new LogUpError(409,"log_up_closed");
       const post = ref.collection("logUpPosts").doc(own.id);
-      if ((await tx.get(post)).exists) throw new LogUpError(409,"already_posted");
-      tx.create(post,{postedAt:now,late,photos,expiresAt:Timestamp.fromMillis(now+config.photoDays*day)});
+      const i=published.indexOf(own);
+      if (record?.posts[i] || (await tx.get(post)).exists) throw new LogUpError(409,"already_posted");
+      if(record){
+        record.posts[i]={postedAt:received,late};
+        tx.update(teams,{log:plan.log});
+      }
+      tx.create(post,{postedAt:received,late,photos,expiresAt:Timestamp.fromMillis(now+config.photoDays*day)});
       if (position) tx.create(ref.collection("logUpLocations").doc(own.id),{
         position,expiresAt:Timestamp.fromMillis(now+Math.min(config.locationDays,config.photoDays)*day),
       });

@@ -38,7 +38,7 @@ export function missionStore(event:DocumentReference){
     if(command==="submit" && !pair)return fail("invalid_photos");
     const result=await event.firestore.runTransaction(async tx=>{
       const now=Date.now();
-      const plan=(await tx.get(setup.doc("teams"))).data() as {published?:Team[];game?:Game}|undefined;
+      const plan=(await tx.get(setup.doc("teams"))).data() as {published?:Team[];game?:Game;log?:import("./log-up-state").Ledger}|undefined;
       const teams=plan?.published??[], index=teams.findIndex(t=>t.members.includes(uid));
       const own=teams[index];
       if(!own && !admin) return fail("assignment_required",403);
@@ -83,7 +83,15 @@ export function missionStore(event:DocumentReference){
         const pair:Buffer[]=file.get("photos")??[file.get("photo")];
         return {photos:pair.map(image=>image.toString("base64"))};
       }
+      const adjust=(delta:number)=>{
+        if(plan?.log && delta) {
+          const i=teams.indexOf(team);
+          plan.log.missions[i]=(plan.log.missions[i]??0)+delta;
+          tx.update(setup.doc("teams"),{"log.missions":plan.log.missions});
+        }
+      };
       if(command==="cancel" && admin && prev){
+        if(!prev.pending)adjust(-prev.points);
         tx.set(settings,{revision:FieldValue.increment(1)},{merge:true});
         tx.delete(ref);tx.delete(pic);return {};
       }
@@ -115,6 +123,7 @@ export function missionStore(event:DocumentReference){
         tx.create(ref,{id:item.id,team:team.id,capturedAt,position,pending,points:pending?0:points,expiresAt});
         if(pending) return {pending:true};
       }
+      adjust(points);
       return {points,notice:config?.channel?{channel:config.channel,team:team.name,name:item.name,points,capturedAt}:null};
     });
     if("notice" in result && result.notice){

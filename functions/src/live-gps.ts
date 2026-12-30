@@ -1,3 +1,4 @@
+import {status,type Ledger} from "./log-up-state";
 import {createHash,randomBytes} from "node:crypto";
 import type {DocumentReference,Transaction} from "firebase-admin/firestore";
 import {current,InvalidGame,type Game} from "./game";
@@ -5,9 +6,9 @@ import {LogUpError} from "./log-up";
 import {runnerGrid,visible,type Feed} from "./visibility";
 
 type Team={members:string[];name:string;hunter:boolean};
-type Plan={published:Team[];game?:Game;activeFrom?:number};
+type Plan={log?:Ledger;published:Team[];game?:Game;activeFrom?:number};
 type Registry={devices:Record<string,string>;seed?:string;detectionMode?:string;monitorFrom?:number};
-type Task={command?:unknown;consent?:unknown;share?:unknown;format?:unknown;fine?:unknown;manage?:unknown};
+type Task={logUpConsent?:unknown;command?:unknown;consent?:unknown;share?:unknown;format?:unknown;fine?:unknown;manage?:unknown};
 const key=()=>randomBytes(16).toString("hex");
 const registry=(event:DocumentReference)=>event.collection("setup").doc("liveGps");
 const devices=(event:DocumentReference)=>event.collection("owntracksTrials");
@@ -57,7 +58,7 @@ export function liveGpsStore(event:DocumentReference){
       if(old)revoke();
       const gpsAt=data?.detectionMode==="gps"||data?.detectionMode==="both"?start+181:null;
       tx.create(devices(event).doc(device),{gpsAt,alertAt:gpsAt,liveEvent:true,round:event.id,owner:uid,...policy,
-        active:true,consent:true,consentedAt:now,start,end,expiresAt:new Date(end*1000),
+        active:true,consent:true,logUpConsent:input.logUpConsent===true,consentedAt:now,start,end,expiresAt:new Date(end*1000),
         hash:createHash("sha256").update(password).digest("hex"),count:0,maxGap:0,maxDelay:0});
       tx.set(ref,{...data,seed:data?.seed??key(),devices:{...ids,[uid]:device}});
       return {device,password};
@@ -76,15 +77,20 @@ export async function liveMarkers(tx:Transaction,event:DocumentReference,plan:Pl
   if(!owners.length)return [];
   const rows=await tx.getAll(...owners.map(id=>devices(event).doc(data.devices[id])));
   const feeds=new Map<string,Feed>();
+  const consented=new Set<string>();
   rows.forEach((doc,i)=>{
     const row=doc.data();
-    if(row && row.round===event.id && validDevice(row,owners[i],now))
+    if(row && row.round===event.id && validDevice(row,owners[i],now)){
+      if(row.logUpConsent===true)consented.add(owners[i]);
       feeds.set(owners[i],{latest:row.latest,slots:row.slots,separatedSince:row.separatedSince});
+    }
   });
   if(!manage && !feeds.has(uid))return [];
   const hunter=sides.some(t=>t.hunter && t.members.includes(uid));
-  return visible(sides,feeds,uid,manage,Math.floor(now/1000),Math.ceil(activeFrom/1000),(team,epoch,extended)=>{
+  return visible(sides,feeds,uid,manage,Math.floor(now/1000),Math.ceil(activeFrom/1000),(team,epoch,extended,member)=>{
     const pick=createHash("sha256").update(seed+":"+team+":"+epoch).digest().readUInt32BE();
-    return runnerGrid(policy.fine,hunter,pick,extended);
+    const normal=runnerGrid(policy.fine,hunter,pick,extended);
+    if(!consented.has(sides[team].members[member]))return normal;
+    return Math.min(normal,status(plan,team,now).penalty?.mesh??normal);
   });
 }
