@@ -24,7 +24,16 @@ test("参加と移動は入室先の付属チャットだけにメンション�
     await announce(config, {channelId:previous}, {...base, channel});
   }
   assert.equal(sent.length,2);
-  assert.deepEqual(sent[0],{content:"🔊 <@100000000000000004> さんが入室しました。",allowedMentions:{parse:[]}});
+  assert.deepEqual(sent[0],{content:"🔊 <@100000000000000004> さんがボイスチャットに入室しました。",allowedMentions:{parse:[]}});
+});
+test("対応先が指定された場合はVCの付属チャットでなく指定テキストへ送る",async()=>{
+  const sent=[],route={voice:"fixture",target:"team"};
+  const routed={guild:guild.id,routes:new Map([[channelId,route]]),send:(target,message)=>sent.push({target,message})};
+  const channel={guild,id:channelId,type:ChannelType.GuildVoice,send:()=>assert.fail()};
+  await announce(routed,{channelId:null},{...base,channel});
+  assert.deepEqual(sent,[{target:route,message:{content:"🔊 <@100000000000000004> さんがボイスチャットに入室しました。",allowedMentions:{parse:[]}}}]);
+  await announce(routed,{channelId:other},{...base,channelId:other,channel:{...channel,id:other}});
+  assert.equal(sent.length,1);
 });
 test("退室・ミュート変更・対象外・Bot・情報不足を除外", async () => {
   const channel = {guild, id:channelId, type:ChannelType.GuildVoice, send:()=>assert.fail()};

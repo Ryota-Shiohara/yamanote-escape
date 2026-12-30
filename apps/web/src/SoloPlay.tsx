@@ -241,7 +241,7 @@ export default function SoloPlay({exit,initial}:{exit:()=>void;initial?:Snapshot
           <p role="status">{s.log[0]}</p>
         </>}
         {panel===3 && <>
-          <p>ゲーム速報・結果発表のチャンネルに「ひとりシミュレーション」と表示して投稿します。写真や位置、訂正理由は送信しません。</p>
+          <p>ゲーム速報・結果発表・LOG UPのチャンネルに「ひとりシミュレーション」と表示して投稿します。捕獲とLOG UP受付開始では参加者ロールに通知します。写真や位置、訂正理由は送信しません。</p>
           {destination?<button onClick={()=>{setDestination(false);setNoticeStatus("Discordへの通知を停止しました。");}}>Discord通知を停止</button>:
             <button disabled={checking} onClick={()=>void enableNotice()}>{checking?"確認中…":"Discord通知を開始"}</button>}
           <p role="status">{noticeStatus||"初期状態は送信OFFです。"}</p>

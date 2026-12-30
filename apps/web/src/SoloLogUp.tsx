@@ -35,6 +35,7 @@ export function SoloLogUp({active,view,simulation,refresh}:{active:boolean;view:
       const id=String(hour);
       if(rounds.current.has(id)) throw new Error("round_exists");
       rounds.current.set(id,{id,hour,closesAt:openedAt+180000,posts:new Map()});
+      simulation.note("LOG UP の受付が始まりました。","logup");
       refresh();
     }:undefined}
     loadPhotos={async(id,author)=>{

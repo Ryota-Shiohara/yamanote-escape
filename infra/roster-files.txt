@@ -1,5 +1,6 @@
 bot-settings.js
 demos.js
+discord-embed.js
 discord.js
 field.js
 fieldData.js

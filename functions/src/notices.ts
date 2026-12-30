@@ -137,7 +137,8 @@ export async function notifyVisit(client:DiscordClient,data:{channel:string;team
   const time=new Date(data.capturedAt+9*3600000).toISOString().slice(11,19);
   const team=data.team.replace(/[<>@*_~`|]/g,"");
   const res=await api(client,data.channel+"/messages",{
-    content:"【ミッション達成】"+team+"　"+data.name+"　+"+data.points+"pt　"+time+" JST",
+    embeds:[{title:"ミッション達成",description:team+"　"+data.name,color:0x12865c,
+      fields:[{name:"獲得ポイント",value:"+"+data.points+" pt",inline:true},{name:"撮影時刻",value:time+" JST",inline:true}]}],
     allowed_mentions:{parse:[]},
   });
   if(!res.ok) throw new Error("notification_failed");

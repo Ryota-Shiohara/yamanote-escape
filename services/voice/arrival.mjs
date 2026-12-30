@@ -14,15 +14,17 @@ export function settings(env) {
   return { guild, channels: new Set(channels) };
 }
 
-// 入室したVCの付属チャット以外には送信しない。メンションの通知も無効にする。
+// 本番では対応するテキストへ送る。従来のテスト用設定ではVC付属チャットへ送る。
 export async function announce(config, before, after) {
-  if (after.guild.id !== config.guild || !config.channels.has(after.channelId) ||
+  if (after.guild.id !== config.guild || !(config.routes?.has(after.channelId) ?? config.channels?.has(after.channelId)) ||
       before.channelId === after.channelId || after.member?.user.bot !== false) return;
   const channel = after.channel;
   if (channel?.type !== ChannelType.GuildVoice || channel.id !== after.channelId ||
       channel.guild.id !== config.guild) return;
-  await channel.send({
-    content: `🔊 <@${after.id}> さんが入室しました。`,
+  const message={
+    content: `🔊 <@${after.id}> さんがボイスチャットに入室しました。`,
     allowedMentions: { parse: [] },
-  });
+  };
+  if(config.routes)await config.send(config.routes.get(after.channelId),message);
+  else await channel.send(message);
 }

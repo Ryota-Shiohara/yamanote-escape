@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {layout,reconcile,required,Problem,validateRoleBinding,compareRoles} from "../../services/voice/layout.mjs";
+import {layout,reconcile,required,Problem,validateRoleBinding,compareRoles,voiceRoutes} from "../../services/voice/layout.mjs";
 import {authorize,commands} from "../../services/voice/commands.mjs";
 import {prepare} from "../scripts/bot-events.mjs";
 import {advance} from "../lib/game.js";
@@ -65,6 +65,19 @@ test("逃走者専用のカテゴリ・テキスト・VC、再実行、捕獲、
   assert.ok(row.roles.includes(ids.runner)&&!row.roles.includes(ids.hunter));
   await run(true,true);
   assert.deepEqual(row.roles,[]);
+});
+test("本番VCの入室先を対応するテキストに割り当て、手動管理や権限変更を除外",async()=>{
+  const f=fixture();await f.run();
+  const ids={...f.state.ids,everyone:guild,staff,bot};
+  const rooms=layout(f.plan,{...f.state.numbers}).rooms;
+  const routes=manual=>voiceRoutes(rooms,ids,manual,f.channels);
+  const expected={allVC:"feed",chatVC:"chat",staffVC:"staffChat",runnerVC:"runnerChat",hunterVC:"hunterChat",team_oneVC:"team_oneChat"};
+  for(const [source,target] of Object.entries(expected))assert.equal(routes([]).get(ids[source]).target.key,target);
+  assert.equal(routes(["runner"]).has(ids.hunterVC),false);
+  assert.equal(routes(["runnerChat"]).has(ids.runnerVC),false);
+  assert.equal(routes(["cat_game"]).has(ids.allVC),false);
+  f.channels.find(c=>c.id===ids.team_oneChat).permission_overwrites=[];
+  assert.equal(routes([]).has(ids.team_oneVC),false);
 });
 test("公開範囲の変更は書き込み前に拒否、手動管理中は上書きしない",async()=>{
   const {run,state,channels,writes}=fixture();

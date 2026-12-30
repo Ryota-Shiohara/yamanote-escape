@@ -11,7 +11,7 @@ export const starts:Point[]=[
 ];
 export const faults={ok:"正常",offline:"通信断",lost:"測位不能",empty:"電池切れ",inaccurate:"低精度",revoked:"同意撤回"};
 type Device={joined:boolean;point:Point;fault:keyof typeof faults;feed:Feed};
-export const kinds={start:"開始",pause:"停止・再開",capture:"捕獲・訂正",time:"残り時間",end:"終了",result:"結果",vc:"VC入室"};
+export const kinds={start:"開始",pause:"停止・再開",capture:"捕獲・訂正",time:"残り時間",end:"終了",result:"結果",logup:"LOG UP受付",vc:"VC入室"};
 export class Solo {
   now=0;
   speed=1;
