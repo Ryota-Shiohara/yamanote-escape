@@ -18,8 +18,8 @@ export function eventMessage(text:string,simulation=false,capture?:import("./cap
   else if(text==="LOG UP の受付が始まりました。"){title="LOG UP 受付開始";color=colors.logup;}
   if(!title)return {content:simulation?"【ひとりシミュレーション】"+text:text};
   if(simulation&&text===title)description="シミュレーションのイベントです。";
-  const fields=capture && !simulation && title==="🚨 捕獲発生 🚨" ? [
-    {name:"捕獲時刻（QR読取）",value:new Date(capture.scannedAt+9*3600000).toISOString().slice(0,19).replace("T"," ")+" JST"},
+  const fields=capture && title==="🚨 捕獲発生 🚨" ? [
+    {name:simulation?"捕獲時刻（シミュレーション操作）":"捕獲時刻（QR読取）",value:new Date(capture.scannedAt+9*3600000).toISOString().slice(0,19).replace("T"," ")+" JST"},
     {name:"捕獲場所",value:capture.place},
   ]:undefined;
   return {embeds:[{title,description,color,...(fields?{fields}:{}),...(simulation?{footer:{text:"ひとりシミュレーション"}}:{})}]};

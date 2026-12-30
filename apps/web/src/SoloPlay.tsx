@@ -53,13 +53,13 @@ export default function SoloPlay({exit,initial}:{exit:()=>void;initial?:Snapshot
   useEffect(()=>{
     if(!destination){s.onNotice=undefined;return;}
     let active=true;
-    s.onNotice=text=>{
+    s.onNotice=(text,scannedAt)=>{
       const bytes=crypto.getRandomValues(new Uint8Array(12));
       const nonce=Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join("");
       pendingNotices.current=pendingNotices.current.then(async()=>{
         if(!active)return;
         try{
-          await roster({action:"demo",command:"notify",text,nonce},AbortSignal.timeout(16000));
+          await roster({action:"demo",command:"notify",text,nonce,scannedAt},AbortSignal.timeout(16000));
           if(active)setNoticeStatus("Discordへ送信しました。");
         }catch{
           if(active){active=false;setNoticeStatus("送信できませんでした。Discordの投稿と自動管理設定を確認してください。自動再送はしません。");setDestination(false);}
@@ -146,8 +146,10 @@ export default function SoloPlay({exit,initial}:{exit:()=>void;initial?:Snapshot
   </div>;
   const teamsWithView=teams.map((t,i)=>({...t,mine:view===i,area:markers.find(m=>m.team===i)?.area}));
   const practice:import("./Tabs").Practice={point:s.devices[view]?.[viewer]?.point,entries:s.activity,complete:kind=>{
-    if(s.running && g && view>=0 && !s.activity.some(a=>a.kind===kind && (kind.startsWith("visit-") || a.team===view)))
+    if(s.running && g && view>=0 && !s.activity.some(a=>a.kind===kind && (kind.startsWith("visit-") || a.team===view))){
       s.activity.push({kind,team:view,elapsed:g.duration-g.remaining});
+      if(kind.startsWith("visit-"))s.note(teamName(view)+" ミッション "+kind.slice(6)+" 達成","mission");
+    }
     refresh();
   }};
   return <>
@@ -241,7 +243,7 @@ export default function SoloPlay({exit,initial}:{exit:()=>void;initial?:Snapshot
           <p role="status">{s.log[0]}</p>
         </>}
         {panel===3 && <>
-          <p>ゲーム速報・結果発表・LOG UPのチャンネルに「ひとりシミュレーション」と表示して投稿します。捕獲とLOG UP受付開始では参加者ロールに通知します。写真や位置、訂正理由は送信しません。</p>
+          <p>ゲーム速報・結果発表・LOG UP・ミッションのチャンネルに「ひとりシミュレーション」と表示して投稿します。捕獲とLOG UP受付開始では参加者ロールに通知します。捕獲時刻とチームごとの架空の固定地点を表示します。実際の位置や写真、訂正理由は送信しません。</p>
           {destination?<button onClick={()=>{setDestination(false);setNoticeStatus("Discordへの通知を停止しました。");}}>Discord通知を停止</button>:
             <button disabled={checking} onClick={()=>void enableNotice()}>{checking?"確認中…":"Discord通知を開始"}</button>}
           <p role="status">{noticeStatus||"初期状態は送信OFFです。"}</p>

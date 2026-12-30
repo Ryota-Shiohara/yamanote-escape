@@ -12,7 +12,7 @@ import "./demo.css";
 import SoloPlay from "./SoloPlay";
 
 export type DemoTask = {
-  action: "demo"; command: "list" | "create" | "save" | "remove" | "notify" | "verify";
+  action: "demo"; command: "list" | "create" | "save" | "remove" | "notify" | "verify"; scannedAt?:number;
   channel?:string; text?:string; nonce?:string;
   id?: string; revision?: number; snapshot?: Snapshot;
 };
