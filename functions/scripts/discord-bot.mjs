@@ -7,7 +7,7 @@ import {view,current} from "../lib/game.js";
 import {visits,active,initialRule} from "../lib/missions.js";
 import {connect} from "../../services/voice/client.mjs";
 import {voiceNoticeUntil} from "../../services/voice/arrival.mjs";
-import {layout,matches,reconcile,Problem} from "../../services/voice/layout.mjs";
+import {layout,matches,reconcile,Problem,validateRoleBinding} from "../../services/voice/layout.mjs";
 import {commands,authorize,reference} from "../../services/voice/commands.mjs";
 import {detect} from "../../services/owntracks/alerts.mjs";
 import {prepare,logUp} from "./bot-events.mjs";
@@ -80,13 +80,12 @@ async function run(client,interaction){
   if(action==="bind"){
     const key=interaction.options.getString("key",true),id=interaction.options.getString("id",true);
     state.ids??={};
-    if(!/^[1-9]\d{16,19}$/.test(id)||[guild,staff,applicationId,...Object.values(state.ids)].includes(id)||state.ids[key])
-      throw new Problem("使用中または不正なIDです。");
     if(Object.hasOwn(structure.roles,key)){
-      const role=(await api.get(root+"/roles")).find(r=>r.id===id);
-      if(!role||role.managed||role.permissions!=="0"||role.name!==structure.roles[key])
-        throw new Problem("同名でサーバー権限のないロールを指定してください。");
+      const [roles,member]=await Promise.all([api.get(root+"/roles"),api.get(root+"/members/"+applicationId)]);
+      validateRoleBinding({key,id,oldId:state.ids[key],roles,member,guild,staff,bot:applicationId,names:structure.roles,registered:state.ids});
     }else{
+      if(!/^[1-9]\d{16,19}$/.test(id)||[guild,staff,applicationId,...Object.values(state.ids)].includes(id)||state.ids[key])
+        throw new Problem("使用中または不正なIDです。");
       const room=rooms.find(r=>r.key===key);
       const channel=(await api.get(root+"/channels")).find(c=>c.id===id);
       if(!room||!channel||channel.type!==room.type||channel.name!==room.name)

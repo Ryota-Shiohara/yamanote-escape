@@ -34,3 +34,22 @@ test("状態表示・同じ台数への変更は読取のみ。起動と停止�
   f.w.reconciling=true;
   await assert.rejects(f.run("start"));
 });
+test("自動更新は稼働中だけ停止・再起動し、停止中は0台を維持",async()=>{
+  const live=fixture(1),stopped=fixture(0);
+  await live.run("update");
+  assert.deepEqual(live.calls.map(c=>c.patch.scaling?.manualInstanceCount??"image"),[0,"image",1]);
+  assert.equal(live.w.scaling.manualInstanceCount,1);
+  await stopped.run("update");
+  assert.deepEqual(stopped.calls.map(c=>c.patch.scaling?.manualInstanceCount??"image"),["image"]);
+  assert.equal(stopped.w.scaling.manualInstanceCount,0);
+});
+test("配備失敗時は稼働していたBotの復旧を試み、失敗を返す",async()=>{
+  const f=fixture(1),api=async(url,patch)=>{
+    if(patch?.template)throw new Error("配備失敗");
+    if(patch){f.calls.push(patch);Object.assign(f.w,patch,{generation:String(Number(f.w.generation)+1)});f.w.observedGeneration=f.w.generation;}
+    return structuredClone(f.w);
+  };
+  await assert.rejects(operate("update",digest,api,async()=>{}),/配備失敗/);
+  assert.deepEqual(f.calls.map(p=>p.scaling.manualInstanceCount),[0,1]);
+  assert.equal(f.w.scaling.manualInstanceCount,1);
+});

@@ -63,7 +63,7 @@ resource "google_iam_workload_identity_pool_provider" "publisher" {
     "assertion.repository_id == '1513087399'",
     "assertion.actor_id == '169583185'",
     "assertion.ref == 'refs/heads/main'",
-    ], contains(["rules", "bot"], each.key) ? local.manual[each.key] : [
+    ], each.key == "rules" ? local.manual[each.key] : [
     format("((%s) || (%s))", join(" && ", local.manual[each.key]), join(" && ", local.release[each.key]))
     ], [
     "assertion.environment == 'production'",

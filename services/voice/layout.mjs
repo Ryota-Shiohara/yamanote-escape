@@ -4,6 +4,30 @@ const read=view|history, chat=read|send, talk=chat|connect|speak;
 export const required=talk|16|268435456;
 export class Problem extends Error {}
 
+// Discordでは同じpositionの場合、IDが小さいロールが上位になる。
+export function compareRoles(a,b) {
+  if(a.id===b.id)return 0;
+  if(a.position!==b.position)return a.position>b.position?1:-1;
+  return BigInt(a.id)<BigInt(b.id)?1:-1;
+}
+function highestRole(roles,member,guild){
+  return roles.filter(r=>r.id===guild||member.roles.includes(r.id))
+    .reduce((top,role)=>!top||compareRoles(role,top)>0?role:top,null);
+}
+
+// ロールIDを確認してから登録する。同名ロールを自動採用すると想定外の人へ閲覧権限が付く。
+export function validateRoleBinding({key,id,oldId,roles,member,guild,staff,bot,names,registered}) {
+  if(!Object.hasOwn(names,key))throw new Problem("対象ロールが見つかりません "+key);
+  if(!/^[1-9]\d{16,19}$/.test(id)||[guild,staff,bot].includes(id)||
+    Object.entries(registered).some(([k,v])=>k!==key&&v===id))throw new Problem("使用中または不正なロールIDです。");
+  if(oldId && oldId!==id && roles.some(r=>r.id===oldId))
+    throw new Problem("登録済みのロールが存在するため変更できません "+key);
+  const role=roles.find(r=>r.id===id);
+  const top=highestRole(roles,member,guild);
+  if(!role||!top||role.name!==names[key]||role.managed||role.permissions!=="0"||compareRoles(role,top)>=0)
+    throw new Problem("対象ロールの名前・権限・順序を確認してください "+key);
+}
+
 export function layout(plan, numbers={}) {
   const roles={player:"参加者",runner:"逃走者",hunter:"鬼"};
   const rooms=[];
@@ -62,8 +86,9 @@ export async function reconcile({api,guild,bot,staff,plan,users,state,save,apply
   const [roles,channels,self]=await Promise.all(["/roles","/channels","/members/"+bot].map(p=>api.get(root+p)));
   const own=roles.filter(r=>r.id===guild||self.roles.includes(r.id));
   const bits=own.reduce((b,r)=>b|Number(r.permissions),0);
-  const top=Math.max(...own.map(r=>r.position));
-  if(self.roles.includes(staff)||(bits&8)|| (bits&required)!==required || !(roles.find(r=>r.id===staff)?.position>top))
+  const top=highestRole(roles,self,guild);
+  const operator=roles.find(r=>r.id===staff);
+  if(!top||!operator||self.roles.includes(staff)||(bits&8)|| (bits&required)!==required || compareRoles(operator,top)<=0)
     throw new Problem("Botの権限と順序を確認してください。運営 ＞ Bot ＞ 生成ロール。管理者権限は外してください。");
   const {rooms,roles:names,desired,numbers}=layout(plan,{...state.numbers});
   const ids={...state.ids,everyone:guild,bot,staff};
@@ -75,11 +100,15 @@ export async function reconcile({api,guild,bot,staff,plan,users,state,save,apply
   for(const key of managed) {
     if(manual.has(key)) continue;
     const r=roles.find(x=>x.id===ids[key]);
-    if(!ids[key] && names[key] && !roles.some(x=>x.name===names[key])) {
+    if(!ids[key] && names[key]) {
+      if(roles.some(x=>x.name===names[key]))throw new Problem("「"+names[key]+"」は未登録です。ロールIDと閲覧者を確認し /setup bind key:"+key+" で登録してください。");
       missing.push(key); changes.push("ロール作成 "+names[key]); continue;
     }
-    if(!r||r.managed||r.position>=top||r.permissions!=="0"||r.id===guild||r.id===staff||
-      (names[key] && r.name!==names[key])) throw new Problem("ロールの重複・権限・順序を確認 "+key);
+    if(!r)throw new Problem("登録済みロールが見つかりません "+key+"。復旧するロールのIDを /setup bind で登録してください。");
+    if(r.managed||r.id===guild||r.id===staff)throw new Problem("自動管理できないロールです "+key);
+    if(compareRoles(r,top)>=0)throw new Problem("ロールをBotより下へ移動してください "+key);
+    if(r.permissions!=="0")throw new Problem("ロールのサーバー権限をすべてOFFにしてください "+key);
+    if(names[key] && r.name!==names[key])throw new Problem("ロール名を「"+names[key]+"」に戻してください "+key);
     if(channels.some(c=>c.permission_overwrites?.some(o=>o.id===r.id)&&
       !Object.entries(state.ids??{}).some(([id,value])=>value===c.id&&
         (rooms.some(room=>room.key===id&&room.access===key)||[key+"VC",key+"Chat","cat_"+key].includes(id)))))

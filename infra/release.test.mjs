@@ -8,17 +8,18 @@ import {affected,changes} from "./release.mjs";
 
 test("アプリの差分、共有コード、マニュアル管理対象の分離",()=>{
   assert.deepEqual(affected(["docs/a.md","infra/bootstrap/deploy.tf","firestore.rules","apps/web/test/a.mjs","functions/test/a.mjs"]),[]);
-  assert.deepEqual(affected(["services/owntracks/alerts.mjs"]),["functions"]);
-  assert.deepEqual(affected(["functions/src/receive.ts","services/owntracks/index.js"]),["functions"]);
-  assert.deepEqual(affected(["functions/src/discord.ts","services/login/package-lock.json"]),["login","roster"]);
-  assert.deepEqual(affected(["functions/src/missions.ts"]),["roster","hosting"]);
-  assert.deepEqual(affected(["functions/src/live-gps.ts"]),["roster"]);
-  assert.deepEqual(affected(["functions/src/profiles.ts"]),["roster","hosting"]);
-  assert.deepEqual(affected(["functions/src/mission-store.ts"]),["roster"]);
-  assert.deepEqual(affected(["functions/src/simulation.ts"]),["roster","hosting"]);
-  assert.deepEqual(affected(["apps/web/src/Demo.tsx","functions/src/solo.ts"]),["hosting"]);
+  assert.deepEqual(affected(["services/owntracks/alerts.mjs"]),["functions","bot"]);
+  assert.deepEqual(affected(["functions/src/receive.ts","services/owntracks/index.js"]),["functions","bot"]);
+  assert.deepEqual(affected(["functions/src/discord.ts","services/login/package-lock.json"]),["login","roster","bot"]);
+  assert.deepEqual(affected(["functions/src/missions.ts"]),["roster","hosting","bot"]);
+  assert.deepEqual(affected(["functions/src/live-gps.ts"]),["roster","bot"]);
+  assert.deepEqual(affected(["functions/src/profiles.ts"]),["roster","hosting","bot"]);
+  assert.deepEqual(affected(["functions/src/mission-store.ts"]),["roster","bot"]);
+  assert.deepEqual(affected(["functions/src/simulation.ts"]),["roster","hosting","bot"]);
+  assert.deepEqual(affected(["apps/web/src/Demo.tsx","functions/src/solo.ts"]),["hosting","bot"]);
   assert.deepEqual(affected(["apps/web/src/App.tsx","functions/src/roster.ts","functions/src/login.ts","services/owntracks/session.js"]),
-    ["functions","login","roster","hosting"]);
+    ["functions","login","roster","hosting","bot"]);
+  assert.deepEqual(affected(["services/voice/layout.mjs"]),["bot"]);
 });
 
 test("Web が直接使う共通モジュールに Hosting 判定の漏れがない",()=>{

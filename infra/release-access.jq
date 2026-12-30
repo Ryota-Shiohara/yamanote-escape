@@ -1,4 +1,4 @@
-# この操作で変えられるのは既存4プロバイダーの認証条件のみ。
+# この操作で変えられるのは既存プロバイダーの認証条件のみ。
 def condition($t; $cd):
   "Ryota-Shiohara/yamanote-escape/.github/workflows/" as $dir |
   ($dir + "deploy-" + $t + ".yml@refs/heads/main") as $file |
@@ -17,4 +17,4 @@ def allowed($t):
   ((.change.before | del(.attribute_condition)) == (.change.after | del(.attribute_condition)));
 
 all(.resource_changes[] | select(.change.actions != ["no-op"]);
-  . as $row | any(["functions","login","roster","hosting"][]; . as $t | $row | allowed($t)))
+  . as $row | any(["functions","login","roster","hosting","bot"][]; . as $t | $row | allowed($t)))

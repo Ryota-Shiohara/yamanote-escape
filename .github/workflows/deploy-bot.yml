@@ -1,5 +1,13 @@
 name: Discord Bot
 on:
+  workflow_call:
+    inputs:
+      approved_sha:
+        type: string
+        required: true
+      operation:
+        type: string
+        required: true
   workflow_dispatch:
     inputs:
       operation:
@@ -35,7 +43,8 @@ jobs:
       - name: 承認された操作とコミットを確認
         run: |
           [[ "$GITHUB_SHA" == "$APPROVED_SHA" ]]
-          [[ "$OPERATION" =~ ^(publish|deploy|start|stop|status)$ ]]
+          [[ "$OPERATION" =~ ^(publish|deploy|start|stop|status|update)$ ]]
+          [[ "$OPERATION" != update || "$GITHUB_EVENT_NAME" != workflow_dispatch ]]
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
@@ -44,7 +53,7 @@ jobs:
           node-version: '24'
           package-manager-cache: false
       - name: 認証前にコンテナを検証
-        if: inputs.operation == 'publish' || inputs.operation == 'deploy'
+        if: inputs.operation == 'publish' || inputs.operation == 'deploy' || inputs.operation == 'update'
         run: |
           npm install --global pnpm@11.25.0
           pnpm install --frozen-lockfile
@@ -68,7 +77,7 @@ jobs:
           token_format: access_token
           create_credentials_file: false
       - name: 専用リポジトリに保存
-        if: inputs.operation == 'publish' || inputs.operation == 'deploy'
+        if: inputs.operation == 'publish' || inputs.operation == 'deploy' || inputs.operation == 'update'
         env:
           RUN_TOKEN: ${{ steps.auth.outputs.access_token }}
         run: |

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {layout,reconcile,required,Problem} from "../../services/voice/layout.mjs";
+import {layout,reconcile,required,Problem,validateRoleBinding,compareRoles} from "../../services/voice/layout.mjs";
 import {authorize,commands} from "../../services/voice/commands.mjs";
 import {prepare} from "../scripts/bot-events.mjs";
 import {advance} from "../lib/game.js";
@@ -76,6 +76,55 @@ test("公開範囲の変更は書き込み前に拒否、手動管理中は上�
   state.manual=["runnerChat"];
   await run();
   assert.equal(writes.length,0);
+});
+test("既存の参加者ロールが未登録なら登録方法を示して書き込まない",async()=>{
+  const f=fixture();
+  f.roles.push({id:"100000000000000001",name:"参加者",permissions:"0",position:1,managed:false});
+  await assert.rejects(f.run(),/参加者.*未登録.*setup bind.*player/);
+  assert.equal(f.writes.length,0);
+});
+test("登録済みロールの名前・権限・順位・削除を区別する",async()=>{
+  const f=fixture();await f.run();f.writes.length=0;
+  const role=f.roles.find(r=>r.id===f.state.ids.player);
+  role.permissions="1024";await assert.rejects(f.run(),/サーバー権限/);role.permissions="0";
+  role.position=5;await assert.rejects(f.run(),/Botより下/);role.position=1;
+  role.name="別名";await assert.rejects(f.run(),/ロール名/);role.name="参加者";
+  f.roles.splice(f.roles.indexOf(role),1);await assert.rejects(f.run(),/見つかりません/);
+  assert.equal(f.writes.length,0);
+});
+test("既存ロールの明示登録は安全な対象に限り、削除済みIDから復旧できる",()=>{
+  const id="100000000000000001",oldId="100000000000000002";
+  const roles=[{id:guild,position:0},{id:"4",position:4},{id,position:1,name:"参加者",permissions:"0",managed:false}];
+  const args={key:"player",id,oldId,roles,member:{roles:["4"]},guild,staff,bot,names:{player:"参加者"},registered:{player:oldId}};
+  assert.doesNotThrow(()=>validateRoleBinding(args));
+  assert.throws(()=>validateRoleBinding({...args,roles:[...roles,{id:oldId}]}),/登録済み/);
+  assert.throws(()=>validateRoleBinding({...args,registered:{runner:id}}),/使用中/);
+  assert.throws(()=>validateRoleBinding({...args,roles:roles.map(r=>r.id===id?{...r,position:5}:r)}),/順序/);
+  assert.throws(()=>validateRoleBinding({...args,roles:roles.map(r=>r.id===id?{...r,permissions:"8"}:r)}),/権限/);
+});
+test("同順位のロールはIDが小さい方を上位とし、安全な場合だけ同期する",async()=>{
+  const f=fixture();
+  const player="1587690398263025774",botRole="100000000000000001";
+  f.roles.find(r=>r.id==="4").id=botRole;
+  f.roles.find(r=>r.id===botRole).position=1;
+  f.members[bot].roles=[botRole];
+  f.roles.push({id:player,name:"参加者",position:1,permissions:"0",managed:false});
+  f.state.ids.player=player;
+  assert.ok(compareRoles(f.roles.find(r=>r.id===botRole),f.roles.find(r=>r.id===player))>0);
+  await f.run();
+  assert.ok(f.members[users[0].slice(8)].roles.includes(player));
+  f.roles.find(r=>r.id===botRole).id="1999999999999999999";
+  f.members[bot].roles=["1999999999999999999"];
+  f.writes.length=0;
+  await assert.rejects(f.run(),/Botより下/);
+  assert.equal(f.writes.length,0);
+});
+test("運営ロールとの同順位もID順で判定する",async()=>{
+  const f=fixture();
+  f.roles.find(r=>r.id===staff).position=4;
+  await f.run(false);
+  f.roles.find(r=>r.id===staff).id="9";
+  await assert.rejects(reconcile({api:{get:async path=>path.endsWith("/roles")?f.roles:path.endsWith("/channels")?f.channels:f.members[bot]},guild,bot,staff:"9",plan:f.plan,users,state:f.state,save:async()=>{}}),/権限と順序/);
 });
 test("再公開で外れたチームのロールを解除し、残るチーム番号は維持",async()=>{
   const {run,state,plan,members}=fixture();

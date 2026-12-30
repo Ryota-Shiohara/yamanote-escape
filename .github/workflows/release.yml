@@ -27,6 +27,7 @@ jobs:
       login: ${{ steps.plan.outputs.login }}
       roster: ${{ steps.plan.outputs.roster }}
       hosting: ${{ steps.plan.outputs.hosting }}
+      bot: ${{ steps.plan.outputs.bot }}
       targets: ${{ steps.plan.outputs.targets }}
     steps:
       - name: 発行元・main・初回実行を確認
@@ -96,8 +97,21 @@ jobs:
     with:
       approved_sha: ${{ github.sha }}
 
-  check:
+  bot:
     needs: [plan, functions, login, roster, hosting]
+    if: >-
+      !cancelled() && !failure() && needs.plan.result == 'success' &&
+      needs.plan.outputs.bot == 'true'
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/deploy-bot.yml
+    with:
+      approved_sha: ${{ github.sha }}
+      operation: update
+
+  check:
+    needs: [plan, functions, login, roster, hosting, bot]
     if: "!cancelled() && needs.plan.result == 'success'"
     runs-on: ubuntu-24.04
     timeout-minutes: 2
@@ -108,7 +122,7 @@ jobs:
         run: |
           node <<'JS'
           const jobs=JSON.parse(process.env.JOBS);
-          for(const name of ["functions","login","roster","hosting"]){
+          for(const name of ["functions","login","roster","hosting","bot"]){
             const expected=jobs.plan.outputs[name]==="true"?"success":"skipped";
             if(jobs[name].result!==expected) throw Error(name+" "+jobs[name].result);
           }
