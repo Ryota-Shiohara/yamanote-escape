@@ -24,7 +24,7 @@
     </svg>
     <span>YAMANOTE<br><b>ESCAPE</b></span>
   </a>
-  <nav aria-label="ページ内"><a href="#game">THE GAME</a><a href="#how">HOW TO PLAY</a><a href="#field">THE FIELD</a></nav>
+  <nav aria-label="ページ内"><a href="#game">THE GAME</a><a href="#how">HOW TO PLAY</a><a href="#experience">EXPERIENCE</a><a href="#field">THE FIELD</a></nav>
   <a class="button" href="#join">参加方法 <span>↘</span></a>
 </header>
 <main>
@@ -46,11 +46,20 @@
   <section id="how">
     <div class="split">
       <div><h2>HOW TO PLAY</h2><h3>逃げる。<br>追う。<br>鬼が増える。</h3>
-        <div class="turn-diagram" role="img" aria-label="鬼1組が逃走中の1組を捕獲し、そのペア2人とも鬼になる。">
-          <div><span class="hunter">鬼 1組</span><span class="runner">逃走 1組</span></div>
-          <div class="turn-arrow">↓ <small>捕獲</small></div>
-          <div><span class="hunter">鬼</span><span class="hunter">鬼</span><span class="hunter">鬼</span><span class="hunter">鬼</span></div>
-          <p>捕獲されたペアも、追う側へ。</p>
+        <div class="turn-diagram" role="img" aria-label="最初の鬼2人が逃走ペアを捕獲。ペアの2人とも鬼になり、鬼は4人になる。">
+          <svg viewBox="0 0 400 188" aria-hidden="true">
+            <defs><g id="person"><circle cx="0" cy="-7" r="5"/><path d="M-9 9c0-7 4-10 9-10s9 3 9 10z"/></g></defs>
+            <path d="M34 51H366M34 142H366" stroke="white" stroke-opacity=".35" stroke-width="3" stroke-dasharray="5 7"/>
+            <circle cx="49" cy="51" r="27" fill="#101726" stroke="white" stroke-width="3"/><g fill="white"><use href="#person" x="39" y="51"/><use href="#person" x="59" y="51"/></g>
+            <circle cx="184" cy="51" r="27" fill="white"/><g fill="#1045e5"><use href="#person" x="174" y="51"/><use href="#person" x="194" y="51"/></g>
+            <path d="M89 51h54m-9-8 10 8-10 8" fill="none" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M184 87v19m-7-7 7 8 7-8" fill="none" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="49" cy="142" r="27" fill="#101726" stroke="white" stroke-width="3"/><g fill="white"><use href="#person" x="39" y="142"/><use href="#person" x="59" y="142"/></g>
+            <circle cx="184" cy="142" r="27" fill="#101726" stroke="white" stroke-width="3"/><g fill="white"><use href="#person" x="174" y="142"/><use href="#person" x="194" y="142"/></g>
+            <path d="M229 142h43m-9-8 10 8-10 8" fill="none" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="309" cy="142" r="27" fill="white"/><g fill="#1045e5"><use href="#person" x="299" y="142"/><use href="#person" x="319" y="142"/></g>
+            <g fill="white" font-size="12" font-weight="bold" text-anchor="middle"><text x="49" y="17">鬼 1組</text><text x="184" y="17">逃走ペア</text><text x="222" y="101">捕獲</text><text x="49" y="185">鬼</text><text x="184" y="185">2人とも鬼へ</text><text x="309" y="185">次の逃走組</text></g>
+          </svg>
         </div>
       </div>
       <ol>
@@ -78,7 +87,7 @@
         <p><b>LOG UP &amp; MISSION</b><br>写真を投稿し、街の地点を訪れる。ゲーム中の体験が、ふたりの記録になる。</p>
         <p><b>QR CAPTURE</b><br>捕獲は安全な場所で。逃走者が提示したQRコードを鬼が読み取って登録する。</p>
       </div>
-      <p class="experience-caption">画面は架空データを使用したデモです。投稿写真は生成したイメージで、内外カメラに同じ画像を使用しています。地図は通信できない場合の模式表示です。位置情報の見え方は陣営や公開条件によって異なります。</p>
+      <p class="experience-caption">画面は架空データを使用したデモです。投稿写真は生成したイメージで、内外カメラに同じ画像を使用しています。地図の背景は省略しています。位置情報の見え方は陣営や公開条件によって異なります。</p>
     </div>
   </section>
   <section id="explore" class="split">
