@@ -1,9 +1,8 @@
 import { ChannelType } from "discord.js";
 
-// 開始前と進行中に通知する。一時停止中と終了後は停止する。
-export function voiceNoticeUntil(enabled, game, now) {
-  if (!enabled || game?.end || (game && game.runningSince === null)) return null;
-  return now + (game ? Math.min(game.remaining, 30000) : 30000);
+// 通知設定が有効な間はゲームの進行状態に関係なく入室を知らせる。
+export function voiceNoticeUntil(enabled, now) {
+  return enabled ? now + 30000 : null;
 }
 
 export function settings(env) {

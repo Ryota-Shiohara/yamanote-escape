@@ -9,12 +9,9 @@ const other = "100000000000000003";
 const config = settings({DISCORD_GUILD_ID:guild.id, VOICE_CHANNEL_IDS:channelId+","+other});
 const member = {user:{bot:false}};
 const base = {guild, channelId, member, id:"100000000000000004"};
-test("入室通知は開始前と進行中に有効、停止中と終了後は無効", () => {
-  assert.equal(voiceNoticeUntil(true, undefined, 1000), 31000);
-  assert.equal(voiceNoticeUntil(true, {runningSince:1000,remaining:5000}, 1000), 6000);
-  assert.equal(voiceNoticeUntil(false, undefined, 1000), null);
-  assert.equal(voiceNoticeUntil(true, {runningSince:null,remaining:5000}, 1000), null);
-  assert.equal(voiceNoticeUntil(true, {runningSince:null,end:"time",remaining:0}, 1000), null);
+test("入室通知は設定が有効な間に監視し、無効なら停止", () => {
+  assert.equal(voiceNoticeUntil(true, 1000), 31000);
+  assert.equal(voiceNoticeUntil(false, 1000), null);
 });
 test("対象が不明なときは起動しない", () => {
   assert.throws(() => settings({}));

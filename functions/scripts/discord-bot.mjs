@@ -145,7 +145,7 @@ async function run(client,interaction){
   }
   const game=plan.game&&current(plan.game,now);
   voice=null;
-  const voiceUntil=voiceNoticeUntil(enabled.includes("voice"),game,now);
+  const voiceUntil=voiceNoticeUntil(enabled.includes("voice"),now);
   if(voiceUntil!==null){
     const channels=await api.get(root+"/channels");
     const valid=rooms.filter(r=>r.type===2&&!state.manual.includes(r.key)&&!state.manual.includes(r.parent)&&!state.manual.includes(r.access)&&
