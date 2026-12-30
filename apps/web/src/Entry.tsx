@@ -1,3 +1,4 @@
+import {DiscordSettings} from "./DiscordSettings";
 import {EventGps} from "./Devices";
 import {ProfileEditor} from "./Profiles";
 import { useEffect, useState, lazy, Suspense } from "react";
@@ -110,6 +111,7 @@ export function Entry({ admin, logout, busy, error }: Props) {
         {!editing && <button disabled={!!task} onClick={()=>setControl(true)}>ゲーム進行を管理する →</button>}
         {!editing && <button disabled={!!task} className="outline-btn" onClick={()=>setRooms(true)}>複数人テストゲーム →</button>}
         {!editing && <button disabled={!!task} className="outline-btn" onClick={()=>setDemo(true)}>デモ・シミュレーション →</button>}
+        {!editing && <DiscordSettings/>}
         {!plan.locked && <button className="text-action" disabled={!!task} onClick={() => { if (discard()) { setDirty(false); setEditing(!editing); } }}>{editing ? "← 名簿に戻る" : "チームを編成する →"}</button>}
         {editing && !plan.locked ? <TeamEditor key={plan.revision} plan={plan} dirty={dirty} setDirty={setDirty} submit={setTask} busy={!!task || busy}/> : <>
         <p className="count" aria-live="polite"><strong>{names.length}</strong> 人が参加登録済み</p>

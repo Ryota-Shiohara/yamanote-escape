@@ -25,7 +25,7 @@ jobs:
           java-version: '25'
       - run: npm install --global pnpm@11.25.0
       - run: pnpm install --frozen-lockfile
-      - run: node --test infra/release.test.mjs
+      - run: node --test infra/release.test.mjs infra/bot-control.test.mjs
       - run: pnpm test
       - run: npm --prefix services/voice ci --ignore-scripts && npm --prefix services/voice test
       - run: node --test --test-isolation=none infra/publish-rules.test.mjs
@@ -69,7 +69,7 @@ jobs:
       - run: terraform fmt -check -recursive infra
       - name: モックで検証
         run: |
-          for dir in infra/bootstrap infra; do
+          for dir in infra/bootstrap infra/bot infra; do
             terraform -chdir="$dir" init -backend=false -input=false -lockfile=readonly
             terraform -chdir="$dir" validate
             terraform -chdir="$dir" test

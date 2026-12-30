@@ -35,7 +35,7 @@ export async function demoCacheKey() {
   if (!user) throw new Error("login_required");
   return "ye-demo-v1-"+user.uid;
 }
-export async function roster(task: {action:"gps";command:string;manage:boolean;consent?:boolean;share?:boolean;format?:string;fine?:number} | import("../../../functions/src/profiles").ProfileTask | import("./Missions").MissionTask | import("./Rooms").RoomTask | import("./Teams").Task | import("./Game").GameTask | import("./Demo").DemoTask | import("./LiveLogUp").LogUpTask, signal: AbortSignal) {
+export async function roster(task: import("./DiscordSettings").BotTask | {action:"gps";command:string;manage:boolean;consent?:boolean;share?:boolean;format?:string;fine?:number} | import("../../../functions/src/profiles").ProfileTask | import("./Missions").MissionTask | import("./Rooms").RoomTask | import("./Teams").Task | import("./Game").GameTask | import("./Demo").DemoTask | import("./LiveLogUp").LogUpTask, signal: AbortSignal) {
   const user = (await session()).currentUser;
   if (!user) throw new Error("login_required");
   const response = await fetch("/api/roster", {

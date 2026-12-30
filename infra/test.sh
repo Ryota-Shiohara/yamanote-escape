@@ -91,6 +91,7 @@ case "$1" in
   version) echo '{"terraform_version":"1.13.5"}'; exit 0 ;;
 esac
 case "$2" in
+  workspace) echo default ;;
   show) echo "$CHANGES" ;;
   apply) touch "$HOME/access-applied" ;;
 esac
@@ -120,6 +121,25 @@ if bash update-access.sh roster <<< deploy-roster; then exit 1; fi
 export CHANGES='{"resource_changes":[{"address":"google_secret_manager_secret.bot","change":{"actions":["create"]}}]}'
 if bash update-access.sh web <<< deploy-web; then exit 1; fi
 bash update-access.sh roster <<< deploy-roster
+
+if bash update-access.sh bot <<< deploy-bot; then exit 1; fi
+export CHANGES='{"resource_changes":[{"address":"google_service_account.bot","change":{"actions":["create"]}}]}'
+bash update-access.sh bot <<< deploy-bot
+if CHANGES=$(jq '.resource_changes[0].change.actions=["update"]' <<< "$CHANGES") bash update-access.sh bot <<< deploy-bot; then exit 1; fi
+digest=sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+CHANGES=$(jq -n --arg digest "$digest" '{resource_changes:[
+  {address:"google_cloud_run_v2_worker_pool.bot",change:{actions:["create"],after:{
+    name:"discord-bot",location:"asia-northeast1",scaling:[{manual_instance_count:0}],
+    template:[{service_account:"discord-bot@yamanote-escape.iam.gserviceaccount.com",
+      containers:[{image:("asia-northeast1-docker.pkg.dev/yamanote-escape/discord-bot/bot@"+$digest)}]}]}}},
+  {address:"google_cloud_run_v2_worker_pool_iam_member.publisher",change:{actions:["create"],after:{
+    role:"projects/yamanote-escape/roles/yamanoteBotOperator",member:"serviceAccount:github-bot@yamanote-escape.iam.gserviceaccount.com"}}}
+]}')
+bash create-bot.sh "$digest" <<< create-bot
+for edit in '.resource_changes[0].change.after.scaling[0].manual_instance_count=1' \
+  '.resource_changes[1].change.after.role="roles/owner"' '.resource_changes[0].change.actions=["update"]'; do
+  if CHANGES=$(jq "$edit" <<< "$CHANGES") bash create-bot.sh "$digest" <<< create-bot; then exit 1; fi
+done
 
 # 自動化の初回設定で許可する差分と拒否する差分。
 export CHANGES

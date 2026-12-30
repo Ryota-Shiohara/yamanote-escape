@@ -41,7 +41,7 @@ jobs:
           bash infra/package-owntracks.sh "$RUNNER_TEMP/owntracks"
           cd "$RUNNER_TEMP/owntracks"
           gcloud meta list-files-for-upload | sed -e 's|^\./||' -e '/^\.gcloudignore$/d' | LC_ALL=C sort > "$RUNNER_TEMP/files"
-          diff -u <(printf "%s\n" index.js package-lock.json package.json receive.ts session.js) "$RUNNER_TEMP/files"
+          diff -u <(printf "%s\n" alerts.mjs index.js package-lock.json package.json receive.ts session.js) "$RUNNER_TEMP/files"
       - name: 公開直前に main の先頭を再確認
         env:
           GH_TOKEN: ${{ github.token }}

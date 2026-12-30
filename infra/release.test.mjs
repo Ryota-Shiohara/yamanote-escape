@@ -8,6 +8,7 @@ import {affected,changes} from "./release.mjs";
 
 test("アプリの差分、共有コード、マニュアル管理対象の分離",()=>{
   assert.deepEqual(affected(["docs/a.md","infra/bootstrap/deploy.tf","firestore.rules","apps/web/test/a.mjs","functions/test/a.mjs"]),[]);
+  assert.deepEqual(affected(["services/owntracks/alerts.mjs"]),["functions"]);
   assert.deepEqual(affected(["functions/src/receive.ts","services/owntracks/index.js"]),["functions"]);
   assert.deepEqual(affected(["functions/src/discord.ts","services/login/package-lock.json"]),["login","roster"]);
   assert.deepEqual(affected(["functions/src/missions.ts"]),["roster","hosting"]);

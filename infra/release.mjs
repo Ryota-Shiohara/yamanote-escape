@@ -13,7 +13,7 @@ export function affected(files){
   const selected=new Set();
   for(const p of files){
     if(/\.(md|mdx)$/i.test(p)) continue;
-    if(/^services\/owntracks\/(index\.js|session\.js|package(-lock)?\.json)$/.test(p) ||
+    if(/^services\/owntracks\/(alerts\.mjs|index\.js|session\.js|package(-lock)?\.json)$/.test(p) ||
       ["infra/package-owntracks.sh","functions/src/receive.ts"].includes(p)) selected.add("functions");
     if(["functions/src/login.ts","functions/src/discord.ts","infra/package-login.sh"].includes(p)) selected.add("login");
     if(roster.has(p)||["infra/package-roster.sh","infra/roster-files.txt"].includes(p)) selected.add("roster");

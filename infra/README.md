@@ -1,5 +1,7 @@
 # Firestore の初期構成
 
+[Discord Bot 用の管理権限・Worker Pool 初期構築と運用](../docs/design/bot-worker.md)
+
 既存の `yamanote-escape` が対象。Terraform で API と東京の Standard データベースを管理し、Firebase Rules API でクライアントからの全読み書きを拒否するルールを管理する。Admin SDK はこのルールを経由しないため、サーバー側の認可と IAM は別途必要。PR をマージしても実環境には適用されない。
 
 ## ローカル検証

@@ -9,7 +9,7 @@
     "test:rooms": "firebase emulators:exec --only firestore --project demo-yamanote-escape 'node functions/test/rooms-browser.mjs'",
     "test:rules": "pnpm --dir functions build && firebase emulators:exec --only firestore --project demo-yamanote-escape 'node infra/rules.test.mjs && node functions/test/roster-emulator.mjs && node functions/test/test-games.mjs && node functions/test/missions-emulator.mjs'",
     "smoke": "pnpm build && firebase emulators:exec --only functions --project demo-yamanote-escape 'node functions/test/smoke.mjs'",
-    "test:field": "pnpm --dir functions build && cp functions/src/receive.ts services/owntracks/receive.ts && firebase emulators:exec --only firestore --project demo-yamanote-escape 'npm --prefix services/owntracks test && node functions/test/live-gps.mjs'"
+    "test:field": "pnpm --dir functions build && cp functions/src/receive.ts services/owntracks/receive.ts && firebase emulators:exec --only firestore --project demo-yamanote-escape 'npm --prefix services/owntracks test && node functions/test/live-gps.mjs && node functions/test/alert-flow.mjs'"
   },
   "devDependencies": {
     "firebase-tools": "^15.0.0",
