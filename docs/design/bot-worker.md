@@ -4,6 +4,8 @@
 
 ## 初回のみ
 
+LOG UP・ミッションの写真、投稿、位置情報に対するFirestoreの自動削除は既定で無効。Botの構築には不要。アプリの閲覧期限、測位端末の期限管理、同意撤回時の失効処理は維持する。
+
 第1回のGoogle Cloudプロジェクト、既存の管理用Terraform、名簿API、Discord Botの秘密値、GitHubのproduction環境が設定済みであることを確認する。[Discordの事前準備](discord-bot.md)も参照。実際の鍵やトークンをコマンドやGitHubに渡さない。
 
 1. レビューして main に反映後、Cloud Shell で対象プロジェクトとログイン中の運営アカウントを確認する。最新のリポジトリ直下で `bash infra/update-access.sh bot` を実行する。Bot専用のWIFと配備者、実行者、専用Artifact Registry、IAMとカスタムロールの新規12件のみを確認してから `deploy-bot` で承認する。既存の変更や削除を含む場合は停止する。
