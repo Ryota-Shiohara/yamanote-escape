@@ -34,6 +34,8 @@ select.transit-search {background:white;color:#134bde;font-weight:600}
 .journey-search {padding-bottom:18px}
 .journey-search label {display:block;font-weight:700;margin-top:12px}
 .journey-search label .transit-search {margin:5px 0 0}
+.journey-search label.time-choice {display:flex;align-items:center;gap:8px;min-height:44px}
+.journey-search label.time-choice input {width:20px;height:20px}
 .journey-search .call {width:100%;margin-top:16px}
 .journey-result {margin-top:16px;padding:14px;background:#f1f6f5;border-radius:6px;overflow-wrap:anywhere}
 .journey-result h4 {margin:0 0 8px}
