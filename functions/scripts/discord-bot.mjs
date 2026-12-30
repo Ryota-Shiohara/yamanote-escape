@@ -1,3 +1,5 @@
+import {autoOpen} from "../lib/log-up.js";
+import {due} from "../lib/log-up-state.js";
 import {watch,changed} from "./bot-cache.mjs";
 import {createHash,randomUUID} from "node:crypto";
 import {initializeApp} from "firebase-admin/app";
@@ -68,6 +70,7 @@ async function run(client,interaction){
   if(!name&&!enabled.includes("sync"))participants.close();
   state.manual=config.get("manual")??[];
   const plan=teams.data()??{published:[],revision:0};
+  if(!name && due(plan,Date.now())){assertLease();await autoOpen(event);}
   if(name==="bot")return (state.active?"設定済み":"停止中")+"　"+(state.error||"異常なし")+"　未送信 "+(state.queue?.length??0)+" 件";
   if(name&&!["setup","sync","emergency"].includes(name))
     return reference(name,{event,plan,uid,state,origin,view,visits,active,initialRule});
