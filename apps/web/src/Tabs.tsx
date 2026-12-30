@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
-import { stops, routes, matches, normalize, type Place } from "./transport";
-import {findRailJourney,journeyStations,type RailLeg} from "./railJourney";
+import { useEffect, useRef, useState } from "react";
+import { rail, normalize, type Place } from "./transport";
+import {findRailJourney,journeyLines,journeyStations,type RailLeg} from "./railJourney";
+import {nearestRail} from "./nearestRail";
 import type { GameEvent } from "../../../functions/src/game";
 import type { Activity } from "../../../functions/src/simulation";
 import { clock } from "./time";
@@ -26,26 +27,59 @@ export function Navigation({tab,select}:{tab:number;select:(t:number)=>void}) {
       </svg>{name}</button>)}</nav>;
 }
 
-export function Transport({locate}:Pick<Props,"locate">) {
+export function Transport({locate,destination,practice}:Pick<Props,"locate"|"practice"> & {destination?:Place}) {
   const [from,setFrom]=useState("");
   const [to,setTo]=useState("");
   const [journey,setJourney]=useState<{from:string;to:string;legs:RailLeg[]|null}>();
-  const [bus,toggle]=useState(false);
+  const [section,setSection]=useState<"search"|"stations">("search");
   const [query,search]=useState("");
   const [route,choose]=useState("");
-  const rows=stops.filter(p=>(p.layer==="stops")===bus && matches(p,route) &&
-    normalize(p.name+p.line).includes(normalize(query).replace(/駅$/,"")));
+  const [locationStatus,setLocationStatus]=useState("");
+  const fromEdited=useRef(false);
+  useEffect(()=>{
+    if(!destination) return;
+    let active=true;
+    setSection("search");
+    fromEdited.current=false;
+    setTo(destination.name);setFrom("");setJourney(undefined);
+    const apply=(point?:readonly number[])=>{
+      if(!active || fromEdited.current) return;
+      const station=point && nearestRail(point,rail);
+      if(station){setFrom(station);setLocationStatus("現在地から直線距離で最も近い駅を設定しました。必要に応じて変更してください。");}
+      else setLocationStatus("現在地を取得できません。出発駅を選択してください。");
+    };
+    if(practice){apply(practice.point);}
+    else if(!navigator.geolocation){apply();}
+    else {
+      setLocationStatus("現在地から最寄り駅を確認しています…");
+      try{navigator.geolocation.getCurrentPosition(p=>apply([p.coords.longitude,p.coords.latitude]),()=>apply(),{timeout:6000,maximumAge:30000,enableHighAccuracy:false});}
+      catch{apply();}
+    }
+    return ()=>{active=false;};
+  },[destination]);
+  const options=[...journeyStations,...[from,to].filter((name,i,extra)=>name && !journeyStations.includes(name) && extra.indexOf(name)===i)];
+  const availableRoutes=[...new Set(journeyLines.map(line=>line.name))];
+  const rows=rail.flatMap(place=>{
+    const lines=[...new Set(journeyLines.filter(line=>line.stations.includes(place.name)).map(line=>line.name))];
+    if(!lines.length || (route && !lines.includes(route)) || !normalize(place.name+lines.join(" ")).includes(normalize(query).replace(/駅$/,""))) return [];
+    return [{place,lines}];
+  });
   return <>
     <h2>交通機関</h2>
-    <section className="journey-search" aria-labelledby="journey-title">
+    <div className="segment" aria-label="交通機関の表示切り替え">
+      <button type="button" aria-pressed={section==="search"} onClick={()=>setSection("search")}>検索</button>
+      <button type="button" aria-pressed={section==="stations"} onClick={()=>setSection("stations")}>利用可能駅</button>
+    </div>
+    <section className="journey-search" aria-labelledby="journey-title" hidden={section!=="search"}>
       <h3 id="journey-title">鉄道の経路検索</h3>
       <p className="notice">山手線と、確認した地下鉄・JRの一部区間を検索できます。駅数の少ない経路を表示します。時刻・所要時間は表示しません。</p>
       <form onSubmit={e=>{e.preventDefault();setJourney({from,to,legs:findRailJourney(from,to)});}}>
-        <label>出発駅<select className="transit-search" value={from} required onChange={e=>{setFrom(e.target.value);setJourney(undefined);}}>
-          <option value="">出発駅を選択</option>{journeyStations.map(name=><option key={name} value={name}>{name}</option>)}
+        <label>出発駅<select className="transit-search" value={from} required onChange={e=>{fromEdited.current=true;setLocationStatus("");setFrom(e.target.value);setJourney(undefined);}}>
+          <option value="">出発駅を選択</option>{options.map(name=><option key={name} value={name}>{name}{!journeyStations.includes(name)?"（経路未対応）":""}</option>)}
         </select></label>
+        {locationStatus && <p className="notice" role="status">{locationStatus}</p>}
         <label>到着駅<select className="transit-search" value={to} required onChange={e=>{setTo(e.target.value);setJourney(undefined);}}>
-          <option value="">到着駅を選択</option>{journeyStations.map(name=><option key={name} value={name}>{name}</option>)}
+          <option value="">到着駅を選択</option>{options.map(name=><option key={name} value={name}>{name}{!journeyStations.includes(name)?"（経路未対応）":""}</option>)}
         </select></label>
         <button className="call" type="submit">経路を検索</button>
       </form>
@@ -58,20 +92,20 @@ export function Transport({locate}:Pick<Props,"locate">) {
         </>}
       </div>}
     </section>
-    <h3>駅・バス停を探す</h3>
-    <div className="segment">{["駅","バス停"].map((title,i)=><button key={i} aria-pressed={bus===!!i}
-      onClick={()=>{toggle(!!i);search("");}}>{title}</button>)}</div>
-    {!bus && <select className="transit-search" aria-label="路線で絞り込む" value={route} onChange={e=>choose(e.target.value)}>
-      <option value="">すべての路線</option>{routes.map(r=><option key={r}>{r}</option>)}
-    </select>}
+    <section hidden={section!=="stations"} aria-labelledby="available-stations-title">
+    <h3 id="available-stations-title">利用可能駅</h3>
+    <select className="transit-search" aria-label="路線で絞り込む" value={route} onChange={e=>choose(e.target.value)}>
+      <option value="">すべての路線</option>{availableRoutes.map(r=><option key={r}>{r}</option>)}
+    </select>
     <input type="search" className="transit-search" aria-label="交通機関を検索" value={query}
-      placeholder={bus?"停留所名・系統で検索":"駅名・路線で検索"} onChange={e=>search(e.target.value)}/>
-    <p className="notice">{bus?"参考地点のみ。":"国土数値情報（鉄道2024年）を加工。山手線上と境界付近の駅も含みます。"}きっぷの対象区間・境界内の経路・乗り場は未確認です。</p>
+      placeholder="駅名・路線で検索" onChange={e=>search(e.target.value)}/>
+    <p className="notice">経路検索で扱う駅と路線を表示します。駅の掲載は全ての接続路線・区間が利用できることを意味しません。境界付近の改札・乗換通路は運営に確認してください。</p>
     <small>{rows.length}件　／　選ぶと地図に表示</small>
     {!rows.length && <p>該当する地点はありません。</p>}
-    {rows.map(p=><button key={p.name} className="stop" onClick={()=>locate(p)}>
-      <b>{p.name}{p.edge && <small>境界付近</small>}</b><span>{p.line}</span><span aria-hidden="true">↗</span>
+    {rows.map(({place,lines})=><button key={place.name} className="stop" onClick={()=>locate(place)}>
+      <b>{place.name}{place.edge && <small>境界付近</small>}</b><span>{lines.join(" ／ ")}</span><span aria-hidden="true">↗</span>
     </button>)}
+    </section>
   </>;
 }
 

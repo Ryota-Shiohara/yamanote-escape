@@ -31,7 +31,7 @@
 .live .feature .stop {grid-template-columns:minmax(7em,1fr) 1.4fr auto;padding:9px 0}
 .stop b small {display:block;font-weight:400;font-size:11px}
 select.transit-search {background:white;color:#134bde;font-weight:600}
-.journey-search {padding-bottom:18px;border-bottom:1px solid #c9d0db}
+.journey-search {padding-bottom:18px}
 .journey-search label {display:block;font-weight:700;margin-top:12px}
 .journey-search label .transit-search {margin:5px 0 0}
 .journey-search .call {width:100%;margin-top:16px}
