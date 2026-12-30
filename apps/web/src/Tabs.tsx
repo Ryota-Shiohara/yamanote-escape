@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { stops, routes, matches, normalize, type Place } from "./transport";
+import {findRailJourney,journeyStations,type RailLeg} from "./railJourney";
 import type { GameEvent } from "../../../functions/src/game";
 import type { Activity } from "../../../functions/src/simulation";
 import { clock } from "./time";
@@ -26,6 +27,9 @@ export function Navigation({tab,select}:{tab:number;select:(t:number)=>void}) {
 }
 
 export function Transport({locate}:Pick<Props,"locate">) {
+  const [from,setFrom]=useState("");
+  const [to,setTo]=useState("");
+  const [journey,setJourney]=useState<{from:string;to:string;legs:RailLeg[]|null}>();
   const [bus,toggle]=useState(false);
   const [query,search]=useState("");
   const [route,choose]=useState("");
@@ -33,6 +37,28 @@ export function Transport({locate}:Pick<Props,"locate">) {
     normalize(p.name+p.line).includes(normalize(query).replace(/駅$/,"")));
   return <>
     <h2>交通機関</h2>
+    <section className="journey-search" aria-labelledby="journey-title">
+      <h3 id="journey-title">鉄道の経路検索</h3>
+      <p className="notice">山手線と、確認した地下鉄・JRの一部区間を検索できます。駅数の少ない経路を表示します。時刻・所要時間は表示しません。</p>
+      <form onSubmit={e=>{e.preventDefault();setJourney({from,to,legs:findRailJourney(from,to)});}}>
+        <label>出発駅<select className="transit-search" value={from} required onChange={e=>{setFrom(e.target.value);setJourney(undefined);}}>
+          <option value="">出発駅を選択</option>{journeyStations.map(name=><option key={name} value={name}>{name}</option>)}
+        </select></label>
+        <label>到着駅<select className="transit-search" value={to} required onChange={e=>{setTo(e.target.value);setJourney(undefined);}}>
+          <option value="">到着駅を選択</option>{journeyStations.map(name=><option key={name} value={name}>{name}</option>)}
+        </select></label>
+        <button className="call" type="submit">経路を検索</button>
+      </form>
+      {journey && <div className="journey-result" role="status">
+        <h4>検索結果</h4>
+        {journey.from===journey.to ? <p>出発駅と到着駅が同じです。</p> : !journey.legs ? <p>利用できる経路を確認できません。</p> : <>
+          <p><b>{journey.from} → {journey.to}</b>　{journey.legs.reduce((n,leg)=>n+leg.stations.length-1,0)}駅</p>
+          <ol>{journey.legs.map((leg,i)=><li key={i}><b>{leg.line}</b>：{leg.stations[0]} → {leg.stations.at(-1)}<br/><small>経由：{leg.stations.join(" → ")}</small></li>)}</ol>
+          <p className="notice">運行状況や実際の乗り場は確認できません。境界付近の改札・乗換通路の扱いは運営に確認してください。</p>
+        </>}
+      </div>}
+    </section>
+    <h3>駅・バス停を探す</h3>
     <div className="segment">{["駅","バス停"].map((title,i)=><button key={i} aria-pressed={bus===!!i}
       onClick={()=>{toggle(!!i);search("");}}>{title}</button>)}</div>
     {!bus && <select className="transit-search" aria-label="路線で絞り込む" value={route} onChange={e=>choose(e.target.value)}>
