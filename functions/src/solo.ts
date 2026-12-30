@@ -34,6 +34,7 @@ export class Solo {
   offline=false;
   log:string[]=[];
   enabled=new Set(Object.keys(kinds));
+  onNotice?: (text:string)=>void;
   sync=true;
   get running(){return this.game?.runningSince!=null;}
   get teams(){
@@ -54,6 +55,7 @@ export class Solo {
     if(kind && !this.enabled.has(kind)) return;
     this.log.unshift("+"+this.now+"秒　"+text);
     this.log.length=Math.min(40,this.log.length);
+    if(kind)this.onNotice?.(text);
   }
   get ready(){return this.devices.every(pair=>pair.every(d=>d.joined));}
   start(){

@@ -1,4 +1,5 @@
 import {botSettings} from "./bot-settings";
+import {verifyDestination} from "./notices";
 import {liveGpsStore} from "./live-gps";
 import {profileStore,type ProfileTask} from "./profiles";
 import {missionStore} from "./mission-store";
@@ -13,7 +14,7 @@ import { firstEvent, origin } from "./discord";
 
 import { Conflict, InvalidGame } from "./game";
 import { Closed, Invalid, teamStore, type Person } from "./teams";
-import { demoStore, Full, type DemoInput } from "./demos";
+import { demoStore, demoNotice, Full, type DemoInput } from "./demos";
 import { InvalidDemo } from "./simulation";
 type Store = {
   discord:ReturnType<typeof botSettings>;
@@ -98,6 +99,12 @@ export async function handleRoster(action: unknown, authorization: string | unde
     if (action === "log_up") return {status:200,body:await deps.store.logUp(uid,operator,input)};
     if (action === "demo") {
       if (!operator) return failure(403, "operator_required");
+      if(input.command==="notify")return {status:200,body:await demoNotice(input,deps)};
+      if(input.command==="verify"){
+        if(typeof input.channel!=="string")throw new InvalidDemo();
+        await verifyDestination(deps,input.channel);
+        return {status:200,body:{verified:true}};
+      }
       return { status: 200, body: await deps.store.demos(input) };
     }
     if (action === "control") {

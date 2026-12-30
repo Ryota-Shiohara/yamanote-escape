@@ -12,7 +12,8 @@ import "./demo.css";
 import SoloPlay from "./SoloPlay";
 
 export type DemoTask = {
-  action: "demo"; command: "list" | "create" | "save" | "remove";
+  action: "demo"; command: "list" | "create" | "save" | "remove" | "notify" | "verify";
+  channel?:string; text?:string; nonce?:string;
   id?: string; revision?: number; snapshot?: Snapshot;
 };
 const send = (input: Omit<DemoTask,"action">) =>
@@ -119,7 +120,7 @@ export default function Demo({back}:{back:()=>void}) {
       {!creating && <button className="text-action" disabled={busy} onClick={refresh}>一覧を更新</button>}</div>
     {!creating && <section className="solo-entry">
       <button onClick={()=>practice(true)}>ひとりで試す →</button>
-      <p>架空の4チームで即スタート。視点・位置公開・QR捕獲・通信断・Discord通知をこの画面だけで試せます。共有保存や外部通知は行いません。</p>
+      <p>架空の4チームで即スタート。視点・位置公開・QR捕獲・通信断を試せます。Discordへの通知は任意で有効にできます。</p>
     </section>}
     <p>保存したデモは運営全員が再開できます。本番の試合・位置情報・Discord通知には影響しません。</p>
     {error && <p role="alert">{error}</p>}

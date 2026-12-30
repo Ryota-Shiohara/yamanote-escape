@@ -9,6 +9,7 @@ import {GameFrame} from "./Game";
 import {modeNames} from "./Devices";
 import {loop,rail} from "./transport";
 import {clock} from "./time";
+import {roster} from "./session";
 import "./rooms.css";
 import "./solo.css";
 
@@ -45,6 +46,37 @@ export default function SoloPlay({exit,initial}:{exit:()=>void;initial?:Snapshot
   const [placing,place]=useState(false);
   const [flip,converted]=useState("");
   const [reason,write]=useState("");
+  const [channel,setChannel]=useState("");
+  const [destination,setDestination]=useState("");
+  const [noticeStatus,setNoticeStatus]=useState("");
+  const [checking,setChecking]=useState(false);
+  const pendingNotices=useRef(Promise.resolve());
+  useEffect(()=>{
+    if(!destination){s.onNotice=undefined;return;}
+    let active=true;
+    s.onNotice=text=>{
+      const bytes=crypto.getRandomValues(new Uint8Array(12));
+      const nonce=Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join("");
+      pendingNotices.current=pendingNotices.current.then(async()=>{
+        if(!active)return;
+        try{
+          await roster({action:"demo",command:"notify",channel:destination,text,nonce},AbortSignal.timeout(16000));
+          if(active)setNoticeStatus("Discordへ送信しました。");
+        }catch{
+          if(active){active=false;setNoticeStatus("送信できませんでした。Discordの投稿を確認してください。自動再送はしません。");setDestination("");}
+        }
+      });
+    };
+    return ()=>{active=false;s.onNotice=undefined;};
+  },[s,destination]);
+  async function enableNotice(){
+    setChecking(true);setNoticeStatus("");
+    try{
+      await roster({action:"demo",command:"verify",channel},AbortSignal.timeout(16000));
+      setDestination(channel);setNoticeStatus("Discordへの通知を開始しました。これ以降の操作を送信します。");
+    }catch{setNoticeStatus("チャンネルを確認できません。ID、所属サーバーとBotの権限を確認してください。");}
+    finally{setChecking(false);}
+  }
   const [draft,setDraft]=useState({count:s.count,minutes:s.minutes,first:s.first,sizes:[...s.sizes]});
   const dialog=useRef<HTMLDialogElement>(null);
   const qr=useRef<HTMLCanvasElement>(null);
@@ -210,7 +242,11 @@ export default function SoloPlay({exit,initial}:{exit:()=>void;initial?:Snapshot
           <p role="status">{s.log[0]}</p>
         </>}
         {panel===3 && <>
-          <p>Discordの模擬通知です。外部には送信しません。</p>
+          <p>送信先は参加者が閲覧できるチャンネルです。投稿は「ひとりシミュレーション」と表示されます。写真や位置、訂正理由は送信しません。</p>
+          <label>Discord通知先チャンネルID<input inputMode="numeric" value={channel} disabled={!!destination||checking} onChange={e=>setChannel(e.target.value)}/></label>
+          {destination?<button onClick={()=>{setDestination("");setNoticeStatus("Discordへの通知を停止しました。");}}>Discord通知を停止</button>:
+            <button disabled={checking||!/^\d{17,20}$/.test(channel)} onClick={()=>void enableNotice()}>{checking?"確認中…":"Discord通知を開始"}</button>}
+          <p role="status">{noticeStatus||"初期状態は送信OFFです。"}</p>
           {targetChooser}{memberChooser}
           <label>部屋・ロール同期<input type="checkbox" checked={s.sync} onChange={()=>{s.sync=!s.sync;refresh();}}/></label>
           <p>利用可能な部屋　{s.sync?team.name+(team.hunter?" ／ 鬼共通":""):"同期なし"}</p>

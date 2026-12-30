@@ -2,9 +2,25 @@ import { randomUUID } from "node:crypto";
 import type { Firestore } from "firebase-admin/firestore";
 import { Conflict } from "./game";
 import { InvalidDemo, parseSnapshot, type Saved } from "./simulation";
+import {verifyDestination,type DiscordClient} from "./notices";
 
-export type DemoInput = { command?: unknown; id?: unknown; revision?: unknown; snapshot?: unknown };
+export type DemoInput = { command?: unknown; id?: unknown; revision?: unknown; snapshot?: unknown; channel?:unknown; text?:unknown; nonce?:unknown };
 export class Full extends Error {}
+
+// 模擬イベントの定型文だけを送信する。任意の文章や位置情報は受け付けない。
+export async function demoNotice(input:DemoInput,client:DiscordClient) {
+  const {channel,text,nonce}=input;
+  if(typeof channel!=="string" || typeof text!=="string" || typeof nonce!=="string" ||
+    !/^[a-f0-9]{24}$/.test(nonce) || !/^(?:ゲーム開始|一時停止|再開|ゲーム終了|残り(?:10|5|1)分|鬼 [1-7]組 ／ 逃走 [0-7]組|TEAM 0[1-7] 捕獲・鬼に転換|TEAM 0[1-7] 捕獲訂正|TEAM 0[1-7]-[12] がVCに入室)$/.test(text)) throw new InvalidDemo();
+  await verifyDestination(client,channel);
+  const response=await client.request("https://discord.com/api/v10/channels/"+channel+"/messages",{
+    method:"POST",redirect:"error",signal:AbortSignal.timeout(5000),
+    headers:{Authorization:"Bot "+client.bot,"Content-Type":"application/json"},
+    body:JSON.stringify({content:"【ひとりシミュレーション】"+text,nonce,enforce_nonce:true,allowed_mentions:{parse:[]}}),
+  });
+  if(!response.ok)throw new Error("notification_failed");
+  return {sent:true};
+}
 
 // 少人数の運営向け。共有一覧を1文書に収め、削除権限を既定DB全体に追加しない。
 export function demoStore(db: Firestore, eventId: string) {
