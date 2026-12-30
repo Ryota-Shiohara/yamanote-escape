@@ -49,18 +49,26 @@ export function ProfileEditor({room,round}:Scope){
     <h3>プロフィール画像</h3>
     <p>中央を正方形に切り抜きます。名前と画像はゲーム参加者に表示され、開始後は固定されます。個人画像は次回も引き継ぎます。</p>
     {data && (["personal","team"] as const).map(kind=>{
-      if(kind==="team" && !data.assignment)return <small key={kind}>編成公開後にチーム画像を設定できます。</small>;
+      if(kind==="team" && !data.assignment)return <p className="portrait-note" key={kind}>編成公開後にチーム画像を設定できます。</p>;
       const photo=data[kind],title=kind==="team"?"チーム":"自分";
-      return <div key={kind}>
-        {photo?<img src={src(photo)} alt=""/>:<span>＋</span>}
-        <label>{title}の画像<input disabled={busy} type="file" accept="image/*" onChange={e=>{
-          const file=e.target.files?.[0];e.target.value="";if(file)void change(kind,file);
-        }}/></label>
-        {photo && <button type="button" disabled={busy} onClick={()=>{if(confirm(title+"の画像を削除しますか？"))void change(kind);}}>削除</button>}
+      return <div className="portrait-setting" key={kind}>
+        <div className="portrait-summary">
+          <span className="portrait-avatar">{photo?<img src={src(photo)} alt=""/>:<span aria-hidden="true">＋</span>}</span>
+          <span className="portrait-description"><strong>{title}の画像</strong><small>{photo?"設定済み":"未設定"}</small></span>
+        </div>
+        <div className="portrait-actions">
+          <label className="portrait-select">
+            <input className="portrait-file-input" disabled={busy} type="file" accept="image/*" aria-label={`${title}の画像を${photo?"変更":"選択"}`} onChange={e=>{
+              const file=e.target.files?.[0];e.target.value="";if(file)void change(kind,file);
+            }}/>
+            <span>{photo?"画像を変更":"画像を選択"}</span>
+          </label>
+          {photo && <button className="portrait-remove" type="button" disabled={busy} onClick={()=>{if(confirm(title+"の画像を削除しますか？"))void change(kind);}}>削除</button>}
+        </div>
       </div>;
     })}
-    {error && <p role="alert">{error}</p>}
-    <button type="button" disabled={busy} onClick={()=>{warn("");reload(version+1);}}>{busy?"保存中…":"画像を再読込"}</button>
+    {error && <p className="portrait-error" role="alert">{error}</p>}
+    <button className="portrait-reload" type="button" disabled={busy} onClick={()=>{warn("");reload(version+1);}}>{busy?"保存中…":"画像を再読込"}</button>
   </section>;
 }
 
@@ -132,3 +140,4 @@ export function ProfileCard({cards,choices,close}:{cards:Card[];choices:Choice[]
     {choices.length>1 && <button onClick={()=>select((index+1)%choices.length)}>次のアイコン　{index+1} / {choices.length}</button>}
   </div>;
 }
+

@@ -1,11 +1,26 @@
 .sides .portrait,.sides .portrait span {margin-left:0}
 .live .field button.demo-pin.portrait-pin {border-radius:50%;padding:0;color:white}
-.portrait-editor {margin:16px 0;padding:14px;border:1px solid #d8e1ec;border-radius:16px;background:white;color:#142337}
-.portrait-editor>div {display:flex;align-items:center;gap:10px;margin:12px 0}
-.portrait-editor label {flex:1;min-width:0}
-.portrait-editor input {display:block;width:100%;font-size:13px}
-.portrait-editor img,.portrait-editor>div>span {width:48px;height:48px;border-radius:50%;background:#eef3fa;display:grid;place-items:center}
-.portrait-editor button {width:auto;font-size:13px}
+.entry .portrait-editor {margin:18px 0;padding:18px;border:1px solid #d8e1ec;border-left:4px solid var(--blue);border-radius:16px;background:#f1f4fd;color:#142337}
+.portrait-editor h3 {font-size:18px;line-height:1.4;font-weight:700;margin:0 0 6px}
+.entry .portrait-editor>p:first-of-type {margin:0 0 14px;font-size:14px;line-height:1.65;color:#35445b}
+.portrait-setting {display:grid;gap:12px;padding:14px 0;border-top:1px solid #d8e1ec}
+.portrait-summary {display:flex;align-items:center;gap:12px;min-width:0}
+.portrait-avatar {display:grid;place-items:center;flex:none;width:52px;height:52px;overflow:hidden;border-radius:50%;background:white;color:var(--blue);font-size:24px;font-weight:700;box-shadow:0 0 0 1px #d5deec}
+.portrait-avatar img {display:block;width:100%;height:100%;object-fit:cover}
+.portrait-description {display:grid;gap:1px;min-width:0;line-height:1.45}
+.portrait-description strong {font-size:15px}
+.portrait-description small {font-size:12px;color:#627086}
+.portrait-actions {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;min-width:0}
+.portrait-select {position:relative;display:flex;align-items:center;justify-content:center;min-width:0;min-height:46px;padding:0 12px;border:1px solid #a9b7ce;border-radius:8px;background:white;color:#1648c7;font-size:14px;font-weight:700;cursor:pointer}
+.portrait-select:hover {background:#f8faff}
+.portrait-file-input {position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.portrait-select:focus-within {outline:3px solid var(--blue);outline-offset:3px}
+.portrait-remove {width:auto;min-width:64px;min-height:46px;margin:0;padding:0 12px;border:1px solid #d9aeb0;border-radius:8px;background:white;color:#a3222b;font-size:14px}
+.portrait-remove:hover {background:#fff6f6}
+.entry .portrait-note {margin:0;padding:12px 0;border-top:1px solid #d8e1ec;font-size:13px;line-height:1.55;color:#526174}
+.entry .portrait-error {margin:12px 0 0;padding:10px 12px;border-radius:8px;background:#fff1f1;color:#a3222b;font-size:13px;line-height:1.55;overflow-wrap:anywhere}
+.portrait-editor .portrait-reload {width:100%;min-height:44px;margin:14px 0 0;border:1px solid #b6c5dd;border-radius:8px;background:transparent;color:#1648c7;font-size:14px}
+.portrait-editor .portrait-reload:hover {background:#e7edfb}
 .portrait,.field .portrait-pin,.live .field .gps-marker.portrait-pin {display:flex;align-items:stretch;justify-content:center;flex:none;width:44px;height:44px;min-width:0;border-radius:50%;padding:0;background:#134bde;color:white;font-weight:700}
 .field .portrait-pin,.live .field .gps-marker.portrait-pin {pointer-events:auto;cursor:pointer;border:3px solid #134bde;box-shadow:0 0 0 2px white,0 3px 9px #10233e66}
 .field .portrait-pin.hunter,.live .field .portrait-pin.hunter {background:#171e2b;border-color:#171e2b;border-radius:50%}
@@ -27,3 +42,4 @@
 .portrait-members .portrait,.sides .portrait {width:26px;height:26px;font-size:11px}
 .portrait-stats {border-top:1px solid #d9e2ef;padding-top:12px;justify-content:space-between}
 .portrait-stats small {width:100%}
+
