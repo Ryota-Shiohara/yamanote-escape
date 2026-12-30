@@ -1,5 +1,13 @@
 mock_provider "google" {}
 
+run "post_ttl_disabled_by_default" {
+  command = plan
+  assert {
+    condition     = length(google_firestore_field.log_up_expiry) == 0 && length(google_firestore_field.trial_expiry.ttl_config) == 1
+    error_message = "投稿の自動削除は初期状態で無効にし、測位端末の期限管理は維持します。"
+  }
+}
+
 run "state_storage" {
   command = plan
 
