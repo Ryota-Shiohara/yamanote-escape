@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { ChannelType } from "discord.js";
-import { settings, announce } from "./arrival.mjs";
+import { settings, announce, voiceNoticeUntil } from "./arrival.mjs";
 
 const guild = {id:"100000000000000001"};
 const channelId = "100000000000000002";
@@ -9,6 +9,10 @@ const other = "100000000000000003";
 const config = settings({DISCORD_GUILD_ID:guild.id, VOICE_CHANNEL_IDS:channelId+","+other});
 const member = {user:{bot:false}};
 const base = {guild, channelId, member, id:"100000000000000004"};
+test("入室通知は設定が有効な間に監視し、無効なら停止", () => {
+  assert.equal(voiceNoticeUntil(true, 1000), 31000);
+  assert.equal(voiceNoticeUntil(false, 1000), null);
+});
 test("対象が不明なときは起動しない", () => {
   assert.throws(() => settings({}));
   assert.throws(() => settings({DISCORD_GUILD_ID:guild.id, VOICE_CHANNEL_IDS:"*"}));

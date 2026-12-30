@@ -1,5 +1,10 @@
 import { ChannelType } from "discord.js";
 
+// 通知設定が有効な間はゲームの進行状態に関係なく入室を知らせる。
+export function voiceNoticeUntil(enabled, now) {
+  return enabled ? now + 30000 : null;
+}
+
 export function settings(env) {
   const guild = env.DISCORD_GUILD_ID;
   const channels = (env.VOICE_CHANNEL_IDS ?? "").split(",").map(id => id.trim());

@@ -14,6 +14,18 @@ test("Discord連携設定は運営限定",async()=>{
   deps.request=async()=>Response.json({...member,roles:[firstEvent.operatorRoleId]});
   assert.equal((await run("discord")).status,200);
 });
+test("ひとりシミュレーションのDiscord送信も運営限定",async()=>{
+  const {deps}=fixture();
+  let sent=false;
+  const original=deps.request;
+  deps.request=async(url,options)=>{
+    if(String(url).includes("/channels/")){sent=true;throw new Error("unexpected");}
+    return original(url,options);
+  };
+  const result=await handleRoster("demo","Bearer fixture",deps,{command:"notify",channel:"100000000000000001",nonce:"abcdef0123456789abcdef01",text:"ゲーム開始"});
+  assert.equal(result.status,403);
+  assert.equal(sent,false);
+});
 function fixture() {
   const calls = [];
   const deps = {
