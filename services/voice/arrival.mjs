@@ -1,5 +1,11 @@
 import { ChannelType } from "discord.js";
 
+// 開始前と進行中に通知する。一時停止中と終了後は停止する。
+export function voiceNoticeUntil(enabled, game, now) {
+  if (!enabled || game?.end || (game && game.runningSince === null)) return null;
+  return now + (game ? Math.min(game.remaining, 30000) : 30000);
+}
+
 export function settings(env) {
   const guild = env.DISCORD_GUILD_ID;
   const channels = (env.VOICE_CHANNEL_IDS ?? "").split(",").map(id => id.trim());

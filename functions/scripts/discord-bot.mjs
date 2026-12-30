@@ -6,6 +6,7 @@ import {firstEvent,applicationId,origin} from "../lib/discord.js";
 import {view,current} from "../lib/game.js";
 import {visits,active,initialRule} from "../lib/missions.js";
 import {connect} from "../../services/voice/client.mjs";
+import {voiceNoticeUntil} from "../../services/voice/arrival.mjs";
 import {layout,matches,reconcile,Problem} from "../../services/voice/layout.mjs";
 import {commands,authorize,reference} from "../../services/voice/commands.mjs";
 import {detect} from "../../services/owntracks/alerts.mjs";
@@ -144,11 +145,12 @@ async function run(client,interaction){
   }
   const game=plan.game&&current(plan.game,now);
   voice=null;
-  if(enabled.includes("voice")&&game&&!game.end&&game.runningSince!==null){
+  const voiceUntil=voiceNoticeUntil(enabled.includes("voice"),game,now);
+  if(voiceUntil!==null){
     const channels=await api.get(root+"/channels");
     const valid=rooms.filter(r=>r.type===2&&!state.manual.includes(r.key)&&!state.manual.includes(r.parent)&&!state.manual.includes(r.access)&&
       channels.some(c=>c.id===ids[r.key]&&matches(c,r,ids)));
-    voice={guild,channels:new Set(valid.map(r=>ids[r.key])),until:now+Math.min(game.remaining,30000)};
+    voice={guild,channels:new Set(valid.map(r=>ids[r.key])),until:voiceUntil};
   }
   if(game){
     state.numbers=structure.numbers;
