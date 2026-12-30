@@ -42,5 +42,6 @@ test("達成通知は指定サーバーで写真・位置を含めずメンシ�
     return Response.json({});
   }};
   await notifyVisit(client,{channel,team:"TEAM 1",name:"時計広場",points:100,capturedAt:0,photo:"fixture",position:"fixture"});
-  assert.deepEqual(sent,[{content:"【ミッション達成】TEAM 1　時計広場　+100pt　09:00:00 JST",allowed_mentions:{parse:[]}}]);
+  assert.deepEqual(sent,[{embeds:[{title:"ミッション達成",description:"TEAM 1　時計広場",color:0x12865c,
+    fields:[{name:"獲得ポイント",value:"+100 pt",inline:true},{name:"撮影時刻",value:"09:00:00 JST",inline:true}]}],allowed_mentions:{parse:[]}}]);
 });

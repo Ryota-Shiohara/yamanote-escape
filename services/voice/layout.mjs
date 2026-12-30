@@ -81,6 +81,22 @@ export function matches(channel,room,ids) {
       a.id===e.id && a.type===e.type && a.allow===e.allow && a.deny===e.deny));
 }
 
+// 共通VCは用途の近いテキストへ、陣営・チーム・運営VCは同じ閲覧範囲の部屋へ送る。
+export function voiceRoutes(rooms,ids,manual,channels) {
+  const routes=new Map();
+  const blockedRoles=manual.includes("runner")||manual.includes("hunter")?[...manual,"runner","hunter"]:manual;
+  for(const voice of rooms.filter(r=>r.type===2)){
+    const textKey=voice.key==="allVC"?"feed":voice.key==="chatVC"?"chat":
+      voice.key==="staffVC"?"staffChat":voice.key.replace(/VC$/, "Chat");
+    const target=rooms.find(r=>r.key===textKey);
+    if(!target||target.type!==0||voice.parent!==target.parent||voice.access!==target.access)continue;
+    const blocked=[voice.key,target.key,voice.parent,voice.access].some(key=>blockedRoles.includes(key));
+    const valid=room=>ids[room.key]&&channels.some(c=>c.id===ids[room.key]&&matches(c,room,ids));
+    if(!blocked&&valid(voice)&&valid(target))routes.set(ids[voice.key],{voice,target});
+  }
+  return routes;
+}
+
 export async function reconcile({api,guild,bot,staff,plan,users,state,save,apply=false,archive=false,guard=async()=>{}}) {
   const root="/guilds/"+guild;
   const [roles,channels,self]=await Promise.all(["/roles","/channels","/members/"+bot].map(p=>api.get(root+p)));

@@ -32,14 +32,19 @@ export function outside(s:Sample,now:number) {
   return true;
 }
 
-export function hint(s:Sample,mode:Format) {
-  if(mode==="mesh" || !inside(s,boundary)) return;
-  if(mode==="station"){
+export function nearestStation(s:Pick<Sample,"latitude"|"longitude">){
     let nearest="",distance=Infinity;
     for(const [name,[lon,lat]] of platforms){
       const d=Math.hypot((s.longitude-lon)*x,(s.latitude-lat)*y);
       if(d<distance){nearest=name;distance=d;}
     }
+    return nearest;
+}
+
+export function hint(s:Sample,mode:Format) {
+  if(mode==="mesh" || !inside(s,boundary)) return;
+  if(mode==="station"){
+    const nearest=nearestStation(s);
     const point=platforms.find(([name])=>name===nearest)![1];
     return {point:[point[0],point[1]] as [number,number],area:"最寄駅目安・"+nearest+"駅",radius:0,station:true};
   }

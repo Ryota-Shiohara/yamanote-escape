@@ -12,7 +12,7 @@ const notifications=[
   ["end","ゲーム終了","時間切れや全組捕獲など、終了の理由を知らせます。"],
   ["result","結果発表","終了時の逃走者と鬼の組数を「結果発表」に投稿します。"],
   ["logup","LOG UP 受付開始","撮影の受付開始を「LOG UP」に投稿します。"],
-  ["voice","ボイスチャンネル入室","入室した人の名前を、その通話のチャットに表示します。"],
+  ["voice","ボイスチャンネル入室","入室した人の名前を、対応するテキストチャンネルに表示します。"],
 ];
 type Mode="off"|"gps"|"pair"|"both";
 type Settings=TargetData & {detectionMode:Mode;revision:number;enabled:string[];active:boolean;checked:number;error:boolean};

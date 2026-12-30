@@ -24,7 +24,7 @@ type Store = {
   logUp: ReturnType<typeof logUpStore>;
   rooms: ReturnType<typeof roomStore>;
   demos: ReturnType<typeof demoStore>;
-  demoDestination: (text?:unknown)=>Promise<string>;
+  demoDestination: (text?:unknown)=>Promise<{channel:string;player:string}>;
   registered: (uid: string) => Promise<boolean>;
   register: (uid: string, person: Person) => Promise<void>;
   teams: ReturnType<typeof teamStore>;
@@ -62,7 +62,7 @@ type Dependencies = {
 
 export async function handleRoster(action: unknown, authorization: string | undefined, deps: Dependencies, input: RoomInput & DemoInput & LogUpInput & {name?: unknown; teams?: unknown; revision?: unknown} = {}) {
   const failure = (status: number, error: string) => ({ status, body: { error } });
-  if (typeof action !== "string" || !["discord","status","join","list","save","publish","rename","live","control","demo","room","log_up","mission","profile","gps"].includes(action)) return failure(400, "invalid");
+  if (typeof action !== "string" || !["discord","status","join","list","save","publish","rename","live","scan","control","demo","room","log_up","mission","profile","gps"].includes(action)) return failure(400, "invalid");
   const bearer = /^Bearer ([^\s]+)$/.exec(authorization ?? "");
   const unauthorized = failure(401, "login_required");
   if (!bearer) return unauthorized;
@@ -101,16 +101,17 @@ export async function handleRoster(action: unknown, authorization: string | unde
     if (action === "demo") {
       if (!operator) return failure(403, "operator_required");
       if(input.command==="notify"){
-        const channel=await deps.store.demoDestination(input.text);
-        return {status:200,body:await demoNotice({...input,channel},deps)};
+        const {channel,player}=await deps.store.demoDestination(input.text);
+        return {status:200,body:await demoNotice({...input,channel},deps,player)};
       }
       if(input.command==="verify"){
-        const channels=await Promise.all([deps.store.demoDestination(),deps.store.demoDestination("鬼 1組 ／ 逃走 1組")]);
-        await Promise.all(channels.map(channel=>verifyDestination(deps,channel)));
+        const channels=await Promise.all([deps.store.demoDestination(),deps.store.demoDestination("鬼 1組 ／ 逃走 1組"),deps.store.demoDestination("LOG UP の受付が始まりました。")]);
+        await Promise.all(channels.map(({channel})=>verifyDestination(deps,channel)));
         return {status:200,body:{verified:true}};
       }
       return { status: 200, body: await deps.store.demos(input) };
     }
+    if (action === "scan") return {status:200,body:await deps.store.teams.control(uid,{},input)};
     if (action === "control") {
       if (!operator) return failure(403, "operator_required");
       return { status: 200, body: await deps.store.teams.control(uid, input) };

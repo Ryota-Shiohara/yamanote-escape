@@ -4,10 +4,11 @@ import {initializeApp} from "firebase-admin/app";
 import {getFirestore} from "firebase-admin/firestore";
 import {firstEvent,applicationId,origin} from "../lib/discord.js";
 import {view,current} from "../lib/game.js";
+import {eventPayload} from "../lib/discord-embed.js";
 import {visits,active,initialRule} from "../lib/missions.js";
 import {connect} from "../../services/voice/client.mjs";
 import {voiceNoticeUntil} from "../../services/voice/arrival.mjs";
-import {layout,matches,reconcile,Problem,validateRoleBinding} from "../../services/voice/layout.mjs";
+import {layout,matches,reconcile,Problem,validateRoleBinding,voiceRoutes} from "../../services/voice/layout.mjs";
 import {commands,authorize,reference} from "../../services/voice/commands.mjs";
 import {detect} from "../../services/owntracks/alerts.mjs";
 import {prepare,logUp} from "./bot-events.mjs";
@@ -97,14 +98,14 @@ async function run(client,interaction){
     return "登録しました。/setup check で権限と構成を確認してください。";
   }
   const ids={...state.ids,bot:applicationId,staff,everyone:guild};
-  async function send(key,content,nonce){
+  async function send(key,content,nonce,rich=false,capture){
     const room=rooms.find(r=>r.key===key);
     if(!ids[key]||state.manual.includes(key)||state.manual.includes(room.parent)||state.manual.includes(room.access))
       throw new Problem("通知先が未設定または手動管理中です "+key);
     const channel=await api.get("/channels/"+ids[key]);
     if(channel.guild_id!==guild||!matches(channel,room,ids))throw new Problem("通知先の公開範囲を確認してください "+key);
     assertLease();
-    await api.post("/channels/"+channel.id+"/messages",{body:{content,allowed_mentions:{parse:[]},nonce,enforce_nonce:true}});
+    await api.post("/channels/"+channel.id+"/messages",{body:{...(rich?eventPayload(content,false,ids.player,capture):{content,allowed_mentions:{parse:[]}}),nonce,enforce_nonce:true}});
   }
   if(name==="emergency"){
     if(!state.active||!enabled.includes(name))throw new Problem("緊急連絡は停止中です。");
@@ -147,9 +148,17 @@ async function run(client,interaction){
   const voiceUntil=voiceNoticeUntil(enabled.includes("voice"),now);
   if(voiceUntil!==null){
     const channels=await api.get(root+"/channels");
-    const valid=rooms.filter(r=>r.type===2&&!state.manual.includes(r.key)&&!state.manual.includes(r.parent)&&!state.manual.includes(r.access)&&
-      channels.some(c=>c.id===ids[r.key]&&matches(c,r,ids)));
-    voice={guild,channels:new Set(valid.map(r=>ids[r.key])),until:voiceUntil};
+    const routes=voiceRoutes(rooms,ids,state.manual,channels);
+    voice={guild,routes,until:voiceUntil,send:async({voice:source,target},message)=>{
+      assertLease();
+      if(Date.now()>=voiceUntil)throw new Problem("通知先の確認期限が切れています。");
+      const [from,to]=await Promise.all([api.get("/channels/"+ids[source.key]),api.get("/channels/"+ids[target.key])]);
+      if(from.guild_id!==guild||to.guild_id!==guild||!matches(from,source,ids)||!matches(to,target,ids))
+        throw new Problem("入室通知先の公開範囲を確認してください。");
+      assertLease();
+      if(Date.now()>=voiceUntil)throw new Problem("通知先の確認期限が切れています。");
+      await api.post("/channels/"+to.id+"/messages",{body:{content:message.content,allowed_mentions:{parse:[]}}});
+    }};
   }
   if(game){
     state.numbers=structure.numbers;
@@ -182,7 +191,7 @@ async function run(client,interaction){
     for(const m of [...state.queue]){
       if(failedRooms.has(m.room))continue;
       try{
-        if(!m.deadline||m.deadline>Date.now())await send(m.room,m.text,m.key);
+        if(!m.deadline||m.deadline>Date.now())await send(m.room,m.text,m.key,["feed","result","logup"].includes(m.room),m.capture);
       }catch{failedRooms.add(m.room);continue;}
       state.queue=state.queue.filter(item=>item.key!==m.key);
       await save();

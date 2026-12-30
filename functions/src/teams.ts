@@ -1,3 +1,5 @@
+import {randomBytes} from "node:crypto";
+import {scanCapture,type ScanInput,type CaptureDetail} from "./capture";
 import {liveMarkers} from "./live-gps";
 import {freeze} from "./profiles";
 import { advance, Conflict, view, type Game, type Command } from "./game";
@@ -5,7 +7,7 @@ import type { DocumentReference } from "firebase-admin/firestore";
 
 export type Person = { name: string; username: string };
 type Team = { id: string; name: string; members: string[]; hunter: boolean };
-type Plan = { activeFrom?:number; captureScores?:Record<number,{points:number;count:number}>; game?: Game; revision: number; publishedRevision: number; draft: Team[] | null; published: Team[] };
+type Plan = { codes?:string[]; captures?:Record<number,CaptureDetail>;  activeFrom?:number; captureScores?:Record<number,{points:number;count:number}>; game?: Game; revision: number; publishedRevision: number; draft: Team[] | null; published: Team[] };
 export class Invalid extends Error {}
 export class Closed extends Error {}
 
@@ -48,22 +50,47 @@ export function teamStore(event: DocumentReference, size: number) {
       return !!(await ref.get()).get("game");
     },
     async live(uid: string, operator: boolean) {
-      return event.firestore.runTransaction(async tx=>{
+      const live=await event.firestore.runTransaction(async tx=>{
         const plan = readPlan((await tx.get(ref)).data());
         if (!operator && !plan.published.some(t => t.members.includes(uid))) return null;
         const now=Date.now();
-        return {...view(plan,uid,now),markers:await liveMarkers(tx,event,plan,uid,operator,now)};
+        const state=view(plan,uid,now);
+        const index=state.teams.findIndex(t=>t.mine && !t.hunter);
+        const markers=await liveMarkers(tx,event,plan,uid,operator,now);
+        const runner=!operator && state.phase==="running" && index>=0;
+        return {state:{...state,markers},runner,code:runner?plan.codes?.[index]:undefined};
       },{readOnly:true});
+      if(!live?.runner)return live?.state??null;
+      if(live.code)return {...live.state,code:live.code};
+      // 導入前から進行中のゲームだけ初回に発行。通常のポーリングでは端末の更新をロックしない。
+      return event.firestore.runTransaction(async tx=>{
+        const plan=readPlan((await tx.get(ref)).data());
+        const state=view(plan,uid,Date.now());
+        const index=state.teams.findIndex(t=>t.mine && !t.hunter);
+        if(state.phase!=="running" || index<0)throw new Conflict();
+        if(!plan.codes){
+          plan.codes=plan.published.map(()=>randomBytes(16).toString("hex"));
+          tx.update(ref,{codes:plan.codes});
+        }
+        return {...state,code:plan.codes[index]};
+      });
     },
-    async control(uid: string, input: Command) {
+    async control(uid: string, input: Command, scan?:ScanInput) {
       return event.firestore.runTransaction(async tx => {
         const plan = readPlan((await tx.get(ref)).data());
-        if (input.revision !== plan.revision) throw new Conflict();
         const now = Date.now();
+        if(scan){
+          const {target,detail}=scanCapture(plan,uid,scan,now);
+          input={command:"capture",target};
+          plan.captures={...plan.captures,[target]:detail};
+        }else if (input.revision !== plan.revision) throw new Conflict();
         const game = advance(plan.game, plan.published, input, now);
         const next = { ...plan, revision: plan.revision + 1, game };
         if(input.command==="start" || input.command==="resume")next.activeFrom=now;
-        if(input.command==="start")await freeze(tx,event,ref,plan.published,"event");
+        if(input.command==="start"){
+          next.codes=plan.published.map(()=>randomBytes(16).toString("hex"));
+          await freeze(tx,event,ref,plan.published,"event");
+        }
         if(input.command==="capture" && typeof input.target==="number"){
           const rows=await tx.get(event.collection("missionPosts").where("team","==",plan.published[input.target].id));
           const approved=rows.docs.filter(row=>!row.get("pending"));
@@ -77,7 +104,7 @@ export function teamStore(event: DocumentReference, size: number) {
     },
     async admin() {
       const rows = await participants.orderBy("joinedAt").select("name", "username").get();
-      const plan = readPlan((await ref.get()).data());
+      const {codes,captures,...plan} = readPlan((await ref.get()).data());
       return {
         participants: rows.docs.map(doc => ({ id: doc.id, name: doc.get("name"), username: doc.get("username") })),
         ...plan, locked: !!plan.game,
