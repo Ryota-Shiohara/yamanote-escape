@@ -29,38 +29,47 @@ export function ProfileEditor({room,round}:Scope){
   const [data,set]=useState<Settings>();
   const [busy,lock]=useState(false);
   const [error,warn]=useState("");
+  const [loadFailed,showReload]=useState(false);
   const [version,reload]=useState(0);
   useEffect(()=>{
     let active=true;
-    send({room,round}).then(d=>{if(active && !d.profiles)set(d);},()=>{if(active)warn("画像を取得できませんでした。");});
+    send({room,round}).then(d=>{if(active && !d.profiles){set(d);showReload(false);}},()=>{if(active){warn("画像を取得できませんでした。");showReload(true);}});
     return ()=>{active=false;};
   },[room,round,version]);
   async function change(edit:"personal"|"team",file?:File){
     if(!data || busy)return;
-    lock(true);warn("");
+    lock(true);warn("");showReload(false);
     try{
       const photo=file?await crop(file):null;
       await send({room,round,edit,photo,assignment:data.assignment??undefined});
       set({...data,[edit]:photo});
-    }catch{warn("画像を保存できませんでした。画像形式・編成・開始状況を確認してください。");}
+    }catch{warn("画像を保存できませんでした。画像形式・編成・開始状況を確認してください。");showReload(false);}
     finally{lock(false);}
   }
   return <section className="portrait-editor">
     <h3>プロフィール画像</h3>
     <p>中央を正方形に切り抜きます。名前と画像はゲーム参加者に表示され、開始後は固定されます。個人画像は次回も引き継ぎます。</p>
     {data && (["personal","team"] as const).map(kind=>{
-      if(kind==="team" && !data.assignment)return <small key={kind}>編成公開後にチーム画像を設定できます。</small>;
+      if(kind==="team" && !data.assignment)return <p className="portrait-note" key={kind}>編成公開後にチーム画像を設定できます。</p>;
       const photo=data[kind],title=kind==="team"?"チーム":"自分";
-      return <div key={kind}>
-        {photo?<img src={src(photo)} alt=""/>:<span>＋</span>}
-        <label>{title}の画像<input disabled={busy} type="file" accept="image/*" onChange={e=>{
-          const file=e.target.files?.[0];e.target.value="";if(file)void change(kind,file);
-        }}/></label>
-        {photo && <button type="button" disabled={busy} onClick={()=>{if(confirm(title+"の画像を削除しますか？"))void change(kind);}}>削除</button>}
+      return <div className="portrait-setting" key={kind}>
+        <div className="portrait-summary">
+          <span className="portrait-avatar">{photo?<img src={src(photo)} alt=""/>:<span aria-hidden="true">＋</span>}</span>
+          <span className="portrait-description"><strong>{title}の画像</strong><small>{photo?"設定済み":"未設定"}</small></span>
+        </div>
+        <div className="portrait-actions">
+          <label className="portrait-select">
+            <input className="portrait-file-input" disabled={busy} type="file" accept="image/*" aria-label={`${title}の画像を${photo?"変更":"選択"}`} onChange={e=>{
+              const file=e.target.files?.[0];e.target.value="";if(file)void change(kind,file);
+            }}/>
+            <span>{photo?"画像を変更":"画像を選択"}</span>
+          </label>
+          {photo && <button className="portrait-remove" type="button" disabled={busy} onClick={()=>{if(confirm(title+"の画像を削除しますか？"))void change(kind);}}>削除</button>}
+        </div>
       </div>;
     })}
-    {error && <p role="alert">{error}</p>}
-    <button type="button" disabled={busy} onClick={()=>{warn("");reload(version+1);}}>{busy?"保存中…":"画像を再読込"}</button>
+    {error && <p className="portrait-error" role="alert">{error}</p>}
+    {loadFailed && <button className="portrait-retry" type="button" disabled={busy} onClick={()=>{warn("");reload(version+1);}}>画像設定を再取得</button>}
   </section>;
 }
 
@@ -132,3 +141,4 @@ export function ProfileCard({cards,choices,close}:{cards:Card[];choices:Choice[]
     {choices.length>1 && <button onClick={()=>select((index+1)%choices.length)}>次のアイコン　{index+1} / {choices.length}</button>}
   </div>;
 }
+
