@@ -7,7 +7,22 @@ const current=w=>w.template.containers[0].image;
 function requireState(ok){if(!ok)throw new Error("対象、台数、配備状態またはダイジェストを確認してください");}
 
 export async function operate(action,digest,api,pause=sleep){
-  requireState(["deploy","start","stop","status"].includes(action));
+  requireState(["deploy","start","stop","status","update"].includes(action));
+  if(action==="update"){
+    requireState(/^sha256:[a-f0-9]{64}$/.test(digest));
+    const before=await operate("status",undefined,api,pause);
+    requireState(!before.reconciling&&before.condition==="CONDITION_SUCCEEDED"&&[0,1].includes(before.instances));
+    if(before.instances===1)await operate("stop",undefined,api,pause);
+    try{
+      await operate("deploy",digest,api,pause);
+    }catch(error){
+      if(before.instances===1){
+        try{await operate("start",undefined,api,pause);}catch{throw new Error("配備とBotの再起動に失敗しました。Worker Poolの状態を確認してください。");}
+      }
+      throw error;
+    }
+    return before.instances===1?operate("start",undefined,api,pause):operate("status",undefined,api,pause);
+  }
   let w=await api(endpoint);
   const desired=action==="start"?1:action==="stop"?0:count(w);
   if(action!=="status"){

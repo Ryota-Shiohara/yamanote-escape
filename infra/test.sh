@@ -144,7 +144,7 @@ done
 # 自動化の初回設定で許可する差分と拒否する差分。
 export CHANGES
 CHANGES=$(jq -n "$(sed '/^all(/,$d' release-access.jq)"'
-  {resource_changes:[["functions","login","roster","hosting"][] as $t |
+  {resource_changes:[["functions","login","roster","hosting","bot"][] as $t |
     {address:"google_iam_workload_identity_pool_provider.publisher[\"\($t)\"]",
      change:{actions:["update"],before:{attribute_condition:condition($t;false)},
        after:{attribute_condition:condition($t;true)}}}]}')

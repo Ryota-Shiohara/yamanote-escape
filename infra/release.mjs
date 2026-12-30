@@ -3,7 +3,7 @@ import {execFileSync} from "node:child_process";
 import {appendFileSync,readFileSync} from "node:fs";
 import {pathToFileURL} from "node:url";
 
-const targets=["functions","login","roster","hosting"];
+const targets=["functions","login","roster","hosting","bot"];
 const roster=new Set(readFileSync(new URL("./roster-files.txt",import.meta.url),"utf8")
   .trim().split(/\r?\n/).filter(f=>f.endsWith(".js")).map(f=>"functions/src/"+f.replace(/\.js$/,".ts")));
 const webModules=new Set(["field","fieldData","game","log-up-photo","missions","profiles","rooms","simulation","solo","visibility"]
@@ -13,6 +13,14 @@ export function affected(files){
   const selected=new Set();
   for(const p of files){
     if(/\.(md|mdx)$/i.test(p)) continue;
+    if(/^functions\/scripts\/(discord-bot|bot-cache|bot-events)\.mjs$/.test(p) ||
+      /^services\/voice\/(arrival|client|commands|layout)\.mjs$/.test(p) ||
+      /^services\/voice\/package(-lock)?\.json$/.test(p) || p==="services/owntracks/alerts.mjs" ||
+      p==="infra/bot/Dockerfile" || p==="infra/bot/Dockerfile.dockerignore" ||
+      p==="infra/bot-control.mjs" || p===".github/workflows/deploy-bot.yml" ||
+      /^functions\/src\/[^/]+\.ts$/.test(p) || /^functions\/(package|tsconfig)\.json$/.test(p) ||
+      ["package.json","pnpm-lock.yaml","pnpm-workspace.yaml",".npmrc"].includes(p) ||
+      /^services\/login\/package(-lock)?\.json$/.test(p)) selected.add("bot");
     if(/^services\/owntracks\/(alerts\.mjs|index\.js|session\.js|package(-lock)?\.json)$/.test(p) ||
       ["infra/package-owntracks.sh","functions/src/receive.ts"].includes(p)) selected.add("functions");
     if(["functions/src/login.ts","functions/src/discord.ts","infra/package-login.sh"].includes(p)) selected.add("login");

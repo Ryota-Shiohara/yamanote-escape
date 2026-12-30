@@ -62,7 +62,7 @@ run "publisher_scope" {
   assert {
     condition = (
       toset(keys(google_service_account.publisher)) == toset(["rules", "functions", "login", "hosting", "roster", "bot"]) &&
-      !strcontains(google_iam_workload_identity_pool_provider.publisher["bot"].attribute_condition, "release.yml") &&
+      strcontains(google_iam_workload_identity_pool_provider.publisher["bot"].attribute_condition, "release.yml@refs/heads/main") &&
       strcontains(google_iam_workload_identity_pool_provider.publisher["bot"].attribute_condition, "deploy-bot.yml@refs/heads/main") &&
       toset(google_project_iam_custom_role.bot.permissions) == toset(["run.workerpools.get", "run.workerpools.update"]) &&
       google_iam_workload_identity_pool.publisher["rules"].workload_identity_pool_id == "yamanote-rules" &&
@@ -123,7 +123,7 @@ run "release_trust" {
   assert {
     condition = (
       !strcontains(google_iam_workload_identity_pool_provider.publisher["rules"].attribute_condition, "release.yml") &&
-      alltrue([for t in ["functions", "login", "roster", "hosting"] :
+      alltrue([for t in ["functions", "login", "roster", "hosting", "bot"] :
         alltrue([for part in [
           "assertion.actor_id == '169583185'",
           "assertion.ref == 'refs/heads/main'",
