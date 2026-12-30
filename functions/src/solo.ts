@@ -11,7 +11,7 @@ export const starts:Point[]=[
 ];
 export const faults={ok:"正常",offline:"通信断",lost:"測位不能",empty:"電池切れ",inaccurate:"低精度",revoked:"同意撤回"};
 type Device={joined:boolean;point:Point;fault:keyof typeof faults;feed:Feed};
-export const kinds={start:"開始",pause:"停止・再開",capture:"捕獲・訂正",time:"残り時間",end:"終了",result:"結果",logup:"LOG UP受付",vc:"VC入室"};
+export const kinds={start:"開始",pause:"停止・再開",capture:"捕獲・訂正",time:"残り時間",end:"終了",result:"結果",logup:"LOG UP受付",mission:"ミッション達成",vc:"VC入室"};
 export class Solo {
   now=0;
   speed=1;
@@ -34,7 +34,7 @@ export class Solo {
   offline=false;
   log:string[]=[];
   enabled=new Set(Object.keys(kinds));
-  onNotice?: (text:string)=>void;
+  onNotice?: (text:string,scannedAt?:number)=>void;
   sync=true;
   get running(){return this.game?.runningSince!=null;}
   get teams(){
@@ -51,11 +51,11 @@ export class Solo {
     })));
     this.codes=this.devices.map((_,i)=>"SOLO-"+this.generation+"-"+i);
   }
-  note(text:string,kind?:keyof typeof kinds){
+  note(text:string,kind?:keyof typeof kinds,scannedAt?:number){
     if(kind && !this.enabled.has(kind)) return;
     this.log.unshift("+"+this.now+"秒　"+text);
     this.log.length=Math.min(40,this.log.length);
-    if(kind)this.onNotice?.(text);
+    if(kind)this.onNotice?.(text,scannedAt);
   }
   get ready(){return this.devices.every(pair=>pair.every(d=>d.joined));}
   start(){
@@ -167,7 +167,7 @@ export class Solo {
   capture(target:number){
     if(!this.running || !this.teams[target] || this.teams[target].hunter) return false;
     this.game=advance(this.game,this.teams,{command:"capture",target},this.now*1000);
-    this.note(teamName(target)+" 捕獲・鬼に転換","capture");
+    this.note(teamName(target)+" 捕獲・鬼に転換","capture",Date.now());
     if(this.game.end) this.result();
     return true;
   }

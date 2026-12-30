@@ -105,7 +105,7 @@ export async function handleRoster(action: unknown, authorization: string | unde
         return {status:200,body:await demoNotice({...input,channel},deps,player)};
       }
       if(input.command==="verify"){
-        const channels=await Promise.all([deps.store.demoDestination(),deps.store.demoDestination("鬼 1組 ／ 逃走 1組"),deps.store.demoDestination("LOG UP の受付が始まりました。")]);
+        const channels=await Promise.all([deps.store.demoDestination(),deps.store.demoDestination("鬼 1組 ／ 逃走 1組"),deps.store.demoDestination("LOG UP の受付が始まりました。"),deps.store.demoDestination("TEAM 01 ミッション 1 達成")]);
         await Promise.all(channels.map(({channel})=>verifyDestination(deps,channel)));
         return {status:200,body:{verified:true}};
       }

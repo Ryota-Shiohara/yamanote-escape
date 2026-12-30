@@ -19,5 +19,6 @@ rooms.js
 roster-entry.js
 roster.js
 simulation.js
+solo.js
 teams.js
 visibility.js
