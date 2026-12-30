@@ -29,20 +29,21 @@ export function ProfileEditor({room,round}:Scope){
   const [data,set]=useState<Settings>();
   const [busy,lock]=useState(false);
   const [error,warn]=useState("");
+  const [loadFailed,showReload]=useState(false);
   const [version,reload]=useState(0);
   useEffect(()=>{
     let active=true;
-    send({room,round}).then(d=>{if(active && !d.profiles)set(d);},()=>{if(active)warn("画像を取得できませんでした。");});
+    send({room,round}).then(d=>{if(active && !d.profiles){set(d);showReload(false);}},()=>{if(active){warn("画像を取得できませんでした。");showReload(true);}});
     return ()=>{active=false;};
   },[room,round,version]);
   async function change(edit:"personal"|"team",file?:File){
     if(!data || busy)return;
-    lock(true);warn("");
+    lock(true);warn("");showReload(false);
     try{
       const photo=file?await crop(file):null;
       await send({room,round,edit,photo,assignment:data.assignment??undefined});
       set({...data,[edit]:photo});
-    }catch{warn("画像を保存できませんでした。画像形式・編成・開始状況を確認してください。");}
+    }catch{warn("画像を保存できませんでした。画像形式・編成・開始状況を確認してください。");showReload(false);}
     finally{lock(false);}
   }
   return <section className="portrait-editor">
@@ -68,7 +69,7 @@ export function ProfileEditor({room,round}:Scope){
       </div>;
     })}
     {error && <p className="portrait-error" role="alert">{error}</p>}
-    <button className="portrait-reload" type="button" disabled={busy} onClick={()=>{warn("");reload(version+1);}}>{busy?"保存中…":"画像を再読込"}</button>
+    {loadFailed && <button className="portrait-retry" type="button" disabled={busy} onClick={()=>{warn("");reload(version+1);}}>画像設定を再取得</button>}
   </section>;
 }
 

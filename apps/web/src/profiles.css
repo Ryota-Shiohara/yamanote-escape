@@ -19,8 +19,8 @@
 .portrait-remove:hover {background:#fff6f6}
 .entry .portrait-note {margin:0;padding:12px 0;border-top:1px solid #d8e1ec;font-size:13px;line-height:1.55;color:#526174}
 .entry .portrait-error {margin:12px 0 0;padding:10px 12px;border-radius:8px;background:#fff1f1;color:#a3222b;font-size:13px;line-height:1.55;overflow-wrap:anywhere}
-.portrait-editor .portrait-reload {width:100%;min-height:44px;margin:14px 0 0;border:1px solid #b6c5dd;border-radius:8px;background:transparent;color:#1648c7;font-size:14px}
-.portrait-editor .portrait-reload:hover {background:#e7edfb}
+.portrait-editor .portrait-retry {width:auto;min-height:38px;margin:8px 0 0 auto;padding:0 10px;border:1px solid #b6c5dd;border-radius:7px;background:transparent;color:#1648c7;font-size:13px}
+.portrait-editor .portrait-retry:hover {background:#e7edfb}
 .portrait,.field .portrait-pin,.live .field .gps-marker.portrait-pin {display:flex;align-items:stretch;justify-content:center;flex:none;width:44px;height:44px;min-width:0;border-radius:50%;padding:0;background:#134bde;color:white;font-weight:700}
 .field .portrait-pin,.live .field .gps-marker.portrait-pin {pointer-events:auto;cursor:pointer;border:3px solid #134bde;box-shadow:0 0 0 2px white,0 3px 9px #10233e66}
 .field .portrait-pin.hunter,.live .field .portrait-pin.hunter {background:#171e2b;border-color:#171e2b;border-radius:50%}
