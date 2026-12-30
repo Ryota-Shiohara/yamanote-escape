@@ -3,7 +3,7 @@ import {standings} from "./standings";
 import {Face,useProfiles} from "./Profiles";
 import {Missions,useMissions} from "./Missions";
 import {LiveLogUp} from "./LiveLogUp";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { clock } from "./time";
 import { Navigation, History, Transport, LogUp, type Practice } from "./Tabs";
@@ -12,8 +12,24 @@ import type { Place } from "./transport";
 import { Field, type FieldProps } from "./Field";
 import "./game.css";
 
-export type GameTask = { action: "live" | "control"; command?: string; minutes?: number; target?: number; revision?: number };
+const Capture=lazy(()=>import("./Scan").then(m=>({default:m.Capture})));
+type ScanTask={action:"scan";code:string;scannedAt:number;latitude?:number;longitude?:number};
+export type GameTask = ScanTask | { action: "live" | "control"; command?: string; minutes?: number; target?: number; revision?: number };
+
+function locateScan(task:ScanTask):Promise<ScanTask>{
+  return new Promise(resolve=>{
+    const timer=window.setTimeout(()=>resolve(task),4000);
+    function finish(result:ScanTask){window.clearTimeout(timer);resolve(result);}
+    try{
+      navigator.geolocation.getCurrentPosition(({coords,timestamp})=>{
+        if(Math.abs(timestamp-task.scannedAt)>5000)return finish(task);
+        finish({...task,latitude:coords.latitude,longitude:coords.longitude});
+      },()=>finish(task),{maximumAge:5000,timeout:3500,enableHighAccuracy:true});
+    }catch{finish(task);}
+  });
+}
 type State = {
+  code?:string;
   markers?:FieldProps["locations"];
   history?: GameEvent[];
   phase: "waiting" | "running" | "paused" | "ended";
@@ -30,6 +46,14 @@ export function Game({ admin, operator, back, logout, waiting, publishedRevision
   const [state, update] = useState<State>();
   const [issue, report] = useState("");
   const [pending, setPending] = useState(false);
+  const [scanning,openScan]=useState<"show"|"read"|false>(false);
+  const [message,announce]=useState("");
+  const retry=useRef<ScanTask|null>(null);
+  useEffect(()=>{
+    if(!message || pending || retry.current)return;
+    const timer=window.setTimeout(()=>announce(""),6000);
+    return ()=>window.clearTimeout(timer);
+  },[message,pending]);
   const [tab, select] = useState(0);
   const [minutes, duration] = useState("");
   const [elapsed, tick] = useState(0);
@@ -46,12 +70,20 @@ export function Game({ admin, operator, back, logout, waiting, publishedRevision
     let expiry = 0;
     async function sync(task?: GameTask) {
       if (writing || !active || (document.hidden && !task)) return;
+      task??=retry.current??undefined;
       window.clearTimeout(timer);
       window.clearTimeout(expiry);
       controller?.abort();
       const c = controller = new AbortController();
       writing = !!task;
       if (task) setPending(true);
+      if(task?.action==="scan" && !retry.current){
+        announce("捕獲場所を確認中…");
+        task=await locateScan(task);
+        if(!active)return;
+        retry.current=task;
+        announce("捕獲を送信中…");
+      }
       const timeout = window.setTimeout(()=>c.abort(),12000);
       let ended = false;
       try {
@@ -66,6 +98,11 @@ export function Game({ admin, operator, back, logout, waiting, publishedRevision
         received = performance.now();
         tick(0);
         report("");
+        if(task?.action==="scan"){
+          retry.current=null;
+          announce("捕獲が成立しました。");
+        }
+        if(data.phase!=="running")openScan(false);
         update(document.hidden || !navigator.onLine?{...data,markers:[]}:data);
         ended = data.phase === "ended";
         if (data.phase === "running" && data.remaining < interval-100)
@@ -73,6 +110,13 @@ export function Game({ admin, operator, back, logout, waiting, publishedRevision
       } catch (e) {
         if (!active || c !== controller) return;
         const reason = e instanceof Error ? e.message : "";
+        if(task?.action==="scan" && !["login_required","membership_required"].includes(reason)){
+          if(["invalid_game","conflict","invalid"].includes(reason)){
+            retry.current=null;
+            announce("捕獲を登録できませんでした。チーム状況とQRを確認してください。");
+          }else announce("捕獲の送信を再試行します。この画面を開いたままにしてください。");
+          return;
+        }
         if (["operator_required","login_required","membership_required","assignment_required"].includes(reason)) {
           update(undefined);
           refresh.current();
@@ -123,12 +167,28 @@ export function Game({ admin, operator, back, logout, waiting, publishedRevision
   const left = Math.max(0,state.remaining-(running?elapsed:0));
   const locations=running && left>0 && !issue && elapsed<30000?state.markers:undefined;
   const stale = !!issue || pending || (running && !left);
+  const mine=teams.find(t=>t.mine);
   function act(command:string, question:string, target?:number) {
     if (window.confirm(question)) request.current({action:"control",command,revision:state!.revision,target,
       minutes:command==="start"?Number(minutes):undefined});
   }
   return <GameFrame phase={phase} duration={state.duration} left={left} end={end} teams={teams}
-    field={{locations:locations??[]}} liveLogUp admin={admin} tab={tab} select={select} warning={warning} events={state.history}
+    field={{locations:locations??[]}} liveLogUp admin={admin} tab={tab} select={select} events={state.history}
+    warning={<>{warning}
+      {!admin && running && left>0 && mine && (mine.hunter || state.code) && <>
+        <button disabled={pending || !!retry.current} onClick={()=>{
+          if(mine.hunter && !window.confirm("QRを読み取ると捕獲が成立し、読取時刻とこの端末の最寄り駅・緯度経度がDiscordの参加者に公開されます。位置を取得できない場合は「場所不明」と表示します。カメラを開きますか？"))return;
+          announce("");openScan(mine.hunter?"read":"show");
+        }}>
+          {mine.hunter?"QRを読み取って捕獲":"捕獲用QRを提示"}
+        </button>
+        {scanning===(mine.hunter?"read":"show") && <Suspense fallback={<span role="status">QRを準備中…</span>}>
+          <Capture code={mine.hunter?null:state.code!} close={()=>openScan(false)}
+            send={code=>{openScan(false);request.current({action:"scan",code,scannedAt:Date.now()});}}/>
+        </Suspense>}
+      </>}
+      {message && <div role="status" className="visit-toast">{message}</div>}
+    </>}
     tools={<><EventGps phase={phase} admin={admin} clear={()=>{clearPins();request.current();}}/>
       <button disabled={pending} onClick={()=>request.current()}>↻ 更新</button></>}
     teamAction={i=>admin && running && !teams[i].hunter && <button disabled={stale} onClick={()=>act("capture",

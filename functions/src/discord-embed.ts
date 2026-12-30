@@ -1,6 +1,6 @@
 // イベントの定型文をDiscordの埋め込み表示へ変換する。
 // 旧バージョンの送信待ちにも対応し、未知の本文は通常のテキストで送る。
-export function eventMessage(text:string,simulation=false) {
+export function eventMessage(text:string,simulation=false,capture?:import("./capture").CaptureDetail) {
   const colors={start:0x1555dd,pause:0xe29a18,capture:0xe45735,correct:0x6f61ba,time:0xe29a18,end:0x34435e,result:0x12865c,logup:0x167e98};
   let title="",color=colors.start,description=text;
   if(text==="ゲームを開始しました。"||text==="ゲーム開始") title="ゲーム開始";
@@ -18,13 +18,17 @@ export function eventMessage(text:string,simulation=false) {
   else if(text==="LOG UP の受付が始まりました。"){title="LOG UP 受付開始";color=colors.logup;}
   if(!title)return {content:simulation?"【ひとりシミュレーション】"+text:text};
   if(simulation&&text===title)description="シミュレーションのイベントです。";
-  return {embeds:[{title,description,color,...(simulation?{footer:{text:"ひとりシミュレーション"}}:{})}]};
+  const fields=capture && !simulation && title==="🚨 捕獲発生 🚨" ? [
+    {name:"捕獲時刻（QR読取）",value:new Date(capture.scannedAt+9*3600000).toISOString().slice(0,19).replace("T"," ")+" JST"},
+    {name:"捕獲場所",value:capture.place},
+  ]:undefined;
+  return {embeds:[{title,description,color,...(fields?{fields}:{}),...(simulation?{footer:{text:"ひとりシミュレーション"}}:{})}]};
 }
 
 // 明示した参加者ロールだけに通知を許可する。その他のロール・ユーザー・全員メンションは無効。
-export function eventPayload(text:string,simulation:boolean,participantRole?:string){
+export function eventPayload(text:string,simulation:boolean,participantRole?:string,capture?:import("./capture").CaptureDetail){
   const ping=/^(?:TEAM \d{1,2}　鬼に転換しました。|TEAM 0[1-7] 捕獲・鬼に転換|LOG UP の受付が始まりました。)$/.test(text);
   if(ping && (!participantRole || !/^[1-9]\d{16,19}$/.test(participantRole)))throw new Error("participant_role_missing");
-  return {...eventMessage(text,simulation),...(ping?{content:"<@&"+participantRole+">"}:{}),
+  return {...eventMessage(text,simulation,capture),...(ping?{content:"<@&"+participantRole+">"}:{}),
     allowed_mentions:ping?{parse:[],roles:[participantRole]}:{parse:[]}};
 }

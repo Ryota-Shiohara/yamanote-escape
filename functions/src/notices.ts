@@ -5,7 +5,7 @@ import { Conflict, InvalidGame, type GameEvent, type Game } from "./game";
 
 const groups=["start","pause","capture","end","timeLeft","result"] as const;
 type Group=typeof groups[number];
-type Message={key:string;text:string;deadline?:number};
+type Message={key:string;text:string;deadline?:number;capture?:import("./capture").CaptureDetail};
 export type Delivery={channel:string;kinds:Group[];messages:Message[];batchSize?:number;remaining?:number;claim?:string;until?:number;failed?:boolean;sent?:number};
 export type DiscordClient={request:typeof fetch;bot:string};
 
@@ -21,13 +21,14 @@ const text:Record<GameEvent["kind"],[Group,string]>={
 };
 
 // 任意の投稿文、招待先、位置、氏名、訂正理由は通知に載せない。
-export function enqueue(d:Delivery,events:GameEvent[],teams:{name:string}[]) {
+export function enqueue(d:Delivery,events:GameEvent[],teams:{name:string}[],captures?:Record<number,import("./capture").CaptureDetail>) {
   for (const event of events) {
     const [group,body]=text[event.kind];
     if(!d.kinds.includes(group)) continue;
     const target=event.target===undefined?"":teams[event.target]?.name;
     const label=target && /^TEAM \d{1,2}$/.test(target)?target+"　":"";
-    d.messages.push({key:randomBytes(12).toString("hex"),text:"【テスト】"+label+body});
+    const capture=event.kind==="capture" && event.target!==undefined && captures?.[event.target];
+    d.messages.push({key:randomBytes(12).toString("hex"),text:"【テスト】"+label+body,...(capture?{capture}:{})});
   }
   trim(d);
 }
