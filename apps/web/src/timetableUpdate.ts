@@ -1,8 +1,8 @@
 import {journeyLines} from "./railJourney.ts";
 import type {Timetable} from "./timedJourney";
 
-const published="https://ryota-shiohara.github.io/yamanote-escape/rail-timetable.json";
-const maxAge=7*86400000;
+const published="https://storage.googleapis.com/yamanote-escape-timetable/rail-timetable.json";
+const maxAge=14*86400000;
 const cacheName="yamanote-timetable",cacheKey="rail";
 const version=(data:Timetable)=>JSON.stringify([data.stations,data.sourceRoutes,journeyLines]);
 const fresh=(data:Timetable)=>Number.isFinite(Date.parse(data.generatedAt)) && Date.now()-Date.parse(data.generatedAt)<=maxAge && Date.now()-Date.parse(data.generatedAt)>=-86400000;
@@ -45,11 +45,13 @@ function openCache():Promise<IDBDatabase>{
   });
 }
 
-// 有効な端末キャッシュを優先し、失効時だけ静的配布元から取得する。
+// 週1回を目安に更新し、失敗時は14日間有効なキャッシュを使う。
 export async function loadTimetable(date?:string):Promise<Timetable>{
   const old=await cached();
-  if(old && old.cacheVersion===version(old) && fresh(old) && covers(old,date)) return old;
+  const usable=old && old.cacheVersion===version(old) && fresh(old) && covers(old,date);
+  if(usable && Date.now()-Date.parse(old.generatedAt)<7*86400000) return old;
   for(const url of [published,"/data/rail-timetable.json"]){
+    if(url!==published && usable) return old;
     try{
       const response=await fetch(url,{signal:AbortSignal.timeout(20000)});
       if(!response.ok) continue;
@@ -57,6 +59,7 @@ export async function loadTimetable(date?:string):Promise<Timetable>{
       if(!Array.isArray(data.stations) || !Array.isArray(data.connections) || !Array.isArray(data.calendar) || !Array.isArray(data.exceptions)) continue;
       if(data.cacheVersion && data.cacheVersion!==version(data)) continue;
       if(!fresh(data) || !covers(data,date)) continue;
+      if(usable && Date.parse(data.generatedAt)<=Date.parse(old.generatedAt)) return old;
       const available={...data,cacheVersion:version(data)};
       await save(available);
       return available;

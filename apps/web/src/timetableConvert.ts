@@ -15,7 +15,7 @@ const seconds=(value:string)=>{
 export function makeCalendar(holidays:Record<string,string>,now=Date.now()){
   const day=new Date(now+9*3600000).toISOString().slice(0,10);
   const today=new Date(day+"T00:00:00Z");
-  const start=new Date(today.getTime()-86400000),end=new Date(today.getTime()+8*86400000);
+  const start=new Date(today.getTime()-86400000),end=new Date(today.getTime()+15*86400000);
   for(const year of new Set([start.getUTCFullYear(),end.getUTCFullYear()]))
     if(!holidays[`${year}-01-01`] || !holidays[`${year}-11-03`]) throw new Error("対象年の祝日が確認できません");
   const key=(d:Date)=>d.toISOString().slice(0,10).replaceAll("-","");

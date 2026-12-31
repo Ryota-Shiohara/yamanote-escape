@@ -24,9 +24,9 @@ export function findTimedJourney(data:Timetable,from:string,to:string,date:strin
   if(!Number.isFinite(midnight.getTime()) || midnight.toISOString().slice(0,10)!==date || hour>23 || minute>59) return null;
   const generated=Date.parse(data.generatedAt);
   // 更新されなくなった時刻表を、開催日の時刻として案内し続けない。
-  if(!Number.isFinite(generated) || now-generated>7*86400000 || now-generated < -86400000) return null;
+  if(!Number.isFinite(generated) || now-generated>14*86400000 || now-generated < -86400000) return null;
   const generatedDay=new Date(generated+9*3600000).toISOString().slice(0,10);
-  if(date<generatedDay || midnight.getTime()>new Date(generatedDay+"T00:00:00Z").getTime()+7*86400000) return null;
+  if(date<generatedDay || midnight.getTime()>new Date(generatedDay+"T00:00:00Z").getTime()+14*86400000) return null;
   if(start===end) return [];
   const requested=hour*3600+minute*60;
   const connections:{c:Connection;offset:number;key:string}[]=[];

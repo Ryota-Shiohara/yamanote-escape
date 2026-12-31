@@ -20,6 +20,7 @@ test("更新データに必要な駅間が欠ける場合は古いデータを�
 test("年をまたぐ祝日を休日ダイヤにし、対象年がない場合は更新しない",()=>{
   const holidays={"2026-01-01":"元日","2026-11-03":"文化の日","2027-01-01":"元日","2027-11-03":"文化の日"};
   const result=makeCalendar(holidays,Date.parse("2026-12-30T00:00:00Z"));
+  assert.equal(result.calendar[0].end_date,"20270114");
   assert(result.exceptions.some(e=>e.date==="20270101" && e.service_id==="Weekday" && e.exception_type==="2"));
   assert(result.exceptions.some(e=>e.date==="20270101" && e.service_id==="SaturdayHoliday" && e.exception_type==="1"));
   assert.throws(()=>makeCalendar({"2026-01-01":"元日"},Date.parse("2026-12-30T00:00:00Z")),/祝日/);

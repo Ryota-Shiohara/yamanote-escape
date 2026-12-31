@@ -18,7 +18,8 @@ test("同じ列車に乗り続け、乗換には5分を確保する",()=>{
 test("休日例外とデータ期限を確認し、不明な場合に案内しない",()=>{
   const holiday={...data,exceptions:[{service_id:"weekday",date:"20261230",exception_type:"2"}]};
   assert.equal(findTimedJourney(holiday,"架空A","架空C","2026-12-30","09:59",now),null);
-  assert.equal(findTimedJourney(data,"架空A","架空C","2026-12-30","09:59",now+8*86400000),null);
+  assert.ok(findTimedJourney(data,"架空A","架空C","2026-12-30","09:59",now+13*86400000));
+  assert.equal(findTimedJourney(data,"架空A","架空C","2026-12-30","09:59",now+15*86400000),null);
   assert.equal(findTimedJourney(data,"架空A","架空C","2027-01-20","09:59",now),null);
 });
 test("日付をまたぐ便を検索し、未接続の列車を継続乗車としない",()=>{

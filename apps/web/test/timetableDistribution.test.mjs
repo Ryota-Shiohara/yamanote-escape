@@ -14,7 +14,7 @@ test("配布元のデータだけを取得し、公開元の路線データに�
     return {ok:true,json:async()=>fresh};
   });
   assert.equal((await loadTimetable()).generatedAt,fresh.generatedAt);
-  assert.deepEqual(urls,["https://ryota-shiohara.github.io/yamanote-escape/rail-timetable.json"]);
+  assert.deepEqual(urls,["https://storage.googleapis.com/yamanote-escape-timetable/rail-timetable.json"]);
 });
 
 test("配布元が利用できなければ同梱データを使い、期限切れなら失敗する",async t=>{

@@ -1,6 +1,6 @@
 # 010 出発時刻を指定した経路検索
 
-2026-12-30。検索時の外部サービスや有料サービスを使わず、駅間と時刻表を端末で照合する。
+駅間と時刻表を端末で照合し、外部の経路検索サービスは使わない。時刻データの更新・配布はGoogle Cloudの従量課金サービスを使う。
 
 ## データ
 
@@ -8,15 +8,22 @@
 
 [変換スクリプト](../../scripts/timetable.py)は、公式資料と参考境界を基に登録済みの駅間だけに列車の停車順を照合し、対象駅間の発着時刻、運行日、例外日を生成する。対象外の駅間を飛び越えて案内しない。駅名の表記ゆれを明示的に正規化し、入力データの駅順と対象駅間の欠落を検査する。全線データを検索時に取得せず、端末への通信量を減らす。
 
-[定期更新ワークフロー](../../.github/workflows/timetable.yml)が毎日、公開元の路線別データと[祝日データ](https://holidays-jp.github.io/)を取得する。[生成スクリプト](../../scripts/build-timetable.mjs)は全対象駅間と祝日を検証した場合だけ静的ファイルを作り、GitHub Pagesに配布する。取得・検証に失敗した場合はデプロイせず、直前の配布ファイルを保持する。ファイルに出典とライセンスを添える。検索は端末内で行い、検索駅、日時、位置は配布元に送信しない。端末は有効なキャッシュを優先し、必要に応じて配布ファイルを取得する。配布元が利用できない場合は同梱ファイルも確認する。
+Cloud Schedulerが毎週月曜日03:23（日本時間）に認証付きでCloud Functionsを呼び出す。[更新処理](../../services/timetable/index.cjs)は公開元の路線データと[祝日データ](https://holidays-jp.github.io/)を取得し、[生成処理](../../scripts/build-timetable.mjs)ですべての対象駅間を検証した後、Cloud Storageの公開用バケットの単一ファイルを更新する。途中で失敗した場合は前回のファイルを保持する。バケットには公開可能な時刻データとライセンスだけを置く。検索駅、日時、位置は配布元に送信しない。
 
-生成日時から7日を超えたデータと、生成日から7日より先の日付は時刻を案内しない。祝日一覧が対象年を含まない場合や更新に失敗した場合も、古い時刻を推測して表示しない。端末に保存済みで有効なデータがあれば通信断でも検索できる。年末年始など祝日以外の特別ダイヤ、遅延・運休の情報は含まれない。時刻データの正確性・継続提供は保証されない。
+生成日時から14日を超えたデータと、生成日から14日より先の日付は案内しない。祝日データは生成前日から15日後まで生成し、深夜の列車にも対応する。端末に保存済みで有効なデータはオフラインでも使用でき、1週間を過ぎたら配布元への更新を試みる。取得に失敗した場合は14日以内の端末キャッシュを使う。年末年始など祝日以外の特別ダイヤ、遅延・運休は含まれない。
 
 ## 運用
 
-公開リポジトリのGitHub ActionsとGitHub Pagesを利用し、専用の有料サーバー、APIキー、クラウド認証は使わない。GitHub Pagesには月100 GBの目安など[利用制限](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits)があり、大量利用時の継続提供や無料枠超過後の運用は保証できない。定期実行が失敗した場合はActionsの結果を確認して手動再実行する。公開リポジトリでは60日間アクティビティがないと定期実行が無効になるため、開催前に有効状態を確認する。
+[専用Terraform構成](../../infra/timetable/main.tf)で公開用Storage、更新関数・Schedulerの専用サービスアカウント、呼び出し権限と週1回のジョブを管理する。Storageは無料利用枠の対象となるUS-CENTRAL1、関数とSchedulerはasia-northeast1とする。Functions、Storage、Schedulerには無料枠があるが、Blazeプランが必要で、通信量・リクエスト数・ビルドなどによっては課金される。予算アラートは利用額の通知であり、自動停止を保証しない。利用前に[Storage](https://firebase.google.com/docs/storage/faqs-storage-changes-announced-sept-2024)、[Functions](https://firebase.google.com/docs/functions/quotas)、[Scheduler](https://firebase.google.com/docs/functions/schedule-functions)の料金と無料枠を確認する。
 
-初回はPRをマージした後、リポジトリの Settings → Pages で公開元を GitHub Actions に設定し、Actions の「時刻データの更新」を手動実行する。Pagesサイト全体をこの配布に使用するため、既存サイトがある場合は設定前に確認する。以後は毎日03:23（日本時間）に更新する。定期実行は既定ブランチのワークフローだけが対象。初回配布前も有効な同梱データがあれば使用できる。
+初回の環境構築とIAM変更・デプロイは、対象とTerraformのplan、配布パッケージを確認してから行う。既存のTerraform stateとは別の `terraform/timetable` prefixを使う。管理者の認証済み環境で次の順に実施する。
+
+1. `terraform -chdir=infra/timetable init` の後、`terraform -chdir=infra/timetable plan` でバケット、公開読み取り、専用アカウントの差分を確認し、承認後に適用する。公開アクセス禁止の組織ポリシーやバケット名の使用状況も確認する。
+2. `bash infra/package-timetable.sh /tmp/yamanote-timetable` で作成した内容と `gcloud meta list-files-for-upload` を確認する。デプロイ実行者には更新関数のサービスアカウントを使用する権限が必要。既存のビルド用アカウントとArtifact Registryを使用し、`gcloud functions deploy timetableUpdate --project=yamanote-escape --gen2 --runtime=nodejs24 --region=asia-northeast1 --source=/tmp/yamanote-timetable --entry-point=timetableUpdate --trigger-http --no-allow-unauthenticated --service-account=timetable-runtime@yamanote-escape.iam.gserviceaccount.com --build-service-account=projects/yamanote-escape/serviceAccounts/owntracks-build@yamanote-escape.iam.gserviceaccount.com --docker-repository=projects/yamanote-escape/locations/asia-northeast1/repositories/owntracks-trial --min-instances=0 --max-instances=1 --concurrency=1 --memory=512MiB --timeout=300s` でデプロイする。
+3. `terraform -chdir=infra/timetable plan -var=enable_schedule=true` のSchedulerと関数の呼び出し権限を確認し、承認後に同じ変数で適用する。`gcloud storage cp apps/web/public/data/LICENSE-timetable.txt gs://yamanote-escape-timetable/LICENSE-timetable.txt` でライセンスを置く。
+4. `gcloud scheduler jobs run timetable-weekly --location=asia-northeast1 --project=yamanote-escape` で初回更新を実行し、ログ、生成日時、公開ファイル、ブラウザーからの取得を確認する。失敗時はCloud LoggingとSchedulerを確認して再実行する。
+
+本PRはインフラの実環境への適用・デプロイを行わない。初回配布前は有効な同梱時刻データがある場合のみ時刻検索できる。
 
 ## 検索と限界
 

@@ -27,6 +27,13 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: node --test infra/release.test.mjs infra/bot-control.test.mjs
       - run: pnpm test
+      - name: 時刻更新関数の配布内容を確認
+        run: |
+          bash infra/package-timetable.sh "$RUNNER_TEMP/timetable"
+          cd "$RUNNER_TEMP/timetable"
+          npm ci --ignore-scripts --omit=dev
+          node -e 'if (typeof require("./index.cjs").timetableUpdate !== "function") process.exit(1)'
+          node --input-type=module -e 'await import("./services/timetable/update.mjs")'
       - run: npm --prefix services/voice ci --ignore-scripts && npm --prefix services/voice test
       - run: node --test --test-isolation=none infra/publish-rules.test.mjs
       - run: pnpm smoke
@@ -69,7 +76,7 @@ jobs:
       - run: terraform fmt -check -recursive infra
       - name: モックで検証
         run: |
-          for dir in infra/bootstrap infra/bot infra; do
+          for dir in infra/bootstrap infra/bot infra/timetable infra; do
             terraform -chdir="$dir" init -backend=false -input=false -lockfile=readonly
             terraform -chdir="$dir" validate
             terraform -chdir="$dir" test
