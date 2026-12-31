@@ -32,19 +32,22 @@ export function Navigation({tab,select}:{tab:number;select:(t:number)=>void}) {
 
 const clockTime=(s:number)=>(s>=172800?"翌々日 ":s>=86400?"翌日 ":"")+String(Math.floor(s%86400/3600)).padStart(2,"0")+":"+String(Math.floor(s%3600/60)).padStart(2,"0");
 
-function TimedLegView({leg}:{leg:TimedLeg}) {
+function TimedLegView({leg}:{leg:TimedLeg | RailLeg}) {
+  const isTimed="departure" in leg;
+  const from=isTimed ? leg.from : leg.stations[0];
+  const to=isTimed ? leg.to : leg.stations[leg.stations.length-1];
   const dialog=useRef<HTMLDialogElement>(null);
   const intermediate=leg.stations.slice(1,-1);
   return <li style={{borderColor:routeColor(leg.line)}}>
-    <div className="timed-stop"><time>{clockTime(leg.departure)}</time><b>{leg.from}</b></div>
-    <div className="timed-ride"><span>{Math.ceil((leg.arrival-leg.departure)/60)}分</span><div><b>{leg.line}</b>
+    <div className="timed-stop">{isTimed && <time>{clockTime(leg.departure)}</time>}<b>{from}</b></div>
+    <div className="timed-ride"><span>{isTimed ? `${Math.ceil((leg.arrival-leg.departure)/60)}分` : `${leg.stations.length-1}駅`}</span><div><b>{leg.line}</b>
       {intermediate.length ? <button type="button" className="intermediate-button" aria-haspopup="dialog"
         onClick={()=>dialog.current?.showModal()}>途中駅 {intermediate.length}駅</button> : <small>途中駅なし</small>}
     </div></div>
-    <div className="timed-stop"><time>{clockTime(leg.arrival)}</time><b>{leg.to}</b></div>
+    <div className="timed-stop">{isTimed && <time>{clockTime(leg.arrival)}</time>}<b>{to}</b></div>
     {intermediate.length>0 && <dialog ref={dialog} className="intermediate-dialog" aria-label={leg.line+"の途中駅"}>
       <div className="intermediate-dialog-head"><h3>途中駅</h3><button type="button" aria-label="途中駅を閉じる" onClick={()=>dialog.current?.close()}>×</button></div>
-      <p>{leg.line}　{leg.from} → {leg.to}</p>
+      <p>{leg.line}　{from} → {to}</p>
       <ol>{intermediate.map((name,i)=><li key={i}>{name}</li>)}</ol>
       <button type="button" className="intermediate-close" onClick={()=>dialog.current?.close()}>閉じる</button>
     </dialog>}
@@ -56,10 +59,12 @@ export function Transport({locate,destination,practice}:Pick<Props,"locate"|"pra
   const [to,setTo]=useState("");
   const [journey,setJourney]=useState<{from:string;to:string;legs:RailLeg[]|null}>();
   const [timed,setTimed]=useState<{from:string;to:string;legs:TimedLeg[]|null;sourceAt:string}>();
-  const [useTime,setUseTime]=useState(false);
+  const [useTime,setUseTime]=useState(true);
   const [departure,setDeparture]=useState(()=>new Date(Date.now()+9*3600000).toISOString().slice(0,16));
   const [timeStatus,setTimeStatus]=useState("");
   const request=useRef(0);
+  const resultRef=useRef<HTMLDivElement>(null);
+  useEffect(()=>{if(journey || timed) resultRef.current?.scrollIntoView({behavior:"smooth",block:"start"});},[journey,timed]);
   const [section,setSection]=useState<"search"|"stations">("search");
   const [query,search]=useState("");
   const [route,choose]=useState("");
@@ -74,7 +79,7 @@ export function Transport({locate,destination,practice}:Pick<Props,"locate"|"pra
     const apply=(point?:readonly number[])=>{
       if(!active || fromEdited.current) return;
       const station=point && nearestRail(point,rail);
-      if(station){setFrom(station);setLocationStatus("現在地から直線距離で最も近い駅を設定しました。必要に応じて変更してください。");}
+      if(station){setFrom(station);setLocationStatus("現在地から直線距離で最も近い駅を設定しました。");}
       else setLocationStatus("現在地を取得できません。出発駅を選択してください。");
     };
     if(practice){apply(practice.point);}
@@ -115,33 +120,28 @@ export function Transport({locate,destination,practice}:Pick<Props,"locate"|"pra
     </div>
     <section className="journey-search" aria-labelledby="journey-title" hidden={section!=="search"}>
       <h3 id="journey-title">鉄道の経路検索</h3>
-      <p className="notice">山手線と、確認した地下鉄・JRの一部区間を検索できます。{useTime?"指定日時から到着の早い経路を表示します。":"駅数の少ない経路を表示します。"}</p>
       <form onSubmit={e=>{e.preventDefault();void searchJourney();}}>
-        <label>出発駅<select className="transit-search" value={from} required onChange={e=>{fromEdited.current=true;setLocationStatus("");setFrom(e.target.value);clearResult();}}>
-          <option value="">出発駅を選択</option>{options.map(name=><option key={name} value={name}>{name}{!journeyStations.includes(name)?"（経路未対応）":""}</option>)}
-        </select></label>
+        <label className="station-field">出発駅<input className="transit-search" list="journey-stations" value={from} required placeholder="駅名を入力" onChange={e=>{fromEdited.current=true;setLocationStatus("");setFrom(e.target.value);clearResult();}}/></label>
         {locationStatus && <p className="notice" role="status">{locationStatus}</p>}
-        <label>到着駅<select className="transit-search" value={to} required onChange={e=>{setTo(e.target.value);clearResult();}}>
-          <option value="">到着駅を選択</option>{options.map(name=><option key={name} value={name}>{name}{!journeyStations.includes(name)?"（経路未対応）":""}</option>)}
-        </select></label>
-        <label className="time-choice"><input type="checkbox" checked={useTime} onChange={e=>{setUseTime(e.target.checked);clearResult();}}/>出発日時を指定</label>
-        {useTime && <><label>出発日時（日本時間）<input className="transit-search" type="datetime-local" value={departure} required onChange={e=>{setDeparture(e.target.value);clearResult();}}/></label>
-          <p className="notice">非公式の時刻表を使用します。遅延・運休や特別ダイヤは反映されません。乗換時間は5分として計算します。更新時は通信しますが、駅や日時は送信しません。</p></>}
+        <label className="station-field">到着駅<input className="transit-search" list="journey-stations" value={to} required placeholder="駅名を入力" onChange={e=>{setTo(e.target.value);clearResult();}}/></label>
+        <datalist id="journey-stations">{options.map(name=><option key={name} value={name}>{!journeyStations.includes(name)?"経路未対応":""}</option>)}</datalist>
+        <label className="time-choice"><input type="checkbox" checked={useTime} onChange={e=>{setUseTime(e.target.checked);clearResult();}}/>出発日時（日本時間）</label>
+        {useTime && <input aria-label="出発日時（日本時間）" className="transit-search departure-input" type="datetime-local" value={departure} required onChange={e=>{setDeparture(e.target.value);clearResult();}}/>}
         <button className="call" type="submit">経路を検索</button>
       </form>
       {timeStatus && <p className="notice" role="status">{timeStatus}</p>}
-      {timed && <div className="journey-result" role="status"><h4>時刻検索結果</h4>
+      {timed && <div ref={resultRef} className="journey-result" role="status"><h4>時刻検索結果</h4>
         {timed.from===timed.to ? <p>出発駅と到着駅が同じです。</p> : !timed.legs ? <p>時刻付きの経路を確認できません。対象外の駅・日時、または時刻表が古い可能性があります。</p> : <>
           <p><b>{timed.from} → {timed.to}</b></p>
           <ol className="timed-legs">{timed.legs.map((leg,i)=><TimedLegView key={i} leg={leg}/>)}</ol>
           <p className="notice">参考情報です。運行状況や乗換時間は実際と異なる場合があります。時刻データ：Mini Tokyo 3D・TokyoGTFS（MITライセンス）、取得・作成日 {new Date(timed.sourceAt).toLocaleDateString("ja-JP",{timeZone:"Asia/Tokyo"})}。</p>
         </>}
       </div>}
-      {journey && <div className="journey-result" role="status">
+      {journey && <div ref={resultRef} className="journey-result" role="status">
         <h4>検索結果</h4>
         {journey.from===journey.to ? <p>出発駅と到着駅が同じです。</p> : !journey.legs ? <p>利用できる経路を確認できません。</p> : <>
           <p><b>{journey.from} → {journey.to}</b>　{journey.legs.reduce((n,leg)=>n+leg.stations.length-1,0)}駅</p>
-          <ol>{journey.legs.map((leg,i)=><li key={i}><b>{leg.line}</b>：{leg.stations[0]} → {leg.stations.at(-1)}<br/><small>経由：{leg.stations.join(" → ")}</small></li>)}</ol>
+          <ol className="timed-legs">{journey.legs.map((leg,i)=><TimedLegView key={i} leg={leg}/>)}</ol>
           <p className="notice">運行状況や実際の乗り場は確認できません。境界付近の改札・乗換通路の扱いは運営に確認してください。</p>
         </>}
       </div>}
