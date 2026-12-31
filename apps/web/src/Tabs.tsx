@@ -4,6 +4,7 @@ import {findRailJourney,journeyLines,journeyStations,type RailLeg} from "./railJ
 import {nearestRail} from "./nearestRail";
 import {findTimedJourney,type Timetable,type TimedLeg} from "./timedJourney";
 import {loadTimetable} from "./timetableUpdate";
+import {routeColor} from "./railStyle";
 import type { GameEvent } from "../../../functions/src/game";
 import type { Activity } from "../../../functions/src/simulation";
 import { clock } from "./time";
@@ -27,6 +28,27 @@ export function Navigation({tab,select}:{tab:number;select:(t:number)=>void}) {
       <svg viewBox="0 0 24 24" width="22" height="22" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" fill="none" aria-hidden="true">
         <path d={icons[i]}/>
       </svg>{name}</button>)}</nav>;
+}
+
+const clockTime=(s:number)=>(s>=172800?"翌々日 ":s>=86400?"翌日 ":"")+String(Math.floor(s%86400/3600)).padStart(2,"0")+":"+String(Math.floor(s%3600/60)).padStart(2,"0");
+
+function TimedLegView({leg}:{leg:TimedLeg}) {
+  const dialog=useRef<HTMLDialogElement>(null);
+  const intermediate=leg.stations.slice(1,-1);
+  return <li style={{borderColor:routeColor(leg.line)}}>
+    <div className="timed-stop"><time>{clockTime(leg.departure)}</time><b>{leg.from}</b></div>
+    <div className="timed-ride"><span>{Math.ceil((leg.arrival-leg.departure)/60)}分</span><div><b>{leg.line}</b>
+      {intermediate.length ? <button type="button" className="intermediate-button" aria-haspopup="dialog"
+        onClick={()=>dialog.current?.showModal()}>途中駅 {intermediate.length}駅</button> : <small>途中駅なし</small>}
+    </div></div>
+    <div className="timed-stop"><time>{clockTime(leg.arrival)}</time><b>{leg.to}</b></div>
+    {intermediate.length>0 && <dialog ref={dialog} className="intermediate-dialog" aria-label={leg.line+"の途中駅"}>
+      <div className="intermediate-dialog-head"><h3>途中駅</h3><button type="button" aria-label="途中駅を閉じる" onClick={()=>dialog.current?.close()}>×</button></div>
+      <p>{leg.line}　{leg.from} → {leg.to}</p>
+      <ol>{intermediate.map((name,i)=><li key={i}>{name}</li>)}</ol>
+      <button type="button" className="intermediate-close" onClick={()=>dialog.current?.close()}>閉じる</button>
+    </dialog>}
+  </li>;
 }
 
 export function Transport({locate,destination,practice}:Pick<Props,"locate"|"practice"> & {destination?:Place}) {
@@ -85,7 +107,6 @@ export function Transport({locate,destination,practice}:Pick<Props,"locate"|"pra
       setTimed({from,to,legs,sourceAt:data.generatedAt});setTimeStatus("");
     }catch{if(id===request.current)setTimeStatus("時刻表を読み込めません。通信状態を確認してください。");}
   }
-  const clockTime=(s:number)=>(s>=172800?"翌々日 ":s>=86400?"翌日 ":"")+String(Math.floor(s%86400/3600)).padStart(2,"0")+":"+String(Math.floor(s%3600/60)).padStart(2,"0");
   return <>
     <h2>交通機関</h2>
     <div className="segment" aria-label="交通機関の表示切り替え">
@@ -112,7 +133,7 @@ export function Transport({locate,destination,practice}:Pick<Props,"locate"|"pra
       {timed && <div className="journey-result" role="status"><h4>時刻検索結果</h4>
         {timed.from===timed.to ? <p>出発駅と到着駅が同じです。</p> : !timed.legs ? <p>時刻付きの経路を確認できません。対象外の駅・日時、または時刻表が古い可能性があります。</p> : <>
           <p><b>{timed.from} → {timed.to}</b></p>
-          <ol>{timed.legs.map((leg,i)=><li key={i}><b>{leg.line}</b><br/>{clockTime(leg.departure)} {leg.from} → {clockTime(leg.arrival)} {leg.to}<br/><small>経由：{leg.stations.join(" → ")}</small></li>)}</ol>
+          <ol className="timed-legs">{timed.legs.map((leg,i)=><TimedLegView key={i} leg={leg}/>)}</ol>
           <p className="notice">参考情報です。運行状況や乗換時間は実際と異なる場合があります。時刻データ：Mini Tokyo 3D・TokyoGTFS（MITライセンス）、取得・作成日 {new Date(timed.sourceAt).toLocaleDateString("ja-JP",{timeZone:"Asia/Tokyo"})}。</p>
         </>}
       </div>}

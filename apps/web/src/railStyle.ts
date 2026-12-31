@@ -5,7 +5,11 @@ const colors:Record<string,string>={
   "千代田線":"#009944","有楽町線":"#b59a54","半蔵門線":"#8771bd","南北線":"#00a99a",
   "副都心線":"#9c5e31","浅草線":"#e85272","三田線":"#0068b7","新宿線":"#63a535","大江戸線":"#b6007a",
 };
-export const routeColor=(route:string)=>colors[route.split(" ")[1]]??"#00775a";
+export const routeColor=(route:string)=>{
+  if(route==="JR 中央線快速") return colors["中央線"];
+  if(route==="JR 中央・総武線各駅停車") return colors["総武線"];
+  return colors[route.split(" ")[1]]??"#00775a";
+};
 export const yamanote="JR 山手線";
 
 export function stationPaint(lines:string[],selected:string){
