@@ -20,7 +20,7 @@ const bounds: [[number,number],[number,number]] = [[139.698,35.616],[139.781,35.
 export type Pin = { position: number; point?:[number,number]; hunter: boolean; selected: boolean; coarse?: boolean };
 
 export type FieldProps = {cards?:Card[];missionModel?:ReturnType<typeof useMissions>;solo?:boolean;placePoint?:(point:[number,number])=>void;locations?:LocationPin[];pins?: Pin[]};
-export function Field({cards,missionModel,solo,placePoint,locations,pins,focus,visible}: FieldProps & {focus?: Place; visible:boolean}) {
+export function Field({cards,missionModel,solo,placePoint,locations,pins,focus,visible,directions}: FieldProps & {focus?: Place; visible:boolean; directions?:(place:Place)=>void}) {
   const instance = useRef<import("maplibre-gl").Map | null>(null);
   const sheet = useRef<HTMLDialogElement>(null);
   const [show,set] = useState({teams:true,tracks:false,stations:false,bus:false,stops:false,missions:false,boundary:true});
@@ -363,6 +363,7 @@ export function Field({cards,missionModel,solo,placePoint,locations,pins,focus,v
     {label && label.layer!=="missions" && matches(label,route) && show[label.layer] && <MapInfo close={clearInfo}><div className="station-detail">
       <strong>{label.name}</strong>{offline?"表示不可":label.lines?label.lines.map(line=>
         <span key={line} className="line-name" style={{borderColor:routeColor(line)}}>{line}</span>):label.line}
+      {label.layer==="stations" && directions && <button className="directions-button" onClick={()=>directions(label)}>行き方</button>}
     </div></MapInfo>}
     <LayerSheet sheet={sheet} route={route} filter={filterRail} offline={offline}
       values={{...show,surroundings,buildings}} pins={!!count} locations={!!locations} solo={!!solo}

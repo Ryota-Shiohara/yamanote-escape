@@ -17,9 +17,11 @@
 .live .pin-label>button {width:44px;flex:none;padding:0}
 .station-detail {display:flex;flex-wrap:wrap;align-items:center;min-height:44px;gap:6px 10px;padding:5px 0}
 .station-detail .line-name {border-left:4px solid;padding-left:5px;font-size:13px}
+.live .station-detail .directions-button {flex-basis:100%;width:auto;min-height:44px;padding:8px 16px;background:var(--blue);color:white;border-radius:5px;text-align:center}
 .route-info>div {display:flex;align-items:flex-start;padding:6px 0}
 .route-info>div+div {border-top:1px solid #dae1ea}
-.route-info>div>div {flex:1;border-left:5px solid;padding-left:10px}
+.route-info>div>div {flex:1;min-width:0;border-left:5px solid;padding-left:10px}
+.live .route-info>div>button {width:44px;flex:0 0 44px;padding:0}
 .route-info summary {line-height:28px;text-align:left;color:var(--blue)}
 .route-info p {margin:4px 0 8px;font-size:13px;line-height:1.8}
 .gps-info {padding:10px 0}

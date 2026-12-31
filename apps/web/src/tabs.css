@@ -31,6 +31,32 @@
 .live .feature .stop {grid-template-columns:minmax(7em,1fr) 1.4fr auto;padding:9px 0}
 .stop b small {display:block;font-weight:400;font-size:11px}
 select.transit-search {background:white;color:#134bde;font-weight:600}
+.journey-search {padding-bottom:18px}
+.journey-search label {display:block;font-weight:700;margin-top:12px}
+.journey-search label .transit-search {margin:5px 0 0}
+.journey-search label.time-choice {display:flex;align-items:center;gap:8px;min-height:44px}
+.journey-search label.time-choice input {width:20px;height:20px}
+.journey-search .call {width:100%;margin-top:16px}
+.journey-result {margin-top:16px;padding:14px;background:#f1f6f5;border-radius:6px;overflow-wrap:anywhere}
+.journey-result h4 {margin:0 0 8px}
+.journey-result ol {padding-left:1.5em;line-height:1.7}
+.journey-result .timed-legs {list-style:none;padding:0;margin:14px 0;display:grid;gap:16px}
+.timed-legs>li {border-left:5px solid;padding:0 0 0 12px;min-width:0}
+.timed-stop {display:flex;align-items:baseline;gap:12px}
+.timed-stop time {font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.timed-ride {display:flex;align-items:flex-start;gap:12px;padding:10px 0;color:#34465a;font-size:14px}
+.timed-ride>span {flex:none;font-weight:700}
+.timed-ride>div {min-width:0}
+.timed-ride small {display:block;line-height:1.5;font-weight:400}
+.live .feature .intermediate-button {display:flex;justify-content:flex-start;width:auto;min-height:44px;padding:0;color:#536478;background:transparent;font-size:13px;font-weight:400;text-decoration:underline;text-underline-offset:3px}
+.intermediate-dialog {margin:auto;width:min(90%,400px);max-height:min(70dvh,560px);padding:18px;border:0;border-radius:10px;color:#111419;overflow:auto}
+.intermediate-dialog::backdrop {background:#081732aa}
+.intermediate-dialog-head {display:flex;align-items:center;justify-content:space-between;gap:12px}
+.feature .intermediate-dialog h3 {margin:0}
+.live .feature .intermediate-dialog-head button {width:44px;min-height:44px;padding:0;font-size:24px;color:#536478}
+.intermediate-dialog p {font-size:14px;color:#465568;margin:8px 0}
+.journey-result .intermediate-dialog ol {padding-left:1.5em;margin:12px 0;line-height:2}
+.live .feature .intermediate-close {min-height:44px;border:1px solid #8190a5;border-radius:5px}
 .field .poi.stations.guide {pointer-events:none;width:0;height:0;border:0;box-shadow:none;outline:0}
 .field .poi.stations.guide.landmark {width:9px;height:9px;background:#008343;border:1.5px solid white}
 .field .poi.stations.outer-name::after {content:attr(data-station);position:absolute;pointer-events:none;top:calc(50% + var(--dy));left:calc(50% + var(--dx));transform:translate(-50%,-50%);white-space:nowrap;font-size:13px;font-weight:700;color:#36475e;text-shadow:0 0 3px white,0 0 4px white,0 0 5px white}

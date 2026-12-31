@@ -3,10 +3,10 @@ import {execFileSync} from "node:child_process";
 import {appendFileSync,readFileSync} from "node:fs";
 import {pathToFileURL} from "node:url";
 
-const targets=["functions","login","roster","hosting","bot"];
+const targets=["functions","login","roster","timetable","hosting","bot"];
 const roster=new Set(readFileSync(new URL("./roster-files.txt",import.meta.url),"utf8")
   .trim().split(/\r?\n/).filter(f=>f.endsWith(".js")).map(f=>"functions/src/"+f.replace(/\.js$/,".ts")));
-const webModules=new Set(["field","fieldData","game","log-up-photo","missions","profiles","rooms","simulation","solo","visibility"]
+const webModules=new Set(["field","fieldData","game","log-up-photo","missions","profiles","rooms","simulation","solo","stations","visibility"]
   .map(name=>"functions/src/"+name+".ts"));
 
 export function affected(files){
@@ -28,6 +28,11 @@ export function affected(files){
     if(/^services\/login\/package(-lock)?\.json$/.test(p)||/^functions\/(package|tsconfig)\.json$/.test(p)){
       selected.add("login"); selected.add("roster");
     }
+    if(/^services\/timetable\//.test(p) || /^services\/login\/package(-lock)?\.json$/.test(p) ||
+      ["infra/package-timetable.sh","infra/timetable-files.txt",".github/workflows/deploy-timetable.yml",
+       "scripts/build-timetable.mjs","apps/web/src/timetableConvert.ts","apps/web/src/railJourney.ts",
+       "apps/web/src/railStyle.ts","apps/web/public/data/rail-timetable.json",
+       "apps/web/public/data/LICENSE-timetable.txt","functions/src/stations.ts"].includes(p)) selected.add("timetable");
     if(/^apps\/web\/(?!test\/)/.test(p)||p==="firebase.json"||webModules.has(p)) selected.add("hosting");
     if(["package.json","pnpm-lock.yaml","pnpm-workspace.yaml",".npmrc"].includes(p)){
       selected.add("login"); selected.add("roster"); selected.add("hosting");

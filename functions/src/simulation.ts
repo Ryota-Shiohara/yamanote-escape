@@ -1,4 +1,6 @@
 import {visits} from "./missions";
+import {stations} from "./stations";
+export {stations} from "./stations";
 // 本番と同じ判定を仮想時計で実行する。端末時刻や実際の参加者は保存しない。
 import { advance, current, type Game, type GameEvent } from "./game";
 
@@ -8,7 +10,6 @@ export const scenarios = {
 };
 export type Scenario = keyof typeof scenarios;
 export const speeds = [1, 5, 10, 60];
-export const stations = "東京 有楽町 新橋 浜松町 田町 高輪ゲートウェイ 品川 大崎 五反田 目黒 恵比寿 渋谷 原宿 代々木 新宿 新大久保 高田馬場 目白 池袋 大塚 巣鴨 駒込 田端 西日暮里 日暮里 鶯谷 上野 御徒町 秋葉原 神田".split(" ");
 // デモ専用の約10m格子。共有文書には端末の測位データを持ち込まない。
 export type Cells=(number|null)[];
 export function cell([lng,lat]:number[]){

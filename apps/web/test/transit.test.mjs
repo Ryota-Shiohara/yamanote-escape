@@ -26,6 +26,8 @@ test("全16路線に固有の色があり、乗換駅のリングと単一路線
   const names=[yamanote,...Object.keys(sections)];
   assert.equal(new Set(names.map(routeColor)).size,16);
   for(const name of names) assert.notEqual(routeColor(name),routeColor(""));
+  assert.equal(routeColor("JR 中央線快速"),routeColor("JR 中央線"));
+  assert.equal(routeColor("JR 中央・総武線各駅停車"),routeColor("JR 総武線"));
   const lines=interchanges["大手町"][1];
   const ring=stationPaint(lines,"");
   assert(ring.includes("conic-gradient"));

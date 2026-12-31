@@ -243,7 +243,9 @@ export function GameFrame({profileScope,phase, duration, end, teams, left, tab, 
     {teamAction?.(i)}
   </li>)}</ol>;
   const [focus,focusOn]=useState<Place>();
+  const [destination,setDestination]=useState<Place>();
   const locate=(place:Place)=>{focusOn({...place});select(0);};
+  const directions=(place:Place)=>{setDestination({...place});select(1);};
   const panel = admin || done || tab===4;
   const viewer = teams.findIndex(t=>t.mine);
   return <div className="live">
@@ -276,10 +278,10 @@ export function GameFrame({profileScope,phase, duration, end, teams, left, tab, 
     {duration>0 && <div className="gauge"><div style={{width:100*left/duration+"%"}}/></div>}
     {warning}
     {missions.message && <div className="visit-toast" role="status">{missions.message}</div>}
-    {!admin && !done && <Field {...field} cards={cards} missionModel={missions} focus={focus} visible={tab===0}/>}
+    {!admin && !done && <Field {...field} cards={cards} missionModel={missions} focus={focus} visible={tab===0} directions={directions}/>}
     {!done && soloLogUp && <div className="live-panel feature" hidden={tab!==2}>{soloLogUp}</div>}
     {!panel && tab!==0 && !(tab===2 && soloLogUp) && <div key={tab} className="live-panel feature">
-      {tab===1 && <Transport locate={locate}/>}
+      {tab===1 && <Transport locate={locate} destination={destination} practice={practice}/>}
       {tab===2 && (liveLogUp?<LiveLogUp version={logVersion} running={running}/>:<LogUp key={viewer} teams={teams} practice={profileScope?undefined:practice} running={running}/>)}
       {tab===3 && <Missions key={viewer} model={missions} running={running} locate={locate}/>}
     </div>}

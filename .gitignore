@@ -174,3 +174,4 @@ gha-creds-*.json
 /services/owntracks/receive.ts
 
 .secret.local
+/timetable-site/

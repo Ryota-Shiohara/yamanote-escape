@@ -10,7 +10,7 @@ source = Path("functions/src/fieldData.ts").read_text()
 field = Polygon(json.loads(re.search(r"export const boundary:.*?=(.*);", source)[1]))
 extent = field.buffer(.001)
 operators = {"東京地下鉄": "東京メトロ", "東京都": "都営地下鉄", "東日本旅客鉄道": "JR"}
-loop = re.search('export const stations = "(.*?)"', Path("functions/src/simulation.ts").read_text())[1].split()
+loop = re.search('export const stations = "(.*?)"', Path("functions/src/stations.ts").read_text(encoding="utf-8"))[1].split()
 
 
 def features(kind):
