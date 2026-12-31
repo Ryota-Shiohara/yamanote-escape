@@ -31,6 +31,8 @@ jobs:
         run: |
           bash infra/package-timetable.sh "$RUNNER_TEMP/timetable"
           cd "$RUNNER_TEMP/timetable"
+          gcloud meta list-files-for-upload | sed -e 's|^\./||' -e '/^\.gcloudignore$/d' | LC_ALL=C sort > "$RUNNER_TEMP/timetable-files"
+          diff -u "$GITHUB_WORKSPACE/infra/timetable-files.txt" "$RUNNER_TEMP/timetable-files"
           npm ci --ignore-scripts --omit=dev
           node -e 'if (typeof require("./index.cjs").timetableUpdate !== "function") process.exit(1)'
           node --input-type=module -e 'await import("./services/timetable/update.mjs")'

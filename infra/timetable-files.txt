@@ -1,0 +1,11 @@
+apps/web/public/data/LICENSE-timetable.txt
+apps/web/public/data/rail-timetable.json
+apps/web/src/railJourney.ts
+apps/web/src/railStyle.ts
+apps/web/src/timetableConvert.ts
+functions/src/stations.ts
+index.cjs
+package-lock.json
+package.json
+scripts/build-timetable.mjs
+services/timetable/update.mjs

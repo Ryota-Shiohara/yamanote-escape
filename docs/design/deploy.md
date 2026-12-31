@@ -2,7 +2,7 @@
 
 ## アプリの自動配布
 
-所有者が main にマージすると [Release](https://github.com/Ryota-Shiohara/yamanote-escape/actions/workflows/release.yml) が Verify を呼び、成功後に変更のあるアプリを OwnTracks → Discord Login → Event Roster → Hosting の順で配布する。PR は Verify のみ。Firestore Rules、Terraform、IAM、常駐ボットの更新は手動。インフラ変更が先に必要な機能はPRを分け、管理者の反映後にアプリをマージする。
+所有者が main にマージすると [Release](https://github.com/Ryota-Shiohara/yamanote-escape/actions/workflows/release.yml) が Verify を呼び、成功後に変更のあるアプリを OwnTracks → Discord Login → Event Roster → 時刻更新 → Hosting の順で配布する。PR は Verify のみ。Firestore Rules、Terraform、IAM、常駐ボットの更新は手動。時刻更新関数の初回設定は[運用手順](../decisions/010-timetable.md)を参照する。インフラ変更が先に必要な機能はPRを分け、管理者の反映後にアプリをマージする。
 
 ### 初回のみ
 

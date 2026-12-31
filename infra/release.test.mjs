@@ -10,17 +10,28 @@ test("アプリの差分、共有コード、マニュアル管理対象の分�
   assert.deepEqual(affected(["docs/a.md","infra/bootstrap/deploy.tf","firestore.rules","apps/web/test/a.mjs","functions/test/a.mjs"]),[]);
   assert.deepEqual(affected(["services/owntracks/alerts.mjs"]),["functions","bot"]);
   assert.deepEqual(affected(["functions/src/receive.ts","services/owntracks/index.js"]),["functions","bot"]);
-  assert.deepEqual(affected(["functions/src/discord.ts","services/login/package-lock.json"]),["login","roster","bot"]);
+  assert.deepEqual(affected(["functions/src/discord.ts","services/login/package-lock.json"]),["login","roster","timetable","bot"]);
   assert.deepEqual(affected(["functions/src/missions.ts"]),["roster","hosting","bot"]);
   assert.deepEqual(affected(["functions/src/live-gps.ts"]),["roster","bot"]);
   assert.deepEqual(affected(["functions/src/profiles.ts"]),["roster","hosting","bot"]);
   assert.deepEqual(affected(["functions/src/mission-store.ts"]),["roster","bot"]);
   assert.deepEqual(affected(["functions/src/simulation.ts"]),["roster","hosting","bot"]);
-  assert.deepEqual(affected(["functions/src/stations.ts"]),["roster","hosting","bot"]);
+  assert.deepEqual(affected(["functions/src/stations.ts"]),["roster","timetable","hosting","bot"]);
   assert.deepEqual(affected(["apps/web/src/Demo.tsx","functions/src/solo.ts"]),["roster","hosting","bot"]);
   assert.deepEqual(affected(["apps/web/src/App.tsx","functions/src/roster.ts","functions/src/login.ts","services/owntracks/session.js"]),
     ["functions","login","roster","hosting","bot"]);
   assert.deepEqual(affected(["services/voice/layout.mjs"]),["bot"]);
+});
+
+test("時刻更新関数の配布元と共通モジュールを見落とさない",()=>{
+  for(const file of ["services/timetable/index.cjs","services/timetable/update.mjs","infra/package-timetable.sh",
+    "infra/timetable-files.txt",".github/workflows/deploy-timetable.yml","scripts/build-timetable.mjs",
+    "apps/web/src/timetableConvert.ts","apps/web/src/railJourney.ts","apps/web/src/railStyle.ts",
+    "apps/web/public/data/rail-timetable.json","apps/web/public/data/LICENSE-timetable.txt","functions/src/stations.ts",
+    "services/login/package.json","services/login/package-lock.json"]){
+    assert(affected([file]).includes("timetable"),file);
+  }
+  assert(!affected(["services/timetable/notes.md"]).includes("timetable"));
 });
 
 test("Web が直接使う共通モジュールに Hosting 判定の漏れがない",()=>{

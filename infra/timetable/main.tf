@@ -67,6 +67,68 @@ resource "google_service_account" "scheduler" {
   display_name = "時刻データの定期実行"
 }
 
+# デプロイ用主体は既存の各アプリと分離し、main の固定ワークフローだけを信頼する。
+resource "google_service_account" "publisher" {
+  account_id   = "github-timetable"
+  display_name = "GitHub Actions 時刻更新関数の配布"
+}
+
+resource "google_iam_workload_identity_pool" "publisher" {
+  workload_identity_pool_id = "yamanote-timetable"
+}
+
+resource "google_iam_workload_identity_pool_provider" "publisher" {
+  workload_identity_pool_id          = google_iam_workload_identity_pool.publisher.workload_identity_pool_id
+  workload_identity_pool_provider_id = "actions"
+  oidc {
+    issuer_uri = "https://token.actions.githubusercontent.com"
+  }
+  attribute_mapping = {
+    "google.subject"          = "assertion.sub"
+    "attribute.repository_id" = "assertion.repository_id"
+  }
+  attribute_condition = join(" && ", [
+    "assertion.repository_owner_id == '169583185'",
+    "assertion.repository_id == '1513087399'",
+    "assertion.actor_id == '169583185'",
+    "assertion.ref == 'refs/heads/main'",
+    "((assertion.event_name == 'workflow_dispatch' && assertion.workflow_ref == 'Ryota-Shiohara/yamanote-escape/.github/workflows/deploy-timetable.yml@refs/heads/main') || (assertion.event_name in ['push', 'workflow_dispatch'] && assertion.workflow_ref == 'Ryota-Shiohara/yamanote-escape/.github/workflows/release.yml@refs/heads/main' && assertion.job_workflow_ref == 'Ryota-Shiohara/yamanote-escape/.github/workflows/deploy-timetable.yml@refs/heads/main'))",
+    "assertion.environment == 'production'",
+    "assertion.run_attempt == '1'"
+  ])
+}
+
+resource "google_service_account_iam_member" "publisher_wif" {
+  service_account_id = google_service_account.publisher.name
+  role               = "roles/iam.workloadIdentityUser"
+  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.publisher.name}/attribute.repository_id/1513087399"
+}
+
+# Cloud Functions のデプロイ権限はプロジェクト単位。対象の関数名もワークフローで固定する。
+resource "google_project_iam_member" "publisher_functions" {
+  project = "yamanote-escape"
+  role    = "roles/cloudfunctions.developer"
+  member  = "serviceAccount:${google_service_account.publisher.email}"
+}
+
+resource "google_project_iam_member" "publisher_service_usage" {
+  project = "yamanote-escape"
+  role    = "roles/serviceusage.serviceUsageConsumer"
+  member  = "serviceAccount:${google_service_account.publisher.email}"
+}
+
+resource "google_service_account_iam_member" "publisher_runtime" {
+  service_account_id = google_service_account.runtime.name
+  role               = "roles/iam.serviceAccountUser"
+  member             = "serviceAccount:${google_service_account.publisher.email}"
+}
+
+resource "google_service_account_iam_member" "publisher_build" {
+  service_account_id = "projects/yamanote-escape/serviceAccounts/owntracks-build@yamanote-escape.iam.gserviceaccount.com"
+  role               = "roles/iam.serviceAccountUser"
+  member             = "serviceAccount:${google_service_account.publisher.email}"
+}
+
 resource "google_cloud_run_v2_service_iam_member" "invoker" {
   count    = var.enable_schedule ? 1 : 0
   location = "asia-northeast1"

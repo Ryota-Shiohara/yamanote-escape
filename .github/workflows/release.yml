@@ -26,6 +26,7 @@ jobs:
       functions: ${{ steps.plan.outputs.functions }}
       login: ${{ steps.plan.outputs.login }}
       roster: ${{ steps.plan.outputs.roster }}
+      timetable: ${{ steps.plan.outputs.timetable }}
       hosting: ${{ steps.plan.outputs.hosting }}
       bot: ${{ steps.plan.outputs.bot }}
       targets: ${{ steps.plan.outputs.targets }}
@@ -85,8 +86,20 @@ jobs:
     with:
       approved_sha: ${{ github.sha }}
 
-  hosting:
+  timetable:
     needs: [plan, functions, login, roster]
+    if: >-
+      !cancelled() && !failure() && needs.plan.result == 'success' &&
+      needs.plan.outputs.timetable == 'true'
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/deploy-timetable.yml
+    with:
+      approved_sha: ${{ github.sha }}
+
+  hosting:
+    needs: [plan, functions, login, roster, timetable]
     if: >-
       !cancelled() && !failure() && needs.plan.result == 'success' &&
       needs.plan.outputs.hosting == 'true'
@@ -98,7 +111,7 @@ jobs:
       approved_sha: ${{ github.sha }}
 
   bot:
-    needs: [plan, functions, login, roster, hosting]
+    needs: [plan, functions, login, roster, timetable, hosting]
     if: >-
       !cancelled() && !failure() && needs.plan.result == 'success' &&
       needs.plan.outputs.bot == 'true'
@@ -111,7 +124,7 @@ jobs:
       operation: update
 
   check:
-    needs: [plan, functions, login, roster, hosting, bot]
+    needs: [plan, functions, login, roster, timetable, hosting, bot]
     if: "!cancelled() && needs.plan.result == 'success'"
     runs-on: ubuntu-24.04
     timeout-minutes: 2
@@ -122,7 +135,7 @@ jobs:
         run: |
           node <<'JS'
           const jobs=JSON.parse(process.env.JOBS);
-          for(const name of ["functions","login","roster","hosting","bot"]){
+          for(const name of ["functions","login","roster","timetable","hosting","bot"]){
             const expected=jobs.plan.outputs[name]==="true"?"success":"skipped";
             if(jobs[name].result!==expected) throw Error(name+" "+jobs[name].result);
           }
