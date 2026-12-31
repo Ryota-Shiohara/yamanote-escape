@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {convertTimetables,makeCalendar} from "../src/timetableUpdate.ts";
+import {convertTimetables,makeCalendar} from "../src/timetableConvert.ts";
 
 const line={name:"架空線",stations:["架空A","架空B","架空C"]};
 const seed={generatedAt:"2026-12-30T00:00:00Z",stations:line.stations,calendar:[],exceptions:[],connections:[],
