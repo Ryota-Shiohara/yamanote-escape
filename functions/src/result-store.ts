@@ -7,7 +7,7 @@ import {firstEvent} from "./discord";
 
 export type Task={action:"results";event?:string;command?:string;version?:number;flags?:Record<number,Status>;reason?:string;index?:number;round?:string;team?:number;visit?:number};
 function denied():never{throw new LogUpError(403,"result_closed")}
-export function resultStore(root:DocumentReference){
+export function resultStore(root:DocumentReference, clock = Date.now){
  const db=root.firestore;
  return async(uid:string,operator:boolean,input:Task)=>{
   const {command="view",event=firstEvent.id}=input;
@@ -18,7 +18,7 @@ export function resultStore(root:DocumentReference){
   const plan=(await setup.doc("teams").get()).data() as Plan;
   const ids=plan?.published?.flatMap(s=>s.members)??[];
   if(!plan?.archive||!plan.game||(!operator&&!ids.includes(uid)))return denied();
-  const game=current(plan.game,Date.now());
+  const game=current(plan.game,clock());
   if(!game.end)return denied();
   const endAt=plan.game.runningSince===null?null:plan.game.runningSince+plan.game.remaining;
   const state=(await control.get()).data()??{version:0,public:0,confirmed:0};
@@ -90,7 +90,7 @@ export function resultStore(root:DocumentReference){
     if((old.get("version")??0)!==version||old.get("removed")!==state.removed)throw new Conflict();
     const run=runs.doc(String(version+1));
     for(let i=0;i<parts;i++)tx.create(run.collection("blocks").doc(String(i)),{bytes:bytes.subarray(i*limit,(i+1)*limit)});
-    tx.create(run,{parts,victory:summary.victory,flags,reason,actor:uid,created:Date.now(),algorithm:1,rules:plan.log.rules,settings:plan.resultSettings??defaults});
+    tx.create(run,{parts,victory:summary.victory,flags,reason,actor:uid,created:clock(),algorithm:1,rules:plan.log.rules,settings:plan.resultSettings??defaults});
     tx.set(control,{...state,version:version+1,confirmed:0});
    });
    return {};
@@ -125,7 +125,7 @@ export function resultStore(root:DocumentReference){
     if(old.get("public")===version)return {};
     const result=await tx.get(runs.doc(String(version)));
     tx.update(setup.doc('teams'),{release:{version,victory:result.get('victory')}});
-    tx.update(control,{public:version,publishedAt:Date.now()});
+    tx.update(control,{public:version,publishedAt:clock()});
     for(const id of new Set([...ids,uid]))tx.set(db.collection("resultLibraries").doc(id).collection("events").doc(event),{started:plan.started});
    }else throw new InvalidGame();
    return {};

@@ -5,6 +5,7 @@
   "scripts": {
     "build": "pnpm -r build",
     "test": "pnpm -r test",
+    "sim": "node functions/sim/run.mjs",
     "lab": "pnpm build && firebase emulators:start --only functions --project demo-yamanote-escape",
     "test:rooms": "firebase emulators:exec --only firestore --project demo-yamanote-escape 'node functions/test/rooms-browser.mjs'",
     "test:rules": "pnpm --dir functions build && firebase emulators:exec --only firestore --project demo-yamanote-escape 'node infra/rules.test.mjs && node functions/test/log-up-emulator.mjs && node functions/test/roster-emulator.mjs && node functions/test/test-games.mjs && node functions/test/missions-emulator.mjs'",

@@ -71,13 +71,13 @@ const validRound = (value:unknown): value is string => typeof value==="string" &
 type Plan={published:Team[];game?:Game;log?:Ledger;autoAt?:number};
 
 // Bot からのみ実行。HTTP の入力では自動開催権限を指定できない。
-export function autoOpen(event:DocumentReference,clock=Date.now){
-  return store(event,clock,true)("",true,{command:"open"});
+export function autoOpen(event:DocumentReference,clock=Date.now,random=Math.random){
+  return store(event,clock,true,random)("",true,{command:"open"});
 }
 export function logUpStore(event:DocumentReference,clock=Date.now){
   return store(event,clock,false);
 }
-function store(event:DocumentReference,clock:()=>number,automatic:boolean) {
+function store(event:DocumentReference,clock:()=>number,automatic:boolean,random=Math.random) {
   const rounds = event.collection("logUpRounds");
   const latestRounds = rounds.orderBy("hour","desc");
   const teams = event.collection("setup").doc("teams");
@@ -111,7 +111,7 @@ function store(event:DocumentReference,clock:()=>number,automatic:boolean) {
         const exists=(await tx.get(ref)).exists;
         if(automatic){
           const expired=now>hourOf(plan.autoAt!)*hourMs+600000;
-          tx.update(teams,{autoAt:schedule(expired?now:hour*hourMs+600001)});
+          tx.update(teams,{autoAt:schedule(expired?now:hour*hourMs+600001,random)});
           if(expired || exists || !configured)return {};
         }else if(exists)throw new LogUpError(409,"round_exists");
         if(!configured)throw new LogUpError(409,"log_up_closed");

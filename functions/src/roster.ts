@@ -32,11 +32,11 @@ type Store = {
   teams: ReturnType<typeof teamStore>;
 };
 
-export function firestoreRoster(db: Firestore): Store {
+export function firestoreRoster(db: Firestore, clock = Date.now, random = Math.random): Store {
   const event = db.collection("events").doc(firstEvent.id);
   const participants = event.collection("participants");
   return {
-    results:resultStore(event),discord:botSettings(event),gps:liveGpsStore(event),
+    results:resultStore(event,clock),discord:botSettings(event),gps:liveGpsStore(event,clock),
     profiles:profileStore(event),
     registered: async uid => (await participants.doc(uid).get()).exists,
     register: async (uid, person) => {
@@ -47,11 +47,11 @@ export function firestoreRoster(db: Firestore): Store {
         tx.create(row, { ...person, joinedAt: FieldValue.serverTimestamp() });
       });
     },
-    missions: missionStore(event),
-    logUp: logUpStore(event),
+    missions: missionStore(event,clock),
+    logUp: logUpStore(event,clock),
     rooms: roomStore(event),
     demos: demoStore(db, firstEvent.id),demoDestination:text=>demoDestination(event,text),
-    teams: teamStore(event, firstEvent.teamSize),
+    teams: teamStore(event, firstEvent.teamSize,clock,random),
   };
 }
 

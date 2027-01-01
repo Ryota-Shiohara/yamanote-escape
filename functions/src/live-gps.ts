@@ -20,7 +20,7 @@ function validDevice(row:FirebaseFirestore.DocumentData|undefined,uid:string,now
     row.share===true && row.format===policy.format && row.fine===policy.fine && row.end*1000>now;
 }
 
-export function liveGpsStore(event:DocumentReference){
+export function liveGpsStore(event:DocumentReference, clock = Date.now){
   return async(uid:string,operator:boolean,input:Task)=>{
     const {command,manage}=input;
     if(manage && (!operator || command!=="health"))return denied();
@@ -30,7 +30,7 @@ export function liveGpsStore(event:DocumentReference){
       const ref=registry(event);
       const data=(await tx.get(ref)).data() as Registry|undefined;
       const ids=data?.devices??{},old=ids[uid];
-      const now=Date.now();
+      const now=clock();
       // 編成から外れた本人も発行済み端末を失効できる。
       if(!manage && !members.includes(uid) && !old)return denied();
       if(command==="health"){
