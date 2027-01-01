@@ -12,6 +12,7 @@ import type { Place } from "./transport";
 import { Field, type FieldProps } from "./Field";
 import "./game.css";
 
+const Results=lazy(()=>import('./Results'));
 const Capture=lazy(()=>import("./Scan").then(m=>({default:m.Capture})));
 type ScanTask={action:"scan";code:string;scannedAt:number;latitude?:number;longitude?:number};
 export type GameTask = ScanTask | { action: "live" | "control"; command?: string; minutes?: number; target?: number; revision?: number };
@@ -29,7 +30,7 @@ function locateScan(task:ScanTask):Promise<ScanTask>{
   });
 }
 type State = {
-  logVersion?:number;
+  archive?:boolean;logVersion?:number;
   code?:string;
   markers?:FieldProps["locations"];
   history?: GameEvent[];
@@ -162,6 +163,7 @@ export function Game({ admin, operator, back, logout, waiting, publishedRevision
   </>;
   if (!state) return <div className="live"><div className="standby">{warning || "進行状況を確認中…"}</div><button onClick={back}>{admin?"名簿へ戻る":"再確認"}</button></div>;
   const { phase, teams, end } = state;
+  if(phase==='ended'&&state.archive)return <Suspense fallback='読み込み中…'><Results admin={admin} back={back} logout={logout}/></Suspense>;
   const runners = teams.filter(t=>!t.hunter);
   const running = phase==="running";
   const done = phase==="ended";

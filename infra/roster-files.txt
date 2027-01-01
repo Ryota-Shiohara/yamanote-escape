@@ -16,6 +16,8 @@ notices.js
 package-lock.json
 package.json
 profiles.js
+result-store.js
+results.js
 rooms.js
 roster-entry.js
 roster.js

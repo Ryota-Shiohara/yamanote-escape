@@ -15,6 +15,7 @@ export async function ingest(db, auth, body, arrival, clock = nowSeconds, game =
         !Number.isSafeInteger(trial.start) || !Number.isSafeInteger(trial.end) ||
         arrival < trial.start || now >= trial.end || arrival >= trial.end) return 403;
 
+    let replay;
     let sharing=false,partnerId,mode,otherSince,monitorFrom=0;
     // デモ専用の発行記録だけを試合外で受け付け、公開用スロットは作らない。
     if (game && trial.demoGps===true) {
@@ -52,6 +53,7 @@ export async function ingest(db, auth, body, arrival, clock = nowSeconds, game =
           arrival*1000<from || Math.max(arrival,now)*1000>=until) return 403;
       // 停止中に測位され、再開後に再送された点も破棄する。
       trial.start=Math.max(trial.start,Math.ceil(from/1000));
+      if(trial.liveEvent && trial.archiveConsent && room.archive && g?.runningSince!=null) replay={segment:from,offset:g.duration-g.remaining-g.runningSince};
     }
     const previous = trial.latest;
     const outcome = receive(body, trial, arrival, previous?.measuredAt);
@@ -80,6 +82,11 @@ export async function ingest(db, auth, body, arrival, clock = nowSeconds, game =
         const prev=trial.slots?.[interval];
         slots[interval]=!prev || prev.measuredAt<trial.start || arrival-prev.receivedAt>=interval ? fix : prev;
       }
+    }
+    if(replay && fix.accuracy!=null){
+      const t=fix.measuredAt*1000+replay.offset;
+      const chunk=event.collection('positionHistory').doc(trial.owner+'_'+Math.floor(t/600000));
+      tx.set(chunk,{owner:trial.owner,points:{[Math.floor(t/30000)]:{t,x:fix.longitude,y:fix.latitude,a:fix.accuracy,segment:replay.segment}}},{merge:true});
     }
     tx.update(ref, {
       ...(sharing?{slots,separatedSince,partnerId:partnerId??null}:{}),

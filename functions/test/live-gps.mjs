@@ -24,7 +24,7 @@ try{
   await assert.rejects(store.gps("other",false,issue));
   await assert.rejects(store.gps("a",false,{...issue,consent:false}));
   await assert.rejects(store.gps("a",false,{command:"health",manage:true}));
-  const a=await store.gps("a",false,issue),c=await store.gps("c",false,issue);
+  const a=await store.gps('a',false,{...issue,archiveConsent:true}),c=await store.gps("c",false,issue);
   await nextSecond();
   assert.equal(await send(a,seconds()),403);
   const control=(command,revision)=>store.teams.control("op",{command,minutes:10,revision,target:1});
@@ -33,6 +33,10 @@ try{
   const before=seconds();
   assert.equal(await send(a,before),200);
   assert.equal(await send(c,before),200);
+  const history=db.collection("events/ye-001/positionHistory");
+  assert.equal((await history.where("owner","==","a").get()).size,1);
+  assert.equal((await history.where("owner","==","c").get()).size,0);
+  await assert.rejects(store.results("a",false,{command:"path",index:0,version:1}));
   assert.equal((await pins("e")).length,0);
   const runner=await pins("c"),hunter=await pins("a");
   assert.equal(runner.length,2);

@@ -6,7 +6,7 @@ assert.match(host, /^127\.0\.0\.1:\d+$/);
 const url = `http://${host}/v1/projects/demo-yamanote-escape/databases/(default)/documents/events/fixture`;
 
 test("LOG UP撮影地点・提出台帳・追跡端末に直接アクセスできない",async()=>{
-  for(const path of ["logUpRounds/00500000/logUpLocations/a","setup/teams","owntracksTrials/a"]){
+  for(const path of ["logUpRounds/00500000/logUpLocations/a","setup/teams","resultRuns/1","resultRuns/1/blocks/0","setup/results","positionHistory/fixture","gameEvents/a","owntracksTrials/a"]){
     assert.equal((await fetch(url+"/"+path)).status,403);
   }
 });

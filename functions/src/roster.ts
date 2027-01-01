@@ -16,7 +16,9 @@ import { Conflict, InvalidGame } from "./game";
 import { Closed, Invalid, teamStore, type Person } from "./teams";
 import { demoStore, demoNotice, demoDestination, Full, type DemoInput } from "./demos";
 import { InvalidDemo } from "./simulation";
+import {resultStore,type Task} from './result-store';
 type Store = {
+  results:ReturnType<typeof resultStore>;
   discord:ReturnType<typeof botSettings>;
   gps: ReturnType<typeof liveGpsStore>;
   profiles: ReturnType<typeof profileStore>;
@@ -34,7 +36,7 @@ export function firestoreRoster(db: Firestore): Store {
   const event = db.collection("events").doc(firstEvent.id);
   const participants = event.collection("participants");
   return {
-    discord:botSettings(event),gps:liveGpsStore(event),
+    results:resultStore(event),discord:botSettings(event),gps:liveGpsStore(event),
     profiles:profileStore(event),
     registered: async uid => (await participants.doc(uid).get()).exists,
     register: async (uid, person) => {
@@ -62,7 +64,7 @@ type Dependencies = {
 
 export async function handleRoster(action: unknown, authorization: string | undefined, deps: Dependencies, input: RoomInput & DemoInput & LogUpInput & {name?: unknown; teams?: unknown; revision?: unknown} = {}) {
   const failure = (status: number, error: string) => ({ status, body: { error } });
-  if (typeof action !== "string" || !["discord","status","join","list","save","publish","rename","live","scan","control","demo","room","log_up","mission","profile","gps"].includes(action)) return failure(400, "invalid");
+  if (typeof action !== "string" || !["results","discord","status","join","list","save","publish","rename","live","scan","control","demo","room","log_up","mission","profile","gps"].includes(action)) return failure(400, "invalid");
   const bearer = /^Bearer ([^\s]+)$/.exec(authorization ?? "");
   const unauthorized = failure(401, "login_required");
   if (!bearer) return unauthorized;
@@ -90,6 +92,7 @@ export async function handleRoster(action: unknown, authorization: string | unde
     if (member.user?.id !== id || !Array.isArray(member.roles) ||
         !member.roles.every((role: unknown) => typeof role === "string")) return unavailable;
     const operator = member.roles.includes(firstEvent.operatorRoleId);
+    if(action==='results')return {status:200,body:await deps.store.results(uid,operator,input as unknown as Task)};
     if(action==="discord"){
       if(!operator)return failure(403,"operator_required");
       return {status:200,body:await deps.store.discord(input)};

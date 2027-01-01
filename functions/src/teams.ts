@@ -1,3 +1,4 @@
+import {resultSettings} from './results';
 import {schedule,settle,status,rules,type Ledger} from "./log-up-state";
 import {randomBytes} from "node:crypto";
 import {scanCapture,type ScanInput,type CaptureDetail} from "./capture";
@@ -8,7 +9,7 @@ import type { DocumentReference } from "firebase-admin/firestore";
 
 export type Person = { name: string; username: string };
 type Team = { id: string; name: string; members: string[]; hunter: boolean };
-type Plan = { log?:Ledger; autoAt?:number; codes?:string[]; captures?:Record<number,CaptureDetail>;  activeFrom?:number; captureScores?:Record<number,{points:number;count:number}>; game?: Game; revision: number; publishedRevision: number; draft: Team[] | null; published: Team[] };
+type Plan = { archive?:boolean;started?:number; log?:Ledger; autoAt?:number; codes?:string[]; captures?:Record<number,CaptureDetail>;  activeFrom?:number; captureScores?:Record<number,{points:number;count:number;log?:number}>; game?: Game; revision: number; publishedRevision: number; draft: Team[] | null; published: Team[] };
 export class Invalid extends Error {}
 export class Closed extends Error {}
 
@@ -45,7 +46,7 @@ function readPlan(value: FirebaseFirestore.DocumentData | undefined): Plan {
 
 function gameView(plan:Plan,uid:string,now:number,operator:boolean){
   settle(plan,now);
-  const state=view(plan,uid,now);
+  const state={...view(plan,uid,now),archive:plan.archive===true};
   const teams=state.teams.map((team,i)=>{
     const {logPoints,penalty}=status(plan,i,now);
     return {...team,logPoints,...(operator || team.mine?{penalty:penalty??null}:{})};
@@ -56,6 +57,7 @@ function gameView(plan:Plan,uid:string,now:number,operator:boolean){
     logVersion+=1+Number(!!round.required);
     for(const post of Object.values(round.posts))logVersion+=post.rescuedAt?2:1;
   }
+  if(plan.archive&&state.phase==='ended'&&!operator)return {...state,teams:[],end:null,history:[],logVersion:0};
   return {...state,teams,logVersion};
 }
 
@@ -110,6 +112,8 @@ export function teamStore(event: DocumentReference, size: number) {
         }
         if(input.command==="start"){
           const config=await tx.get(event.collection("setup").doc("logUp"));
+          Object.assign(next,{resultSettings:resultSettings((await tx.get(event.collection('setup').doc('resultSettings'))).data())});
+          next.archive=true;next.started=now;
           next.log={rules:rules(config.get("rules")??{}),missions:{},rounds:{}};
           next.codes=plan.published.map(()=>randomBytes(16).toString("hex"));
           await freeze(tx,event,ref,plan.published,"event");
@@ -118,8 +122,13 @@ export function teamStore(event: DocumentReference, size: number) {
           const rows=await tx.get(event.collection("missionPosts").where("team","==",plan.published[input.target].id));
           const approved=rows.docs.filter(row=>!row.get("pending"));
           Object.assign(next,{captureScores:{...plan.captureScores,[input.target]:{
-            count:approved.length,points:approved.reduce((sum,row)=>sum+row.get("points"),status(plan,input.target,now).logPoints)
+            ...(plan.archive?{log:status(plan,input.target,now).logPoints}:{}),count:approved.length,points:approved.reduce((sum,row)=>sum+row.get("points"),status(plan,input.target,now).logPoints)
           }}});
+        }
+        if(next.archive){
+          const entry={at:now,t:game.duration-game.remaining,kind:input.command,...(input.command==='capture'?{team:input.target,...(scan?{actor:uid,by:plan.published.findIndex(t=>t.members.includes(uid))}:{})}:{})};
+          tx.create(event.collection('gameEvents').doc(),entry);
+          if(game.end==='all')tx.create(event.collection('gameEvents').doc(),{...entry,kind:'all'});
         }
         tx.set(ref, next);
         return gameView(next,uid,now,!scan);

@@ -21,7 +21,7 @@ test("同意と有効期間を必須にする", async () => {
 });
 
 test("実際の HTTP 経路で認証、重複、同意撤回、削除を確認する", async t => {
-  const child = spawn("node_modules/.bin/functions-framework", ["--target=owntracks", "--port=8877"], {
+  const child = spawn(process.execPath, ["node_modules/@google-cloud/functions-framework/build/src/main.js", "--target=owntracks", "--port=8877"], {
     stdio: ["ignore", "pipe", "pipe"],
   });
   let logs = "";
