@@ -72,7 +72,7 @@ pnpm smoke
 
 ## ゲーム全体のリハーサル
 
-[シミュレーション手順](docs/simulation.md) に従って準備し、`pnpm sim` でPC操作卓、`pnpm sim run standard` で6時間の自動検証、`pnpm sim e2e standard` で4視点の撮影を実行します。実機接続は専用LANとHTTPSを使用します。
+[シミュレーション手順](docs/simulation.md) に従って準備し、`pnpm sim` でPC操作卓、`pnpm sim run standard` で6時間の自動検証、`pnpm sim e2e standard` でペア双方を含む画面撮影を実行します。実機接続は専用LANとHTTPSを使用します。
 
 ## スマートフォン2台分の動作テスト
 

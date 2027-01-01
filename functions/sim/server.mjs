@@ -1,3 +1,4 @@
+import {Playback} from './playback.mjs'
 import {boundary,platforms} from '../lib/fieldData.js'
 import http from 'node:http'
 import https from 'node:https'
@@ -8,7 +9,8 @@ export async function serve(g,lan){
  const address=lan&&process.env.SIM_ADDRESS
  if(address&&!/^(192\.168\.\d+|10\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+)\.\d+$/.test(address))throw Error('SIM_ADDRESS は専用LANの IPv4 のみ')
  const base=address?'https://'+address+':4318':'http://'+local
- let queue=Promise.resolve(),speed=60,last=0
+ const replay=new Playback(g)
+ let queue=Promise.resolve()
  const lock=fn=>{
   const work=queue.then(fn)
   queue=work.catch(()=>{})
@@ -16,19 +18,9 @@ export async function serve(g,lan){
  }
  function state(){
   const {s,now,index,history,mode,playing,waiting,failed,live,tracks,plan}=g
-  return {scenarios:scenarios.map(({id,name})=>({id,name})),s,now,index,history,mode,playing,waiting,failed,speed,
+  return {scenarios:scenarios.map(({id,name})=>({id,name})),s,now,index,history,mode,playing,waiting,failed,speed:replay.speed,lag:replay.lag,
    phase:live.phase,teams:live.teams,tracks,captures:plan.captures,log:plan.log,
    links:g.keys.map(k=>base+'/#'+k),connected:g.keys.map((_,i)=>Date.now()-g.seen[i]<6000),offline:[...g.offline]}
- }
- async function until(t){
-  while(!g.failed&&!g.waiting&&g.s.start+g.s.events[g.index]?.at*1000<=t){
-   await g.next()
-   if(g.playing)return
-  }
-  if(!g.failed&&!g.waiting&&g.index<g.s.events.length){
-   if(t<g.now)throw Error('巻き戻しは初期化後に実行してください')
-   await g.advance(t)
-  }
  }
  async function command({op,id,mode,value,who,lat,lon}){
   if(op==='reset'){
@@ -37,7 +29,7 @@ export async function serve(g,lan){
    g.failed=false
    await g.reset(s,mode)
   }else if(op==='pause')g.playing=false
-  else if(op==='speed'&&[1,10,60,600,3600,0].includes(value))speed=value
+  else if(op==='speed'&&[1,10,60,600,3600,0].includes(value))replay.rate(value)
   else if(!g.playing&&!g.failed){
    if(op==='next'||op==='play'){
     if(g.waiting&&g.live.phase==='waiting'){
@@ -46,10 +38,10 @@ export async function serve(g,lan){
     }
     g.waiting=''
     if(op==='next'||g.mode==='STEP')await g.next()
-    else {g.playing=true;last=Date.now()}
+    else replay.play()
    }
-   if(op==='seek'&&!g.waiting&&Number.isInteger(value)&&value>=0&&value<=86400)await until(g.s.start+value*1000)
-   if(op==='gps'&&Number.isInteger(who)&&who>=0&&who<6&&Math.abs(lat)<=90&&Math.abs(lon)<=180)await g.send({who,lat,lon})
+   if(op==='seek'&&!g.waiting&&Number.isInteger(value)&&value>=0&&value<=86400)await replay.until(g.s.start+value*1000)
+   if(op==='gps'&&g.s.players.includes(who)&&Math.abs(lat)<=90&&Math.abs(lon)<=180)await g.send({who,lat,lon})
   }
   return state()
  }
@@ -57,14 +49,7 @@ export async function serve(g,lan){
  const timer=setInterval(async()=>{
   if(!g.playing||busy)return
   busy=true
-  try{await lock(async()=>{
-   if(!g.playing)return
-   const t=Date.now()
-   if(speed)await until(Math.min(g.s.start+86400000,g.now+(t-last)*speed))
-   else await g.next()
-   last=t
-   if(g.waiting||g.index===g.s.events.length)g.playing=false
-  })}catch{g.playing=false}finally{busy=false}
+  try{await lock(()=>replay.tick())}catch{g.playing=false}finally{busy=false}
  },200)
  function handler(pc){return async(req,res)=>{
   const host=pc?local:address+':4318'
@@ -123,5 +108,9 @@ export async function serve(g,lan){
  const servers=[http.createServer(handler(true))]
  if(address)servers.push(https.createServer({key:readFileSync(process.env.SIM_KEY),cert:readFileSync(process.env.SIM_CERT)},handler(false)))
  await Promise.all(servers.map((srv,i)=>new Promise((ok,no)=>srv.once('error',no).listen(4317+i,i?address:'127.0.0.1',ok))))
- return {base,desk:'http://'+local+'/desk',close(){clearInterval(timer);for(const srv of servers)srv.close()}}
+ return {base,desk:'http://'+local+'/desk',async close(){
+  clearInterval(timer)
+  await Promise.all(servers.map(srv=>new Promise(resolve=>srv.close(resolve))))
+  await queue
+ }}
 }

@@ -27,7 +27,7 @@ for(const s of scenarios.filter(s=>mode==='all'||s.id===id)){
   engine.failed=true
  }finally{
   await browser?.close()
-  server?.close()
+  await server?.close()
   const esc=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;')
   report.push('<h2>'+s.name+' '+(engine.failed?'FAIL':'PASS')+' ・ '+(Date.now()-start)+' ms</h2>'+s.description+'<p>'+s.people.map((name,i)=>i+' '+name).join(' ／ ')+'</p><p>再現　pnpm sim '+(mode==='e2e'?'e2e':'run')+' '+s.id+'</p>'+
    (engine.history??[]).map(({at,kind,who,phase,error,checks,images,manual})=>'<article>'+at+' 秒　'+kind+' '+(s.people[who]??'')+' ／ '+(phase??'')+'　'+(error?esc(error):manual?'手動操作省略':'OK')+

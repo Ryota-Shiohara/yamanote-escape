@@ -20,7 +20,7 @@ td button{font-size:12px;padding:5px 9px}svg{background:#edf4fa;border-radius:9p
 <button class="primary push" data-op="play">開始・再開</button><button data-op="pause">一時停止</button><button data-op="next">次のイベント →</button>
 <select id="speed"><option value="0">最速</option><option>1</option><option>10</option><option>60</option><option>600</option><option>3600</option></select>倍
 <input type="number" id="seconds" min="0" value="60" style="width:100px">秒<button id="seek">経過時刻へ</button><button id="add">進める</button></div>
-<progress id="progress"></progress><div id="notice"></div></article></section>
+<progress id="progress"></progress><div id="lag" class="muted"></div><div id="notice"></div></article></section>
 <section><article><h2>イベント進行 <small id="count" class="push"></small></h2><div id="timeline"></div></article>
 <article><h2>仮想 GPS　<small><span style="color:#dc4336">● 鬼</span>　<span style="color:#1558da">● 逃走</span>　× 捕獲　／ 国土数値情報を加工</small></h2>
 <svg viewBox="0 0 500 290" id="map"></svg></article>
@@ -37,11 +37,16 @@ function draw(d){
  if(!current){
   for(const x of d.scenarios)$('scenario').add(new Option(x.name,x.id))
   $('scenario').value=s.id;$('mode').value=d.mode;$('speed').value=d.speed
-  s.people.slice(0,6).forEach((p,i)=>$('who').add(new Option(p,i)))
  }
- $('intro').textContent=s.name+' ／ '+s.description
+ if(current?.s.id!==s.id){
+  $('who').replaceChildren(...s.players.map(i=>new Option(s.people[i],i)))
+ }
+ $('intro').textContent=s.name+' ／ '+s.players.length+'人・'+s.teams.length+'組 ／ '+s.description
  $('phase').textContent=d.mode+'　'+({waiting:'開始待ち',running:'進行中',paused:'中断',ended:'終了'}[d.phase]||d.phase)+'　'+(d.playing?'再生中':'停止中')
  $('clock').textContent=time(now);$('elapsed').textContent=Math.floor((now-s.start)/1000)+' 秒 ／ '+s.minutes+' 分'
+ const delayed=d.lag>Math.max(1000,d.speed*400)
+ $('lag').className=delayed?'bad':'muted'
+ $('lag').textContent=!d.playing?'':d.speed===0?'最速で順次実行中':d.speed+'倍 ／ '+(delayed?'処理が追いついていません　':'')+'目標時刻との差 '+(d.lag/1000).toFixed(1)+' 秒'
  $('notice').textContent=d.waiting||history.at(-1)?.error||''
  $('progress').max=s.events.length;$('progress').value=index
  $('count').textContent=index+' / '+s.events.length
@@ -58,8 +63,8 @@ function draw(d){
  const rows=s.people.map((p,i)=>{
   const j=s.teams.findIndex(t=>t.members.includes(i)),t=teams[j],track=tracks[i],last=track.at(-1),color=t?.hunter?'#dc4336':'#1558da'
   if(last){
-   const [x,y]=xy([last.lon,last.lat])
-   svg+='<polyline fill="none" stroke="'+color+'" stroke-width="2" points="'+points(track.map(p=>[p.lon,p.lat]))+'"/><circle cx="'+x+'" cy="'+y+'" r="5" fill="'+color+'"/><path stroke="'+color+'" opacity=".45" d="M'+x+' '+y+' L420 '+(50+i*32)+'"/><text font-size="14" x="424" y="'+(55+i*32)+'" fill="'+color+'">'+p+'</text>'
+   const [x,y]=xy([last.lon,last.lat]),labelY=20+s.players.indexOf(i)*250/(s.players.length-1)
+   svg+='<polyline fill="none" stroke="'+color+'" stroke-width="2" points="'+points(track.map(p=>[p.lon,p.lat]))+'"/><circle cx="'+x+'" cy="'+y+'" r="5" fill="'+color+'"/><path stroke="'+color+'" opacity=".45" d="M'+x+' '+y+' L420 '+labelY+'"/><text font-size="14" x="424" y="'+(labelY+5)+'" fill="'+color+'">'+p+'</text>'
   }
   const submissions=Object.values(log?.rounds||{}).filter(r=>r.posts[j]).length
   const missing=d.offline.includes(i)||!last||now-last.tst*1000>180000

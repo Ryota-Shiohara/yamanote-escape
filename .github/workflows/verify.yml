@@ -57,13 +57,15 @@ jobs:
       - run: pnpm test:rooms
       - run: npm --prefix services/owntracks ci --ignore-scripts
       - run: pnpm test:field
+      - run: node --test functions/sim/playback.test.mjs
       - name: 開始前から結果公開までの回帰テスト
         run: pnpm sim run standard
-      - name: 全シナリオと4視点の撮影
+      - name: 全シナリオとペア双方の画面確認
         if: github.event_name == 'workflow_dispatch'
         run: |
           pnpm sim all
           pnpm sim e2e standard
+          pnpm sim e2e size14
       - name: 配布用ディレクトリから受信関数を読み込めることを確認
         run: |
           bash infra/package-owntracks.sh "$RUNNER_TEMP/owntracks"

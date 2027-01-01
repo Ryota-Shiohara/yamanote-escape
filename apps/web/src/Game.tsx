@@ -295,7 +295,7 @@ export function GameFrame({profileScope,phase, duration, end, teams, left, tab, 
       {admin && liveLogUp && !done && <details><summary>ミッション管理</summary><Missions model={missions} running={running} locate={locate}/></details>}
       <h2>チーム状況</h2>{list}
       {mine?.hunter && <><h2>鬼陣営</h2><p>駅のホームや車内では追走せず、安全な場所で声をかけてください。</p>
-        <ol className="sides">{teams.map((t,i)=>t.hunter && <li key={i}><i className="oni"/><b>{t.name}{t.mine && "（自分）"}</b><span>{t.area??"位置共有なし"}</span></li>)}</ol></>}
+        <ol className="sides">{teams.map((t,i)=>t.hunter && <li key={i}><i className="oni"/><b>{t.name}{t.mine && "（自分）"}</b><span>{t.area??field?.locations?.find(m=>m.team===i)?.area??"位置共有なし"}</span></li>)}</ol></>}
       {missions.feed && <><h2>{liveLogUp?"総合得点":"ミッション得点"}</h2><ol className="sides">{teams.map((t,i)=><li key={i}><b>{t.name}</b><span>{cards[i].initialHunter?"対象外":(cards[i].captured?"捕獲時 ":cards[i].rank?cards[i].rank+"位　":"")+cards[i].points+" pt"}</span></li>)}</ol></>}
       <History events={events} teams={teams}/>
       {children}
