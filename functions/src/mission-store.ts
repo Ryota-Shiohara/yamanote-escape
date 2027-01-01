@@ -20,7 +20,7 @@ export function parseRule(input:unknown):VisitRule {
     (until && until<=start)) return fail("invalid_rule");
   return {radius,points,limit,drop,start,until};
 }
-export function missionStore(event:DocumentReference){
+export function missionStore(event:DocumentReference, clock = Date.now){
   const setup=event.collection("setup"),settings=setup.doc("missions");
   const posts=event.collection("missionPosts"),photos=event.collection("missionPhotos");
   return async(uid:string,operator:boolean,input:Input,client:DiscordClient)=>{
@@ -37,7 +37,7 @@ export function missionStore(event:DocumentReference){
       ? input.photos.map(cleanPhoto):null;
     if(command==="submit" && !pair)return fail("invalid_photos");
     const result=await event.firestore.runTransaction(async tx=>{
-      const now=Date.now();
+      const now=clock();
       const plan=(await tx.get(setup.doc("teams"))).data() as {archive?:boolean;published?:Team[];game?:Game;log?:import("./log-up-state").Ledger}|undefined;
       const teams=plan?.published??[], index=teams.findIndex(t=>t.members.includes(uid));
       const own=teams[index];

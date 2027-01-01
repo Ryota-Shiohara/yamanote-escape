@@ -3,7 +3,8 @@
     "rules": "firestore.rules"
   },
   "functions": {
-    "source": "functions"
+    "source": "functions",
+    "ignore": ["node_modules", ".git", "firebase-debug.log", "firebase-debug.*.log", "*.local", "sim/**"]
   },
   "hosting": {
     "public": "apps/web/dist",

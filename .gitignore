@@ -175,3 +175,5 @@ gha-creds-*.json
 
 .secret.local
 /timetable-site/
+
+.sim/

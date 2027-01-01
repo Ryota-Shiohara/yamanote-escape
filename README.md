@@ -70,6 +70,10 @@ pnpm smoke
 
 手動で試す場合は `pnpm lab` で起動し、別のターミナルから `node functions/test/smoke.mjs` を実行します。終了は Ctrl+C です。実端末は接続しないでください。[検証範囲と制約](docs/research/owntracks.md#ローカル受信テスト)も確認してください。
 
+## ゲーム全体のリハーサル
+
+[シミュレーション手順](docs/simulation.md) に従って準備し、`pnpm sim` でPC操作卓、`pnpm sim run standard` で6時間の自動検証、`pnpm sim e2e standard` でペア双方を含む画面撮影を実行します。実機接続は専用LANとHTTPSを使用します。
+
 ## スマートフォン2台分の動作テスト
 
 Chrome または Chromium、Firestoreエミュレーター用のJavaを用意し、依存関係をインストールした後に実行します。ブラウザを自動検出できない場合は環境変数 CHROME_BIN に実行ファイルの場所を指定します。

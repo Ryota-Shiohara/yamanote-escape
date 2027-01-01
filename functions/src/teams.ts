@@ -61,7 +61,7 @@ function gameView(plan:Plan,uid:string,now:number,operator:boolean){
   return {...state,teams,logVersion};
 }
 
-export function teamStore(event: DocumentReference, size: number) {
+export function teamStore(event: DocumentReference, size: number, clock = Date.now, random = Math.random) {
   const ref = event.collection("setup").doc("teams");
   const participants = event.collection("participants");
   return {
@@ -72,7 +72,7 @@ export function teamStore(event: DocumentReference, size: number) {
       const live=await event.firestore.runTransaction(async tx=>{
         const plan = readPlan((await tx.get(ref)).data());
         if (!operator && !plan.published.some(t => t.members.includes(uid))) return null;
-        const now=Date.now();
+        const now=clock();
         const state=gameView(plan,uid,now,operator);
         const index=state.teams.findIndex(t=>t.mine && !t.hunter);
         const markers=await liveMarkers(tx,event,plan,uid,operator,now);
@@ -84,7 +84,7 @@ export function teamStore(event: DocumentReference, size: number) {
       // 導入前から進行中のゲームだけ初回に発行。通常のポーリングでは端末の更新をロックしない。
       return event.firestore.runTransaction(async tx=>{
         const plan=readPlan((await tx.get(ref)).data());
-        const state=gameView(plan,uid,Date.now(),operator);
+        const state=gameView(plan,uid,clock(),operator);
         const index=state.teams.findIndex(t=>t.mine && !t.hunter);
         if(state.phase!=="running" || index<0)throw new Conflict();
         if(!plan.codes){
@@ -97,7 +97,7 @@ export function teamStore(event: DocumentReference, size: number) {
     async control(uid: string, input: Command, scan?:ScanInput) {
       return event.firestore.runTransaction(async tx => {
         const plan = readPlan((await tx.get(ref)).data());
-        const now = Date.now();
+        const now = clock();
         if(scan){
           const {target,detail}=scanCapture(plan,uid,scan,now);
           input={command:"capture",target};
@@ -108,7 +108,7 @@ export function teamStore(event: DocumentReference, size: number) {
         const next = { ...plan, revision: plan.revision + 1, game };
         if(input.command==="start" || input.command==="resume"){
           next.activeFrom=now;
-          next.autoAt=schedule(now);
+          next.autoAt=schedule(now,random);
         }
         if(input.command==="start"){
           const config=await tx.get(event.collection("setup").doc("logUp"));

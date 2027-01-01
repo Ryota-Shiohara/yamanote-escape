@@ -1,0 +1,100 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><title>運行卓 ｜ YAMANOTE ESCAPE</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eff3f7;color:#162841;font:14px system-ui;font-variant-numeric:tabular-nums}
+header,.bar,section,h2,.line{display:flex;gap:12px;align-items:center}
+header{padding:17px 3%;background:#102644;color:white;letter-spacing:1px}strong{font-size:18px}header small{color:#8cf4d7}
+main{width:94%;max-width:1650px;margin:22px auto}.bar{flex-wrap:wrap}button,input,select{font:inherit;background:white;border:1px solid #c4cfdd;color:inherit;border-radius:7px;padding:9px 12px}
+button{cursor:pointer;font-weight:600}button:hover{border-color:#005edc}.primary{background:#1558da;color:white;border-color:#1558da}
+section{align-items:stretch;margin:16px 0}article{background:white;border:1px solid #dde5ed;padding:17px;border-radius:12px;flex:1;min-width:0}
+h2{font-size:15px;margin:0 0 12px}small,.muted{color:#566d86}time{font:600 29px monospace}.push{margin-left:auto}
+#timeline{height:300px;overflow:auto}#timeline div{padding:8px;border-bottom:1px solid #edf1f5;display:grid;grid-template-columns:75px 1fr 70px}
+.good{color:#00765b}.bad{color:#ad3038}.next{background:#e8f2ff;color:#125ac8;font-weight:bold}
+table{width:100%;border-collapse:collapse;text-align:left;font-size:13px}td,th{padding:8px;border-bottom:1px solid #e7edf4}th{color:#546b84;background:#f6f8fa}
+td button{font-size:12px;padding:5px 9px}svg{background:#edf4fa;border-radius:9px;width:100%;height:290px}pre{white-space:pre-wrap;max-height:260px;overflow:auto}
+#notice{color:#a43929;font-weight:bold}progress{width:100%;accent-color:#1558da}
+</style>
+<header><strong>YAMANOTE ESCAPE　/　シミュレーション卓</strong><small>●　LOCAL EMULATOR</small><span class="push" id="phase"></span></header>
+<main><div class="bar"><select id="scenario"></select><select id="mode"><option>STEP</option><option>AUTO</option><option>MANUAL</option></select>
+<button id="reset">初期化して切替</button><span class="muted" id="intro"></span></div>
+<section><article><div class="bar"><time id="clock"></time><span id="elapsed"></span>
+<button class="primary push" data-op="play">開始・再開</button><button data-op="pause">一時停止</button><button data-op="next">次のイベント →</button>
+<select id="speed"><option value="0">最速</option><option>1</option><option>10</option><option>60</option><option>600</option><option>3600</option></select>倍
+<input type="number" id="seconds" min="0" value="60" style="width:100px">秒<button id="seek">経過時刻へ</button><button id="add">進める</button></div>
+<progress id="progress"></progress><div id="lag" class="muted"></div><div id="notice"></div></article></section>
+<section><article><h2>イベント進行 <small id="count" class="push"></small></h2><div id="timeline"></div></article>
+<article><h2>仮想 GPS　<small><span style="color:#dc4336">● 鬼</span>　<span style="color:#1558da">● 逃走</span>　× 捕獲　／ 国土数値情報を加工</small></h2>
+<svg viewBox="0 0 500 290" id="map"></svg></article>
+<article><h2>検証ログ <small id="result" class="push"></small></h2><pre id="logs"></pre></article></section>
+<article><h2>端末とチーム <small>接続URLは初期化で失効します</small>
+<select class="push" id="who"></select><input id="lat" type="number" value="35.6812" step=".0001"><input id="lon" type="number" value="139.767" step=".0001"><button id="gps">位置送信</button></h2>
+<table><thead><tr><th>参加者</th><th>組 ／ 役割</th><th>得点</th><th>LOG UP</th><th>補正</th><th>最新位置 ／ 精度</th><th>取得時刻</th><th>接続</th><th>端末用</th></tr></thead><tbody></tbody></table></article>
+</main><script>
+const $=id=>document.getElementById(id),time=t=>new Date(t).toLocaleTimeString('ja-JP',{timeZone:'Asia/Tokyo',hour12:false})
+let current,geo
+const labels={start:'ゲーム開始',check:'状態検証',gps:'GPS',open:'LOG UP 開催',post:'写真提出',scan:'QR 捕獲',mission:'ミッション',build:'結果集計',private:'未公開確認',rebuild:'再集計',confirm:'確定',publish:'結果公開',wait:'手動操作'}
+function draw(d){
+ const {s,now,index,history,tracks,teams,log}=d
+ if(!current){
+  for(const x of d.scenarios)$('scenario').add(new Option(x.name,x.id))
+  $('scenario').value=s.id;$('mode').value=d.mode;$('speed').value=d.speed
+ }
+ if(current?.s.id!==s.id){
+  $('who').replaceChildren(...s.players.map(i=>new Option(s.people[i],i)))
+ }
+ $('intro').textContent=s.name+' ／ '+s.players.length+'人・'+s.teams.length+'組 ／ '+s.description
+ $('phase').textContent=d.mode+'　'+({waiting:'開始待ち',running:'進行中',paused:'中断',ended:'終了'}[d.phase]||d.phase)+'　'+(d.playing?'再生中':'停止中')
+ $('clock').textContent=time(now);$('elapsed').textContent=Math.floor((now-s.start)/1000)+' 秒 ／ '+s.minutes+' 分'
+ const delayed=d.lag>Math.max(1000,d.speed*400)
+ $('lag').className=delayed?'bad':'muted'
+ $('lag').textContent=!d.playing?'':d.speed===0?'最速で順次実行中':d.speed+'倍 ／ '+(delayed?'処理が追いついていません　':'')+'目標時刻との差 '+(d.lag/1000).toFixed(1)+' 秒'
+ $('notice').textContent=d.waiting||history.at(-1)?.error||''
+ $('progress').max=s.events.length;$('progress').value=index
+ $('count').textContent=index+' / '+s.events.length
+ $('result').textContent=d.failed?'失敗':index===s.events.length?'完了':'検証中'
+ if(current?.history.length!==history.length||current?.index!==index||current.failed!==d.failed||current.s.id!==s.id){
+  $('timeline').innerHTML=s.events.map((a,i)=>'<div class="'+(i<index?'good':i===index?d.failed?'bad':'next':'muted')+'"><span>'+time(s.start+a.at*1000)+'</span><span>'+(labels[a.kind]||a.kind)+' '+(s.people[a.who]||'')+'</span>'+(history[i]?.manual?'手動':i<index?'✓ 完了':i===index?d.failed?'失敗':'次へ':'未実行')+'</div>').join('')
+  $('timeline').scrollTop=Math.max(0,(index-2)*37)
+  $('logs').textContent=history.slice().reverse().map(h=>h.at+'s　'+h.kind+'　'+(h.error||h.manual&&'手動'||'OK')+h.checks.map(c=>'\n　'+c.key+'　期待 '+c.expected+' ／ 実測 '+c.actual).join('')).join('\n\n')
+ }
+ const xy=([x,y])=>[250+(x-139.73)*1800,145-(y-35.69)*2200]
+ const points=arr=>arr.map(p=>xy(p).join(',')).join(' ')
+ let svg='<polygon fill="#fff" stroke="#9cb8da" stroke-width="2" points="'+points(geo.boundary)+'"/>'
+ for(const [name,p] of new Map(geo.platforms)){const [x,y]=xy(p);svg+='<text font-size="13" fill="#647e98" x="'+(x>250?x+10:x-42)+'" y="'+y+'">'+name+'</text>'}
+ const rows=s.people.map((p,i)=>{
+  const j=s.teams.findIndex(t=>t.members.includes(i)),t=teams[j],track=tracks[i],last=track.at(-1),color=t?.hunter?'#dc4336':'#1558da'
+  if(last){
+   const [x,y]=xy([last.lon,last.lat]),labelY=20+s.players.indexOf(i)*250/(s.players.length-1)
+   svg+='<polyline fill="none" stroke="'+color+'" stroke-width="2" points="'+points(track.map(p=>[p.lon,p.lat]))+'"/><circle cx="'+x+'" cy="'+y+'" r="5" fill="'+color+'"/><path stroke="'+color+'" opacity=".45" d="M'+x+' '+y+' L420 '+labelY+'"/><text font-size="14" x="424" y="'+(labelY+5)+'" fill="'+color+'">'+p+'</text>'
+  }
+  const submissions=Object.values(log?.rounds||{}).filter(r=>r.posts[j]).length
+  const missing=d.offline.includes(i)||!last||now-last.tst*1000>180000
+  return '<tr><td>'+p+'</td><td>'+(t?s.teams[j].name+' ／ '+(t.hunter?s.teams[j].hunter?'鬼':'捕獲済・鬼':'逃走'):'運営')+'</td><td>'+(t?t.logPoints+(log?.missions[j]||0):'—')+'</td><td>'+submissions+' 件</td><td>'+(t?.penalty?t.penalty.mesh+' m':'—')+'</td><td>'+(last?(missing?'欠損・前回 ':'')+last.lat.toFixed(5)+', '+last.lon.toFixed(5)+' ±'+last.acc+'m':'—')+'</td><td>'+(last?time(last.tst*1000):'—')+'</td><td>'+(d.connected[i]?'🟢 接続':'未接続')+'</td><td><button data-copy="'+i+'">URLコピー</button> <button data-open="'+i+'">開く</button></td></tr>'
+ })
+ for(const c of Object.values(d.captures||{})){
+  const m=/緯度 ([-.\d]+)　経度 ([-.\d]+)/.exec(c.place)
+  if(m){const [x,y]=xy([+m[2],+m[1]]);svg+='<text x="'+x+'" y="'+y+'" fill="black" font-size="24">×</text>'}
+ }
+ $('map').innerHTML=svg;document.querySelector('tbody').innerHTML=rows.join('')
+ current=d
+}
+async function send(op='read',params={}){
+ try{
+ const r=await fetch('/control',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,...params})})
+ const d=await r.json()
+ if(!r.ok)throw Error(d.error)
+ draw(d)
+ }catch(e){$('notice').textContent=e.message}
+}
+document.onclick=e=>{
+ const {op,open,copy}=e.target.dataset
+ if(op)send(op)
+ if(open)window.open(current.links[open],'_blank','noopener')
+ if(copy)navigator.clipboard.writeText(current.links[copy])
+}
+$('reset').onclick=()=>confirm('現在の試合を破棄し、端末URLを再発行しますか？')&&send('reset',{id:$('scenario').value,mode:$('mode').value})
+$('gps').onclick=()=>send('gps',{who:+$('who').value,lat:+$('lat').value,lon:+$('lon').value})
+$('speed').onchange=()=>send('speed',{value:+$('speed').value})
+$('seek').onclick=()=>send('seek',{value:+$('seconds').value})
+$('add').onclick=()=>send('seek',{value:+$('seconds').value+Math.ceil((current.now-current.s.start)/1000)})
+fetch('/geo').then(r=>r.json()).then(async data=>{geo=data;await send();setInterval(()=>send(),1200)})
+</script></html>
