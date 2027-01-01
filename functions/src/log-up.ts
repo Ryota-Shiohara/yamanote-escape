@@ -91,7 +91,7 @@ function store(event:DocumentReference,clock:()=>number,automatic:boolean) {
     if (command==="submit" && !photos) return reject();
     const position = command==="submit" ? locationOf(input.location,received) : null;
     return event.firestore.runTransaction(async tx=>{
-      const plan = (await tx.get(teams)).data() as Plan|undefined;
+      const plan = (await tx.get(teams)).data() as (Plan & {archive?:boolean})|undefined;
       const now=clock();
       if(!plan || !plan.published)throw new LogUpError(409,"log_up_closed");
       settle(plan,now);
@@ -100,7 +100,8 @@ function store(event:DocumentReference,clock:()=>number,automatic:boolean) {
       if (!own && !operator) throw new LogUpError(403,"assignment_required");
       const game = plan?.game && current(plan.game,now);
       const config = (await tx.get(settings)).data() as Config|undefined;
-      const configured = !!config && validDays(config.photoDays) && validDays(config.locationDays);
+      if(plan.archive&&game?.end&&!operator)throw new LogUpError(409,'log_up_closed');
+      const configured = plan.archive || !!config && validDays(config.photoDays) && validDays(config.locationDays);
       if (command==="open") {
         if(automatic && !due(plan,now))return {};
         if (!operator) throw new LogUpError(403,"operator_required");
@@ -127,7 +128,7 @@ function store(event:DocumentReference,clock:()=>number,automatic:boolean) {
           const round = row.data() as Round;
           const record=plan.log?.rounds[row.id];
           const posts = await tx.get(row.ref.collection("logUpPosts").select("expiresAt","postedAt","late"));
-          const items = await Promise.all(posts.docs.filter(p=>p.get("expiresAt").toMillis()>now).map(async p=>{
+          const items = await Promise.all(posts.docs.filter(p=>(p.get('expiresAt')?.toMillis()??Infinity)>now).map(async p=>{
             const team = published.find(t=>t.id===p.id);
             const allowed = operator || own?.id===p.id || (game?.end && config?.shareAfterEnd===true);
             const place = allowed ? await tx.get(row.ref.collection("logUpLocations").doc(p.id)) : null;
@@ -136,7 +137,7 @@ function store(event:DocumentReference,clock:()=>number,automatic:boolean) {
             return {rescued:!!entry?.rescuedAt,points:record?.required && plan.log?points(record,i,plan.log.rules):null,
               canRescue:operator && entry?.late && !entry.rescuedAt && !!record?.required?.includes(i) && !game?.end && game?.runningSince!==null,
               team:p.id,name:team?.name ?? "チーム",postedAt:p.get("postedAt"),late:p.get("late")===true,
-              location:place?.exists && place.get("expiresAt").toMillis()>now ? place.get("position") : null};
+              location:place?.exists && (place.get('expiresAt')?.toMillis()??Infinity)>now ? place.get("position") : null};
           }));
           return {id:row.id,hour:round.hour,closesAt:record?.closesAt??round.closesAt,
             required:record?.required?.map(i=>published[i].id),submitted:Object.keys(record?.posts??{}).map(i=>published[Number(i)].id),posts:items,canPost:configured && !!own && !!game && !game.end &&
@@ -148,7 +149,7 @@ function store(event:DocumentReference,clock:()=>number,automatic:boolean) {
       if (command==="photo") {
         if (typeof input.team!=="string" || !published.some(t=>t.id===input.team)) return reject();
         const post = await tx.get(ref.collection("logUpPosts").doc(input.team));
-        if (!post.exists || post.get("expiresAt").toMillis()<=now) throw new LogUpError(404,"photo_expired");
+        if (!post.exists || post.get('expiresAt')?.toMillis()<=now) throw new LogUpError(404,"photo_expired");
         return {photos:(post.get("photos") as Buffer[]).map(photo=>photo.toString("base64"))};
       }
       const record=plan.log?.rounds[ref.id];
@@ -164,7 +165,7 @@ function store(event:DocumentReference,clock:()=>number,automatic:boolean) {
         }
         return {};
       }
-      if (!own || !configured || !config || !game || game.end || game.runningSince===null) throw new LogUpError(409,"log_up_closed");
+      if (!own || !configured || !game || game.end || game.runningSince===null) throw new LogUpError(409,"log_up_closed");
       const round = await tx.get(ref);
       if (!round.exists || received<(round.get("openedAt")??0)) throw new LogUpError(409,"log_up_closed");
       const closesAt=record?.closesAt??round.get("closesAt");
@@ -178,9 +179,9 @@ function store(event:DocumentReference,clock:()=>number,automatic:boolean) {
         record.posts[i]={postedAt:received,late};
         tx.update(teams,{log:plan.log});
       }
-      tx.create(post,{postedAt:received,late,photos,expiresAt:Timestamp.fromMillis(now+config.photoDays*day)});
+      tx.create(post,{postedAt:received,late,photos,...(plan.archive?{archive:true,author:uid}:{expiresAt:Timestamp.fromMillis(now+config!.photoDays*day)})});
       if (position) tx.create(ref.collection("logUpLocations").doc(own.id),{
-        position,expiresAt:Timestamp.fromMillis(now+Math.min(config.locationDays,config.photoDays)*day),
+        position,...(plan.archive?{archive:true}:{expiresAt:Timestamp.fromMillis(now+Math.min(config!.locationDays,config!.photoDays)*day)}),
       });
       return {};
     });

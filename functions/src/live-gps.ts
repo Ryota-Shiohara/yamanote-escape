@@ -8,7 +8,7 @@ import {runnerGrid,visible,type Feed} from "./visibility";
 type Team={members:string[];name:string;hunter:boolean};
 type Plan={log?:Ledger;published:Team[];game?:Game;activeFrom?:number};
 type Registry={devices:Record<string,string>;seed?:string;detectionMode?:string;monitorFrom?:number};
-type Task={logUpConsent?:unknown;command?:unknown;consent?:unknown;share?:unknown;format?:unknown;fine?:unknown;manage?:unknown};
+type Task={archiveConsent?:unknown;logUpConsent?:unknown;command?:unknown;consent?:unknown;share?:unknown;format?:unknown;fine?:unknown;manage?:unknown};
 const key=()=>randomBytes(16).toString("hex");
 const registry=(event:DocumentReference)=>event.collection("setup").doc("liveGps");
 const devices=(event:DocumentReference)=>event.collection("owntracksTrials");
@@ -58,7 +58,7 @@ export function liveGpsStore(event:DocumentReference){
       if(old)revoke();
       const gpsAt=data?.detectionMode==="gps"||data?.detectionMode==="both"?start+181:null;
       tx.create(devices(event).doc(device),{gpsAt,alertAt:gpsAt,liveEvent:true,round:event.id,owner:uid,...policy,
-        active:true,consent:true,logUpConsent:input.logUpConsent===true,consentedAt:now,start,end,expiresAt:new Date(end*1000),
+        active:true,consent:true,archiveConsent:input.archiveConsent===true,logUpConsent:input.logUpConsent===true,consentedAt:now,start,end,expiresAt:new Date(end*1000),
         hash:createHash("sha256").update(password).digest("hex"),count:0,maxGap:0,maxDelay:0});
       tx.set(ref,{...data,seed:data?.seed??key(),devices:{...ids,[uid]:device}});
       return {device,password};

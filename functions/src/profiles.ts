@@ -72,9 +72,10 @@ export function profileStore(event:DocumentReference){
       if(!locked)return {personal:(await tx.get(person(uid))).get("photo")??null,
         team:mine?(await tx.get(teamRef(mine))).get("photo")??null:null,assignment:mine?assignment(mine):null};
       if(!mine && !operator)return deny();
+      if(!operator&&plan.archive&&plan.game&&(plan.game.end||plan.game.runningSince!==null&&now>=plan.game.runningSince+plan.game.remaining))return deny();
       const profiles:Profile[]=await Promise.all(teams.map(async(t,i)=>({
         name:t.name,initialHunter:t.hunter,photo:(await tx.get(teamRef(t))).get("photo")??null,
-        captured:plan.captureScores?.[i],
+        captured:plan.captureScores?.[i]?{points:plan.captureScores[i].points,count:plan.captureScores[i].count}:undefined,
         members:await Promise.all(t.members.map(async id=>({
           name:room?people.find(p=>p.id===id)?.name??"参加者":(await tx.get(event.collection("participants").doc(id))).get("name")??"参加者",
           photo:(await tx.get(person(id))).get("photo")??null

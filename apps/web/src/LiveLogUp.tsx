@@ -210,6 +210,7 @@ export function LogUpCamera({close,submit,seconds,available,late=false,mission,p
 
   return <LogUpCaptureScreen title={mission?.name??(step===2?"投稿内容を確認":"LOG UP")} review={step===2}
     seconds={seconds} late={late} busy={busy} close={close} controls={<>
+      {!practice && step===0 && <p className="visit-consent">写真と撮影地点は手動削除まで保存し、結果公開後も参加者全員に共有します。</p>}
       {mission && step===0 && <p className="visit-consent">{mission.line}を外カメラに収めてください。<br/>{practice?"内・外の順に撮影し、時間切れで自動達成します。写真はデモ中の端末内だけに残ります。":"内・外の順に撮影し、撮影から"+missionSendSeconds+"秒後に自動送信します。送信すると2枚と時刻・正確な位置を鬼を含む全員に公開します。測位不良時は運営の承認後に公開します。"}</p>}
       {mission && step===2 && <p className="visit-consent">
         {practice?"写真はこの端末のデモ内だけに記録します。":"写真2枚・撮影時刻・正確な位置を全員に公開します。"}

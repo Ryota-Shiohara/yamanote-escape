@@ -38,11 +38,12 @@ export function missionStore(event:DocumentReference){
     if(command==="submit" && !pair)return fail("invalid_photos");
     const result=await event.firestore.runTransaction(async tx=>{
       const now=Date.now();
-      const plan=(await tx.get(setup.doc("teams"))).data() as {published?:Team[];game?:Game;log?:import("./log-up-state").Ledger}|undefined;
+      const plan=(await tx.get(setup.doc("teams"))).data() as {archive?:boolean;published?:Team[];game?:Game;log?:import("./log-up-state").Ledger}|undefined;
       const teams=plan?.published??[], index=teams.findIndex(t=>t.members.includes(uid));
       const own=teams[index];
       if(!own && !admin) return fail("assignment_required",403);
       const game=plan?.game && current(plan.game,now);
+      if(plan?.archive&&game?.end&&!admin)return fail('mission_closed',409);
       const elapsed=game?game.duration-game.remaining:0;
       const config=(await tx.get(settings)).data() as Config|undefined;
       const ruleFor=(id:number)=>({...initialRule,...config?.rules?.[id],limit:1,drop:0});
@@ -64,8 +65,8 @@ export function missionStore(event:DocumentReference){
         const entries=rows.docs.map(r=>r.data()).filter(p=>!p.pending || admin || p.team===own?.id)
           .map(({team,id,points,capturedAt,pending,expiresAt,position})=>({
             team,teamIndex:teams.findIndex(t=>t.id===team),id,points,capturedAt,pending,name:teams.find(t=>t.id===team)?.name,
-            hasPhoto:!game?.end && expiresAt.toMillis()>now,
-            position:!game?.end && expiresAt.toMillis()>now?position:null,
+            hasPhoto:!game?.end && (expiresAt?.toMillis()??Infinity)>now,
+            position:!game?.end && (expiresAt?.toMillis()??Infinity)>now?position:null,
           })).sort((a,b)=>b.capturedAt-a.capturedAt);
         return {...summary,entries};
       }
@@ -75,7 +76,7 @@ export function missionStore(event:DocumentReference){
       const key=item.id+"-"+team.id,ref=posts.doc(key),pic=photos.doc(key);
       const prev=(await tx.get(ref)).data();
       if(command==="photo"){
-        if(!prev || (prev.pending && !admin && team.id!==own?.id) || prev.expiresAt.toMillis()<=now)
+        if(!prev || (prev.pending && !admin && team.id!==own?.id) || prev.expiresAt?.toMillis()<=now)
           return fail("photo_expired",404);
         const file=await tx.get(pic);
         if(!file.exists) return fail("photo_expired",404);
@@ -86,6 +87,7 @@ export function missionStore(event:DocumentReference){
       const adjust=(delta:number)=>{
         if(plan?.log && delta) {
           const i=teams.indexOf(team);
+          if(plan.archive)tx.create(event.collection('gameEvents').doc(),{kind:'mission',at:now,t:elapsed,team:i,delta,visit:item.id});
           plan.log.missions[i]=(plan.log.missions[i]??0)+delta;
           tx.update(setup.doc("teams"),{"log.missions":plan.log.missions});
         }
@@ -106,7 +108,7 @@ export function missionStore(event:DocumentReference){
       tx.set(settings,{revision:FieldValue.increment(1)},{merge:true});
       let capturedAt:number;
       if(approve){
-        if(prev!.expiresAt.toMillis()<=now) return fail("photo_expired",404);
+        if(prev!.expiresAt?.toMillis()<=now) return fail("photo_expired",404);
         capturedAt=prev!.capturedAt;
         tx.update(ref,{pending:false,points});
       }else{
@@ -118,9 +120,9 @@ export function missionStore(event:DocumentReference){
         if(position && Math.abs(shot-position.capturedAt)>10000) return fail("stale_photo");
         const pending=!position || position.accuracy>rule.radius || distance(item.point,position)>rule.radius ||
           !inside({...position,measuredAt:0,receivedAt:0},boundary);
-        const expiresAt=Timestamp.fromMillis(now+game.remaining+86400000);
-        tx.create(pic,{photos:pair,expiresAt});
-        tx.create(ref,{id:item.id,team:team.id,capturedAt,position,pending,points:pending?0:points,expiresAt});
+        const retention=plan?.archive?{archive:true,author:uid}:{expiresAt:Timestamp.fromMillis(now+game.remaining+86400000)};
+        tx.create(pic,{photos:pair,...retention});
+        tx.create(ref,{id:item.id,team:team.id,capturedAt,position,pending,points:pending?0:points,...retention});
         if(pending) return {pending:true};
       }
       adjust(points);

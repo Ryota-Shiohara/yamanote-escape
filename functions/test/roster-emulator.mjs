@@ -112,13 +112,36 @@ try {
   await posts.doc("pending").set({team:"b",pending:true,points:500});
   const done = await api.control(uid,{revision:live.revision,command:"capture",target:1});
   await posts.doc("pending").update({pending:false});
-  const roster=await store.profiles(uid,false,{});
+  await assert.rejects(store.profiles(uid,false,{}));
+  const roster=await store.profiles(uid,true,{});
   assert.deepEqual(roster.profiles[1].captured,{points:170,count:1});
   await assert.rejects(store.profiles(uid,false,{edit:"personal",photo:null}));
   await assert.rejects(store.profiles("outsider",false,{}));
   assert.equal(done.end,"all");
   await assert.rejects(logUp(uid,"submit",input),{message:"log_up_closed"});
-  assert.equal((await api.live(ids[1],false)).teams[1].hunter,true);
+  assert.deepEqual((await api.live(ids[1],false)).teams,[]);
+  const result=(command,version,operator=false,extra={})=>store.results(uid,operator,{action:"results",command,version,...extra});
+  assert.equal((await result("view")).summary,undefined);
+  await assert.rejects(result("build",0));
+  const attempts=await Promise.allSettled([result("build",0,true),result("build",0,true)]);
+  if(attempts.every(a=>a.status==="rejected"))throw attempts[0].reason;
+  assert.equal(attempts.filter(a=>a.status==="fulfilled").length,1);
+  await assert.rejects(result("path",1,false,{index:0}));
+  await assert.rejects(result("publish",1,true));
+  await result("confirm",1,true);
+  assert.equal((await result("view")).summary,undefined);
+  await result("publish",1,true);await result("publish",1,true);
+  assert.equal((await result("view")).summary.teams[1].score,170);
+  assert.equal((await result("photo",1,false,{round:round.id,team:1})).photos.length,2);
+  await assert.rejects(result("view",1,false,{event:"ye-002"}));
+  await assert.rejects(store.results("outsider",false,{command:"view"}));
+  await assert.rejects(result("build",1,true));
+  await result("build",1,true,{reason:"判定訂正",flags:{1:"DQ"}});
+  assert.equal((await result("view")).version,1);
+  assert.equal((await result("view",2,true)).version,2);
+  await assert.rejects(postedByB(uid));
+  // 旧方式の期限判定を別途確認する。
+  await logUpSettings.parent.doc("teams").update({archive:false});
 
   await logUpSettings.update({shareAfterEnd:true});
   assert.deepEqual((await postedByB(uid)).location,position);
@@ -127,6 +150,19 @@ try {
   await row.collection("logUpPosts").doc("b").update({expiresAt:new Date(0)});
   await assert.rejects(logUp(uid,"photo",{round:round.id,team:"b"}),{message:"photo_expired"});
 
+  await logUpSettings.parent.doc("teams").update({archive:true});
+  await result("confirm",2,true);
+  await result("publish",2,true);
+  assert.equal((await result("view")).summary.teams[1].rank,0);
+  assert.equal((await result("list")).events.length,1);
+  const purge={reason:"履歴と写真を削除"};
+  await assert.rejects(result("purge",2,false,purge));
+  await result("purge",2,true,purge);
+  await result("purge",2,true,purge);
+  assert.equal((await result("view")).summary.photos.length,0);
+  assert(!(await row.collection("logUpPosts").doc("b").get()).exists);
+  await assert.rejects(result("path",2,false,{index:0}));
+  await assert.rejects(result("build",2,true,{reason:"削除後"}));
   const before = await api.admin();
   const snapshot = prepare({name:"試遊",minutes:30,starts:[1,10],hunter:0,scenario:"waiting"});
   const {item} = await store.demos({command:"create",snapshot});

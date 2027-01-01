@@ -6,6 +6,7 @@ import { Game } from "./Game";
 import { Link } from "react-router";
 
 import { MyTeam, TeamEditor, type Person, type Task, type Plan, type Mine } from "./Teams";
+const Results=lazy(()=>import('./Results'));
 const Rooms = lazy(()=>import("./Rooms"));
 const Demo = lazy(()=>import("./Demo"));
 type Account = Person & { closed?: boolean; joined: boolean; operator: boolean; team: Mine | null };
@@ -83,6 +84,8 @@ export function Entry({ admin, logout, busy, error }: Props) {
     return ()=>window.clearInterval(timer);
   },[account,admin,task]);
 
+  const [library,openLibrary]=useState(false);
+  if(library)return <Suspense fallback='読み込み中…'><Results admin={admin} library back={()=>openLibrary(false)} logout={logout}/></Suspense>;
   const back = () => {
     setRooms(false);
     setDemo(false);
@@ -98,6 +101,7 @@ export function Entry({ admin, logout, busy, error }: Props) {
       <button className="text-action" disabled={busy || !!task} onClick={() => { if (discard()) void logout(); }}>ログアウト</button>
     </div>
     <main className="entry-body">
+      {account&&<button className='text-action' onClick={()=>openLibrary(true)}>過去のリザルト →</button>}
       <div className="entry-label">第1回　／　{admin ? "運営" : "参加者"}</div>
       <div className="entry-heading">
         <h1>{admin ? (editing ? "チーム編成" : "参加者名簿") : account?.team ? "所属チーム" : "参加登録"}</h1>
